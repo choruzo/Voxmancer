@@ -6,8 +6,10 @@ Self-hosted, privacy-first speech-to-text engine. Voxmancer runs open-weight ASR
 models entirely on your own hardware: no cloud API, no telemetry, no audio leaving
 the machine.
 
-> **Status: M0 — research and design.** There is no functional code yet. M1 (proof of
-> concept) starts only after the M0 proposal is reviewed and approved. See
+> **Status: M0 complete, M1 in progress (CPU proof of concept).** A CLI can
+> transcribe local files with CrispASR + Cohere Transcribe 2.0 Nano (GGUF Q8_0) on
+> CPU, with word-level timestamps and TXT/JSON/SRT/VTT/Markdown exports. The HTTP
+> API, job queue and web UI arrive in M2/M3. See
 > [`docs/project_status.md`](docs/project_status.md).
 
 ## What it is meant to be
@@ -35,6 +37,30 @@ Initial models: **Cohere Transcribe 2.0** (2B) and **Cohere Transcribe 2.0 Nano*
 4. Evidence over features. Capabilities are labelled confirmed, experimental,
    pending validation, or unsupported.
 5. Boring dependencies. Every dependency must justify its operational cost.
+
+## What works today (M1)
+
+The M1 proof of concept is a CPU-only CLI:
+
+```bash
+python3.11 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+
+voxmancer transcribe \
+  --binary /path/to/crispasr \
+  --model /path/to/cohere-transcribe-2-nano-q8_0.gguf \
+  --audio speech.wav --language es --format json
+```
+
+It returns a normalized result with segments, 10 ms word timestamps and engine
+metadata. `--format` accepts `json`, `txt`, `srt`, `vtt` and `md`. The engine runs
+out of process; the application never imports torch or ggml.
+
+First measured result on the current CPU host (not the target hardware): 11.5–13.0×
+real time, ~1.0 GB RSS, aggregate WER 2.33 % on three FLEURS Spanish clips, with text
+and timestamps identical to the Transformers reference. Details and limitations:
+[`docs/benchmarks/m1.md`](docs/benchmarks/m1.md).
+
 
 ## Reference hardware
 
@@ -65,14 +91,21 @@ see [Q-01](docs/open_questions.md).
 | [docs/open_questions.md](docs/open_questions.md) | Decisions pending approval |
 | [docs/risks.md](docs/risks.md) | Risk register |
 | [docs/project_status.md](docs/project_status.md) | Current milestone, evidence, gates |
+| [docs/benchmarks/m1.md](docs/benchmarks/m1.md) | First CPU benchmark results and limitations |
 | [docs/adr/0001-project-scope.md](docs/adr/0001-project-scope.md) | Scope decision record |
+| [docs/adr/](docs/adr/) | ADRs 0001–0006 (scope, approvals, stack, inference, API, hardware) |
 | [AGENTS.md](AGENTS.md) | Working rules for development agents |
 
-## Requirements
+## Requirements (M1)
 
-None yet. Planned: Python 3.12 application, `ffmpeg`, and one of the supported
-inference engines (CrispASR for CPU/GGUF, vLLM for GPU). Exact pins and install
-instructions are part of M1.
+- Linux x86_64.
+- Python 3.11+ (target 3.12).
+- `ffmpeg` / `ffprobe` 6.1 or newer.
+- CrispASR v0.8.57 CPU binary (MIT), from its GitHub releases.
+- Cohere Transcribe 2.0 Nano GGUF (Apache-2.0); Q8_0 is the current default.
+
+The runtime CLI has no third-party Python dependency. `pytest`, `ruff` and `mypy` are
+development extras.
 
 ## Licence
 

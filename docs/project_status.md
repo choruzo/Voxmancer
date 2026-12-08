@@ -49,6 +49,7 @@ investigación y diseño; la validación experimental corresponde a M1 y a la Fa
 | D-07 | Intel Arc fuera del soporte obligatorio | ADR 0002 |
 | D-08 | Documentación en español; código/README/API en inglés | ADR 0002 |
 | D-09 | Sin diarización, streaming ni traducción en MVP | ADR 0001/0002 |
+| D-10 | Validación GPU diferida a Fase B (R9700 futura); M1/M2 CPU-only | ADR 0006 |
 
 ## 4. Hallazgos de la investigación
 
