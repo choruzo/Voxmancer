@@ -43,7 +43,7 @@ ejecución en Kubernetes, aplicación móvil nativa.
 | FR-11 | M | Seleccionar idioma entre los 14 soportados o `auto`. | Un audio en español con `language=es` y con `auto` produce texto; `auto` se registra como tal en el resultado. |
 | FR-12 | M | Modo de transcripción `verbatim` y `clean`. | Un fixture con muletillas produce diferencias entre ambos modos y el modo queda registrado. |
 | FR-13 | S | Seleccionar motor/dispositivo (p. ej. `crispasr-cpu`, `vllm-rocm`) cuando haya más de uno disponible. | La petición con un motor no disponible devuelve `engine_unavailable` con la lista de motores válidos. |
-| FR-14 | C | Ajustes de decodificación (beam size, temperatura) expuestos solo si el motor los soporta. | Un parámetro no soportado por el motor devuelve `unsupported_parameter` o se ignora con aviso explícito documentado; nunca se aplica en silencio un valor distinto. |
+| FR-14 | C | Ajustes de decodificación (beam size, temperatura) expuestos solo si el motor los soporta. `temperature=0` se acepta si equivale al greedy efectivo; valores no soportados devuelven 422. | Un parámetro no soportado devuelve `unsupported_parameter`; nunca se aplica en silencio un valor distinto. |
 
 ### 2.3. Resultados y timestamps
 
@@ -89,6 +89,9 @@ ejecución en Kubernetes, aplicación móvil nativa.
 | FR-55 | S | Autenticación por API key configurable, desactivada por defecto en loopback. | Con auth activa, sin cabecera devuelve 401; con clave válida, 200; la clave no aparece en logs. |
 | FR-56 | C | Progreso en tiempo real por SSE (`/api/v1/jobs/{id}/events`). | El cliente recibe al menos `queued`, `running`, `progress`, estado final; reconexión no duplica eventos. |
 | FR-57 | C | Idempotencia de subida mediante hash SHA-256 opcional. | Subir dos veces el mismo fichero con `Idempotency-Key` devuelve el mismo `audio_id`. |
+| FR-58 | M | Contrato OpenAI explícito: `prompt`/`hotwords` no vacíos no soportados → 422; vacíos/defaults aceptados; `temperature=0` aceptado; `stream=true` → 422; `diarized_json` → 422. | Una tabla de tests cubre cada caso y el cuerpo de error incluye `code` y `param`. |
+| FR-59 | M | Compatibilidad con LiteLLM mediante provider `openai` y `api_base` propio, sin simular capacidades. | Un test levanta LiteLLM en local contra un motor falso y verifica transcripción, formatos y propagación del 422. |
+| FR-63 | M | Documentar las diferencias con la API de OpenAI (códigos, campos no soportados, timestamps). | La guía y OpenAPI listan cada diferencia; no hay campos "aceptados y ignorados" sin aviso. |
 
 ### 2.7. Estado del servicio
 
@@ -131,6 +134,10 @@ será segmentado (VAD + re-decodificación) y así debe presentarse en la UI y e
 | NFR-15 | C | Empaquetado reproducible (lockfile, imagen fijada por digest) para M7. | Build desde cero con los mismos digests produce el mismo comportamiento. |
 | NFR-16 | C | Accesibilidad de la API: errores con código estable y mensaje accionable. | Cada error documentado tiene test y aparece en OpenAPI. |
 
+> **Nota de hardware:** NFR-07, NFR-08 y NFR-09 se refieren al host objetivo (9900X,
+> 32 GB, R9700). La R9700 es hardware futuro. M1 se ejecuta en un host distinto (11 GiB,
+> sin GPU) y sus cifras se etiquetan como tales; no se extrapolan al objetivo.
+
 ## 4. Métricas obligatorias (detalle en `docs/benchmark_protocol.md`)
 
 - `voxmancer_audio_seconds_total` (counter, por modelo/motor).
@@ -160,7 +167,7 @@ Regla: **no** se usa tokens/s como métrica principal de transcripción.
 | Hito | Requisitos |
 |---|---|
 | M1 | FR-01..FR-05 (mínimo), FR-10..FR-12, FR-20..FR-22, NFR-01, NFR-04, NFR-06, NFR-09 |
-| M2 | FR-30..FR-34, FR-50..FR-53, FR-60, NFR-05, NFR-07 |
+| M2 | FR-30..FR-34, FR-50..FR-53, FR-58, FR-59, FR-60, FR-63, NFR-05, NFR-07 |
 | M3 | FR-01, FR-31, FR-40..FR-41, FR-62, NFR-11, NFR-12 |
 | M4 | NFR-05, NFR-08..NFR-10, benchmark completo |
 | M5 | FR-70..FR-73 |

@@ -1,9 +1,23 @@
 # Preguntas abiertas y decisiones pendientes
 
-Estado: `M0`. Cada pregunta tiene opciones, recomendación y a quién bloquea. Las
-marcadas **BLOQUEA M1** deben resolverse antes de escribir código de M1.
+Estado: **M0 cerrado (2026-12-08)**. Q-01 a Q-06 están resueltas por el propietario y
+registradas en ADR. Q-07 a Q-15 se resuelven durante M1–M4 con evidencia experimental.
 
-## Bloqueantes de M1
+## Decisiones resueltas
+
+| ID | Decisión | Registro |
+|---|---|---|
+| Q-01 | Documentación interna en español; README/código/API en inglés | ADR 0002 |
+| Q-02 | M1: CrispASR + Nano Q8_0 y Transformers de referencia; vLLM timeboxed; Rust experimental | ADR 0002, ADR 0004 |
+| Q-03 | Stack aprobado (Python 3.12, FastAPI, SQLite, React…) | ADR 0002, ADR 0003 |
+| Q-04 | ROCm/vLLM primero; Vulkan como alternativa; GPU no bloqueante | ADR 0002, ADR 0004 |
+| Q-05 | Intel Arc fuera del soporte obligatorio; pruebas exploratorias permitidas | ADR 0002 |
+| Q-06 | Contrato OpenAI estricto: 422 para capacidades no soportadas | ADR 0002, ADR 0005 |
+
+Cada sección conserva el contexto y las opciones originales para trazabilidad; la
+decisión está al final de cada una.
+
+## Bloqueantes de M1 (resueltas)
 
 ### Q-01 — Idioma de la documentación
 
@@ -20,7 +34,10 @@ inglés y el proyecto es open source.
 abre a contribuidores internacionales, se traducen los documentos clave (README,
 architecture, requirements) sin duplicar el resto.
 
-**Bloquea:** nada; se puede cambiar después. Afecta a `AGENTS.md` §5.
+**Resuelta (2026-12-08).** Se aprueba A. Documentación interna en español; README
+público, código, identificadores y mensajes de API en inglés. Ver ADR 0002.
+
+**Bloquea:** nada (resuelta).
 
 ### Q-02 — Alcance exacto de M1
 
@@ -36,7 +53,11 @@ GPU (vLLM). Implementar los cuatro en M1 duplica el trabajo.
 **Recomendación.** A. Dos adaptadores reales justifican la abstracción; el port Rust se
 mide con su propio CLI sin integrarlo, y vLLM se evalúa sin bloquear.
 
-**Bloquea:** M1 (plan y estimación).
+**Resuelta (2026-12-08).** Se aprueba A. CrispASR + Nano Q8_0 como candidato
+principal; Transformers como referencia; vLLM con esfuerzo limitado; Rust
+experimental sin bloquear M1. Ver ADR 0002 y ADR 0004.
+
+**Bloquea:** M1 (resuelta).
 
 ### Q-03 — Stack tecnológico del MVP
 
@@ -54,7 +75,10 @@ TypeScript + Vite.
 suficiente para un host. Go/Rust añadirían un segundo lenguaje sin resolver el problema
 real (inferencia). PostgreSQL no aporta hasta M6.
 
-**Bloquea:** M1 (scaffolding) y M2.
+**Resuelta (2026-12-08).** Se aprueba A con la política de dependencias: no incorporar
+bibliotecas antes de que el hito las necesite. Ver ADR 0002 y ADR 0003.
+
+**Bloquea:** M1 (scaffolding) y M2 (resuelta).
 
 ### Q-04 — Prioridad GPU: ROCm o Vulkan
 
@@ -70,7 +94,12 @@ validación en R9700.
 **Recomendación.** A, con timebox y criterio de abandono claros. Si ROCm no arranca en
 2 días, se documenta y se pasa a Vulkan; no se retrasa M1.
 
-**Bloquea:** AC-12 (deseable), no los AC obligatorios.
+**Resuelta (2026-12-08).** Se aprueba A. ROCm/vLLM primero con timebox; Vulkan es el
+plan B; si hay bloqueos estructurales se documentan y se continúa. La GPU no bloquea
+los criterios obligatorios de M1. **La R9700 es hardware futuro**: la prioridad se
+aplica cuando esté disponible; M1 se ejecuta solo en CPU. Ver ADR 0002 y ADR 0004.
+
+**Bloquea:** AC-12 (deseable), no los AC obligatorios (resuelta).
 
 ### Q-05 — Soporte de Intel Arc en el MVP
 
@@ -85,7 +114,11 @@ arrancar en B50 según terceros.
 **Recomendación.** A. El hardware está disponible, pero prometer soporte sin validación
 viola la regla de evidencia. Se prueba si sobra tiempo y se documenta.
 
-**Bloquea:** nada de M1; afecta a M4/M7.
+**Resuelta (2026-12-08).** Se aprueba A. Intel Arc queda fuera del soporte obligatorio
+del MVP; se permiten pruebas exploratorias Vulkan/XPU si no comprometen el avance. Ver
+ADR 0002.
+
+**Bloquea:** nada de M1; afecta a M4/M7 (resuelta).
 
 ### Q-06 — Comportamiento del endpoint OpenAI con campos no soportados
 
@@ -98,14 +131,22 @@ Un cliente puede enviarlos esperando que funcionen.
 - B: Ignorar en silencio (peligroso).
 - C: 422 siempre que llegue un campo no soportado (estricto, rompe clientes).
 
-**Recomendación.** Propuesta concreta: **422 para `prompt` y `hotwords`** (el modelo no
-puede honrarlos y fingir lo contrario es peor) y **aceptar `temperature` con
-`warnings`** solo si el motor la ignora de forma documentada. Es la opción más honesta
-y testeable, pero rompe clientes que envían un prompt por costumbre (incluido algún
-flujo de LiteLLM). El propietario debe elegir entre honestidad estricta (C) y
-compatibilidad con avisos (A).
+**Resuelta (2026-12-08).** Se aprueba A con modificaciones explícitas:
 
-**Bloquea:** M2 (contrato de API).
+- Rechazar con **HTTP 422** `prompt` y `hotwords` cuando tengan valores no vacíos y el
+  backend no pueda respetarlos.
+- Aceptar valores vacíos o equivalentes a los defaults cuando no alteren el resultado.
+- Aceptar `temperature=0` cuando sea compatible con el comportamiento efectivo del
+  motor; cualquier temperatura no soportada devuelve 422.
+- Incluir advertencias en `verbose_json` cuando corresponda.
+- No modificar la semántica de una petición en silencio.
+- Documentar las diferencias con la API de OpenAI.
+- Incorporar pruebas de compatibilidad con LiteLLM.
+
+Detalle normativo completo en **ADR 0005**. La compatibilidad con clientes no se
+consigue simulando capacidades que el modelo no posee.
+
+**Bloquea:** M2 (contrato de API) (resuelta).
 
 ## Decisiones de producto
 
@@ -114,10 +155,11 @@ compatibilidad con avisos (A).
 **Opciones.** Q8_0 (calidad, 0,50 GB) / Q4_K (memoria y velocidad, 0,28 GB) / F16
 (máxima paridad, 0,92 GB).
 
-**Recomendación.** Q8_0 hasta que M1 demuestre que Q4_K no degrada el WER en español
-técnico. La decisión se registra con datos, no por intuición.
+**Recomendación provisional (M1).** Q8_0 como valor por defecto hasta que el benchmark
+de M1 demuestre que Q4_K no degrada el WER en español técnico. La decisión se registra
+con datos, no por intuición.
 
-**Bloquea:** valores por defecto de M2.
+**Bloquea:** valores por defecto de M2 (se resuelve con evidencia de M1).
 
 ### Q-08 — Política de retención por defecto
 
@@ -234,16 +276,20 @@ etiquetado (dominio sintético). Nunca publicar audio privado.
 | Q-23 | Licencia de los documentos | Misma que el repo (Apache-2.0) salvo decisión contraria |
 | Q-24 | Nombre del binario/CLI | `voxmancer` (PyPI no reservado todavía; comprobar antes de publicar) |
 
-## Resumen para aprobación
+## Estado de aprobación
 
-Para cerrar M0 se necesita una respuesta a:
+**M0 cerrado el 2026-12-08.** Q-01 a Q-06 resueltas y registradas en ADR 0002–0005.
+M1 autorizado con alcance CPU-only; M2 queda bloqueado hasta revisar los resultados de
+M1.
 
-1. Q-01 idioma de documentación.
-2. Q-02 alcance de M1.
-3. Q-03 stack del MVP.
-4. Q-04 prioridad GPU.
-5. Q-05 Intel en MVP o no.
-6. Q-06 contrato del endpoint OpenAI.
+Pendiente con evidencia:
 
-Q-07 a Q-15 pueden resolverse durante M1/M2 con datos, pero conviene fijar la política
-(Q-08 retención, Q-09 auth, Q-10 límites) antes de M2.
+- **Q-07** (cuantización por defecto): se decide con el benchmark de M1.
+- **Q-11** (precisión de timestamps): provisional 10 ms donde esté disponible; se
+  confirma en M2/M3.
+- **Q-12** (gestión de procesos): provisional A (solo conexión) en M1/M2.
+- **Q-08, Q-09, Q-10** (retención, auth, límites): requieren aprobación antes de M2.
+- **Q-13, Q-14, Q-15**: se trabajan en M4 con datasets y alineaciones propias.
+
+Las decisiones con impacto significativo en producto (retención, auth, límites)
+requieren aprobación explícita del propietario.

@@ -339,31 +339,49 @@ Decisiones:
 
 ### 10.2. Superficie OpenAI-compatible
 
-`POST /v1/audio/transcriptions` con `multipart/form-data`:
+`POST /v1/audio/transcriptions` con `multipart/form-data`. El contrato exacto se
+normativiza en [ADR 0005](adr/0005-openai-compatibility.md); resumen:
 
-- `file` (requerido), `model` (requerido), `language`, `response_format`
-  (`json`, `text`, `verbose_json`, `srt`, `vtt`), `timestamp_granularities[]`.
-- `prompt`, `temperature` y otros campos de Whisper: se aceptan solo si el motor los
-  soporta; si no, se documenta el comportamiento (ignorar con advertencia o 422).
-  Decisión pendiente: [Q-06](open_questions.md).
-- `verbose_json` devuelve `task`, `language`, `duration`, `text`, `segments` y
-  `words` cuando el motor las produce.
+| Parámetro | Comportamiento |
+|---|---|
+| `file`, `model` | Requeridos |
+| `language` | 14 códigos o `auto`; otro valor → 422 `unsupported_language` |
+| `prompt` vacío / `hotwords` vacío | Aceptado, no-op |
+| `prompt` no vacío / `hotwords` no vacío | **422** `unsupported_parameter` |
+| `temperature=0` | Aceptado si equivale al greedy efectivo |
+| `temperature>0` | **422** salvo que el motor declare sampling real |
+| `response_format` | `json`, `text`, `verbose_json`, `srt`, `vtt`; `diarized_json` → 422 |
+| `timestamp_granularities[]=word` | Solo con `verbose_json` y motor con palabras; si no, 422 |
+| `timestamp_granularities[]=segment` | Aceptado (comportamiento por defecto) |
+| `stream=true` | **422**: el modelo no tiene streaming nativo |
+| Desconocidos | 422 o extensión documentada; nunca se ignoran en silencio |
+
+`verbose_json` devuelve `task`, `language`, `duration`, `text`, `segments`, `words`
+cuando el motor las produce y un array `warnings` con `{code, message, parameter?}`.
+Las advertencias no sustituyen a un 422 cuando la petición pide algo imposible.
 
 Limitaciones conocidas y documentadas:
 
 - El modelo no acepta prompts de vocabulario; no se simula.
 - `language=auto` no devuelve etiqueta de idioma detectado.
 - La resolución de palabras depende del motor (10 ms con CrispASR y transformers,
-  80 ms con vLLM).
+  80 ms con vLLM) y se declara en la respuesta.
 - En este endpoint la petición es síncrona: el trabajo se ejecuta dentro de la
   petición HTTP, con timeout y tamaño máximos. Para ficheros largos se recomienda la
   API nativa de jobs.
+- El código de error es **422** (no 400) para parámetros no soportados; se documenta
+  como diferencia deliberada con OpenAI.
 
 ### 10.3. Compatibilidad
 
 - OpenAPI 3.1 generado y versionado en `docs/openapi.json` (a partir de M2).
 - Versionado por prefijo (`/api/v1`) y `schema_version` en el JSON de resultado.
 - Cambios incompatibles: nuevo prefijo o nueva `schema_version`, nunca silenciosos.
+- **LiteLLM:** provider `openai` con `api_base` apuntando a Voxmancer. Los tests de
+  contrato de M2 cubren transcripción, formatos y propagación del 422; no se convierte
+  un error en 200 para complacer al cliente.
+- Las diferencias con OpenAI están documentadas en
+  [ADR 0005](adr/0005-openai-compatibility.md) y en la guía de integración.
 
 ## 11. Observabilidad
 
@@ -408,7 +426,10 @@ voxmancer-api  ──HTTP──▶  crispasr --server -m nano-q8_0.gguf
 - Sin GPU; apto para un servicio 24/7.
 - Adecuado para dictado, notas y transcripción de baja latencia.
 
-### 13.2. Topología B — GPU para alta calidad
+### 13.2. Topología B — GPU para alta calidad (hardware futuro)
+
+> La R9700 es hardware futuro. Esta topología está diseñada y documentada, pero no se
+> despliega en M1.
 
 ```text
 voxmancer-api ──HTTP──▶ vllm serve --model cohere-transcribe-2.0-vllm
@@ -434,9 +455,9 @@ pueden ejecutar como procesos locales o como contenedores accesibles por HTTP.
   RAM/VRAM y solo para peticiones con idioma explícito y sin posprocesado compartido;
   en CPU suele no aportar. Varios jobs CPU requieren réplicas con memoria dimensionada
   o un motor que soporte paralelismo real.
-- Motor GPU: concurrencia la que declare el operador; vLLM hace batching continuo,
-  pero cada petición larga ocupa el encoder. Se limita por `max_num_seqs` y por
-  presupuesto de VRAM.
+- Motor GPU (cuando la R9700 esté disponible): concurrencia la que declare el
+  operador; vLLM hace batching continuo, pero cada petición larga ocupa el encoder. Se
+  limita por `max_num_seqs` y por presupuesto de VRAM.
 - Admisión: si la cola supera `max_queue_depth`, se devuelve 429 con `Retry-After`.
 - Presupuesto de VRAM: `VOXMANCER_ENGINE_GPU_MEMORY_FRACTION` documenta y verifica el
   límite; no se cambia la configuración del motor en caliente.

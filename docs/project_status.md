@@ -1,150 +1,141 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-08
-**Hito actual:** M0 — investigación y diseño
-**Puerta:** aprobación del propietario antes de iniciar M1
-**Código funcional:** no existe todavía (a propósito)
+**Hito actual:** M1 — Proof of Concept (en ejecución, CPU-only)
+**M0:** cerrado y aprobado (2026-12-08)
+**M2:** bloqueado hasta la revisión de los resultados de M1
 
 ## 1. Resumen
 
-M0 está documentado y listo para revisión. Se ha investigado el modelo, sus formatos,
-límites y ecosistema; se han identificado tres motores viables (CrispASR, vLLM,
-transformers) y dos alternativas (port Rust, fast-gpu-asr); se ha definido una
-arquitectura de monolito modular con motores fuera de proceso; y se ha fijado un
-protocolo de benchmark con criterios de aceptación.
+M0 está cerrado. El propietario aprobó Q-01 a Q-06 y autorizó el inicio de M1 con las
+siguientes prioridades:
 
-No hay mediciones propias todavía. Todo rendimiento citado en los documentos es de
-terceros y está etiquetado como tal. M1 existe precisamente para producir las primeras
-medidas en el hardware objetivo.
+- CrispASR + Nano Q8_0 como candidato principal en CPU.
+- Transformers como implementación de referencia.
+- vLLM con esfuerzo limitado; **la R9700 es hardware futuro** y su evaluación se
+  difiere a la Fase B.
+- Intel Arc fuera del soporte obligatorio del MVP.
+- Contrato OpenAI estricto: no se simulan capacidades que el modelo no posee.
 
-## 2. Entregables de M0
+El host donde se ejecuta M1 no es el host objetivo: es un Ryzen 7 7730U con 11 GiB de
+RAM, GPU integrada y sin ROCm. Por tanto, M1 es **CPU-only** y sus cifras se etiquetan
+como cotas de este equipo, no como rendimiento del 9900X/R9700.
 
-| Documento | Estado | Contenido |
+## 2. Cierre de M0 — checklist
+
+| Criterio | Evidencia | Estado |
 |---|---|---|
-| `README.md` | ✅ | Presentación, estado, principios, índice |
-| `AGENTS.md` | ✅ | Reglas de trabajo para agentes |
-| `docs/requirements.md` | ✅ | FR/NFR con criterios de aceptación y trazabilidad |
-| `docs/architecture.md` | ✅ | Arquitectura, módulos, API, datos, alternativas |
-| `docs/roadmap.md` | ✅ | M0–M7 y plan detallado de M1 |
-| `docs/research/models.md` | ✅ | Modelo, arquitectura, formatos, límites, cifras |
-| `docs/research/inference_backends.md` | ✅ | Motores, licencias, plataformas, decisión |
-| `docs/research/hardware_compatibility.md` | ✅ | CPU/ROCm/Vulkan/SYCL, matriz y plan |
-| `docs/benchmark_protocol.md` | ✅ | Métricas, datasets, normalización, ejecución |
-| `docs/open_questions.md` | ✅ | Decisiones pendientes y bloqueantes |
-| `docs/risks.md` | ✅ | Registro de riesgos con mitigaciones |
-| `docs/project_status.md` | ✅ | Este documento |
-| `docs/adr/0001-project-scope.md` | ✅ | ADR de alcance (propuesto) |
+| Cada capacidad etiquetada (confirmada/experimental/pendiente/no soportada) | `docs/research/models.md`, `inference_backends.md`, `hardware_compatibility.md` | ✅ |
+| Matriz modelo × motor × hardware con estado y evidencia | `hardware_compatibility.md` §4 | ✅ (disponibilidad GPU anotada) |
+| Arquitectura recomendada con alternativas y motivos | `architecture.md` §16, `adr/0001` | ✅ |
+| Plan de M1 con criterios ejecutables | `roadmap.md` (M1, AC-01..AC-13) | ✅ |
+| Aprobación del propietario | ADR 0002 (Q-01..Q-06) | ✅ 2026-12-08 |
+| Decisiones registradas en ADR | ADR 0001–0005 | ✅ |
+| Sin resultados inventados | Sin mediciones propias aún; cifras de terceros atribuidas | ✅ |
 
-## 3. Hallazgos principales
+**M0 queda cerrado.** La limitación de hardware no invalida el cierre: M0 es
+investigación y diseño; la validación experimental corresponde a M1 y a la Fase B.
 
-### 3.1. Confirmado
+## 3. Decisiones aceptadas
 
-- Cohere Transcribe 2.0 (2,15 B) y Nano (0,45 B), Apache-2.0, 14 idiomas, español
-  incluido.
-- Arquitectura FastConformer encoder-decoder con RoPE, QK-Norm, SwiGLU y RMSNorm;
-  decoder con GQA.
-- Chunk máximo de 35 s; audio largo se trocea en puntos silenciosos (30–35 s).
-- Timestamps de palabra a 10 ms con las cabeceras CTC + fronteras; 80 ms si solo se usa
-  la CTC (vLLM).
-- **No hay streaming nativo**, ni prompting libre, ni diarización.
-- La detección de idioma no devuelve etiqueta.
-- Pesos bf16: 4,29 GB (2B) y 0,91 GB (Nano). GGUF desde 1,25 GB / 284 MB.
-- Ecosistema: transformers 5.27.0, vLLM (imagen propia), CrispASR (GGUF), port Rust,
-  fast-gpu-asr (NVIDIA).
-- ROCm soporta oficialmente la R9700 (`gfx1201`); vLLM soporta ROCm y nombra
-  `gfx1200/1201`.
-- Intel valida PyTorch XPU en Arc Pro B50; ggml SYCL soporta Arc B-Series.
+| ID | Decisión | Registro |
+|---|---|---|
+| D-01 | Monolito modular Python/FastAPI/SQLite | ADR 0003 |
+| D-02 | Motores fuera de proceso, vía HTTP/CLI | ADR 0004 |
+| D-03 | CrispASR + Nano Q8_0 como CPU principal (a validar) | ADR 0004 |
+| D-04 | Transformers 5.27.0 como referencia | ADR 0004 |
+| D-05 | vLLM en la R9700 cuando el hardware esté disponible | ADR 0002/0004 |
+| D-06 | `/v1/audio/transcriptions` con contrato estricto | ADR 0005 |
+| D-07 | Intel Arc fuera del soporte obligatorio | ADR 0002 |
+| D-08 | Documentación en español; código/README/API en inglés | ADR 0002 |
+| D-09 | Sin diarización, streaming ni traducción en MVP | ADR 0001/0002 |
 
-### 3.2. Experimental / pendiente
+## 4. Hallazgos de la investigación
 
-- Cohere ASR v2 en vLLM sobre ROCm (la imagen de Cohere es CUDA).
-- CrispASR `cohere_v2` en Vulkan (R9700/B50) y en SYCL/HIP.
-- Cohere ASR v2 en vLLM XPU (B50).
-- Precisión de timestamps en español (solo evaluada en en/fr/nl por el autor).
-- WER en español técnico (no hay dataset público adecuado).
+### 4.1. Confirmado
+
+- Cohere Transcribe 2.0 (2,15 B) y Nano (0,45 B), Apache-2.0, 14 idiomas.
+- Chunk máximo de 35 s; audio largo troceado en puntos silenciosos.
+- Timestamps de palabra a 10 ms (CTC + fronteras) o 80 ms (solo CTC, vLLM).
+- **Sin streaming nativo, sin prompting libre, sin diarización.**
+- Detección de idioma sin etiqueta; peor en clips < 4 s.
+- Pesos bf16: 4,29 GB / 0,91 GB; GGUF desde 1,25 GB / 284 MB.
+- `transformers==5.27.0` incluye `cohere_asr_v2`; vLLM tiene imagen propia; CrispASR
+  soporta GGUF; el port Rust existe pero es joven.
+
+### 4.2. Experimental / pendiente
+
+- Cohere ASR v2 en vLLM sobre ROCm (hardware futuro, imagen CUDA).
+- CrispASR `cohere_v2` en Vulkan/SYCL/HIP.
+- Precisión de timestamps en español.
+- WER en español técnico.
 - Calidad de Q4_K en nuestro dominio.
-- Comportamiento en fronteras de chunk con habla continua.
 
-### 3.3. Correcciones respecto a supuestos habituales
+### 4.3. Correcciones
 
-- `llama.cpp`/`whisper.cpp` upstream **no** implementan esta arquitectura; el soporte
-  GGUF es de CrispASR, que es un fork.
-- LiteLLM no es un motor de inferencia: es un gateway/cliente.
-- vLLM no da timestamps de 10 ms para este modelo; da 80 ms.
-- El endpoint de transcripción de OpenAI no admite `timestamp_granularities` en todos
-  los motores; hay que validarlo por motor.
-- El modo GPU no puede asumir VRAM exclusiva: los flags de Cohere reservan el 90 % de la
-  GPU.
+- `llama.cpp` upstream no implementa esta arquitectura; el GGUF es de CrispASR.
+- LiteLLM es un gateway, no un motor.
+- vLLM no da 10 ms para este modelo.
+- Los flags de Cohere para vLLM reservan el 90 % de la GPU.
+- El host actual no es el host objetivo; la R9700 es hardware futuro.
 
-## 4. Decisiones propuestas
+## 5. Entorno de ejecución
 
-| ID | Decisión | Estado |
+| Componente | Actual (M1) | Objetivo (futuro) |
 |---|---|---|
-| D-01 | Monolito modular Python/FastAPI/SQLite en el MVP | Propuesta (Q-03) |
-| D-02 | Motores fuera de proceso, vía HTTP | Propuesta |
-| D-03 | CrispASR + Nano Q8_0 como CPU por defecto (a validar) | Propuesta (Q-07) |
-| D-04 | vLLM como GPU de calidad, imagen por digest | Propuesta (Q-04) |
-| D-05 | transformers solo como referencia/validación | Propuesta (Q-02) |
-| D-06 | Implementar `/v1/audio/transcriptions` como superficie de primera clase | Propuesta (Q-06) |
-| D-07 | Intel Arc fuera del MVP, solo exploratorio | Propuesta (Q-05) |
-| D-08 | Documentación en español, README en inglés | Propuesta (Q-01) |
-| D-09 | Sin diarización, streaming ni traducción en el MVP | Propuesta (ADR 0001) |
+| CPU | Ryzen 7 7730U, 8C/16T, AVX2 | Ryzen 9 9900X, AVX-512 |
+| RAM | 11 GiB | 32 GB DDR5 |
+| GPU | Radeon integrada, sin ROCm | R9700 32 GB + B50 16 GB |
+| Python | 3.14 del sistema; 3.11 disponible | 3.12 objetivo |
+| ffmpeg | Disponible | ≥ 6.1 |
 
-## 5. Evidencias consultadas
+Consecuencia: no se pueden validar RTF/RSS del host objetivo desde aquí. Se registra
+como riesgo R-23 y se repetirá en Fase B.
 
-Fuentes primarias consultadas el 2026-12-08:
+## 6. Estado de M1
 
-| Tema | Fuente |
+| Tarea | Estado |
 |---|---|
-| Model card 2.0 | `huggingface.co/CohereLabs/cohere-transcribe-2.0` |
-| Model card Nano | `huggingface.co/CohereLabs/cohere-transcribe-2.0-nano` |
-| API de transformers | `huggingface.co/docs/transformers/main/en/model_doc/cohere_asr_v2` |
-| Layout y flags de vLLM | `huggingface.co/CohereLabs/cohere-transcribe-2.0-vllm` |
-| GGUF 2.0 | `huggingface.co/cstr/cohere-transcribe-2.0-GGUF` |
-| GGUF Nano | `huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF` |
-| CrispASR | `github.com/CrispStrobe/CrispASR` (README, server, streaming, feature matrix) |
-| Port Rust | `github.com/second-state/cohere_transcribe_rs` |
-| vLLM (serving/ASR) | `docs.vllm.ai` (online serving, speech-to-text, instalación) |
-| vLLM ROCm/XPU | `docs.vllm.ai` (GPU installation) |
-| ROCm y R9700 | `rocm.docs.amd.com` (system requirements, GPU specs) |
-| R9700 specs | `amd.com` (product page) |
-| B50 specs | `intel.com` (Arc Pro B-Series) |
-| PyTorch XPU | `intel.com` (PyTorch prerequisites) |
-| llama.cpp SYCL | `github.com/ggml-org/llama.cpp` (docs/backend/SYCL.md) |
-| LiteLLM transcripción | `docs.litellm.ai/docs/audio_transcription` |
+| Scaffolding del proyecto | En curso |
+| Configuración y registro de motores | Pendiente |
+| Pipeline de audio | Pendiente |
+| Adaptador CrispASR | Pendiente |
+| Servidor de referencia Transformers | Pendiente |
+| Normalización/validación | Pendiente |
+| CLI | Pendiente |
+| Arnés de benchmark | Pendiente |
+| Benchmark CPU | Pendiente |
+| Contraste y WER | Pendiente |
+| Informe M1 | Pendiente |
+| GPU (vLLM/ROCm) | Diferido a Fase B |
 
-## 6. Bloqueos
+## 7. Bloqueos
 
 | Bloqueo | Impacto | Responsable |
 |---|---|---|
-| Aprobación de M0 (Q-01..Q-06) | No se inicia M1 | Propietario |
-| Validación de ROCm para vLLM/Cohere | Camino GPU incierto | M1 |
+| R9700 no disponible | Sin validación GPU | Propietario (cuando exista) |
+| Host de 11 GiB / sin AVX-512 | Cifras no representativas | M1/Fase B |
 | Dataset técnico en español | Calidad real desconocida | M4 (preparar en M1) |
-| PSU/airflow con dos GPUs | Despliegue | Propietario (M7) |
 
-## 7. Próximos pasos (tras aprobación)
+## 8. Evidencias consultadas
 
-1. Resolver Q-01..Q-06 y actualizar `docs/open_questions.md` con las respuestas.
-2. Scaffolding de M1 (tarea 1 del plan).
-3. Descargar y verificar los pesos (revisión + sha256) con autorización.
-4. Ejecutar la línea base CPU con CrispASR y el servidor de referencia.
-5. Producir `docs/benchmarks/m1.md` y actualizar este documento.
+| Tema | Fuente |
+|---|---|
+| Model card 2.0 / Nano | Hugging Face `CohereLabs/cohere-transcribe-2.0{,-nano}` |
+| API Transformers | `huggingface.co/docs/transformers/main/en/model_doc/cohere_asr_v2` |
+| vLLM Cohere | `CohereLabs/cohere-transcribe-2.0-vllm` |
+| GGUF | `cstr/cohere-transcribe-2.0-GGUF`, `cstr/cohere-transcribe-2.0-nano-GGUF` |
+| CrispASR | `github.com/CrispStrobe/CrispASR` |
+| Rust port | `github.com/second-state/cohere_transcribe_rs` |
+| vLLM ASR/ROCm/XPU | `docs.vllm.ai` |
+| ROCm/R9700 | `rocm.docs.amd.com`, `amd.com` |
+| B50 | `intel.com` (ARK y datasheet) |
+| LiteLLM | `docs.litellm.ai/docs/audio_transcription` |
 
-## 8. Historial
+## 9. Historial
 
 | Fecha | Cambio |
 |---|---|
-| 2026-12-08 | Creación del conjunto documental de M0; investigación inicial; ADR 0001 propuesto. |
-
-## 9. Cómo verificar este estado
-
-```bash
-# El repositorio solo contiene documentación en este punto.
-ls docs docs/research docs/adr
-
-# Comprobar que no hay código funcional ni commits de M1.
-git log --oneline
-
-# Revisar los enlaces y afirmaciones de los documentos.
-# (Las fuentes están citadas en cada fichero; no hay resultados propios todavía.)
-```
+| 2026-12-08 | M0 creado y commiteado (`dc38a14`), push a `origin/main`. |
+| 2026-12-08 | Q-01..Q-06 aprobadas; ADR 0002–0005; M0 cerrado; M1 iniciado. |
+| 2026-12-08 | Confirmado que la R9700 es hardware futuro; M1 pasa a CPU-only. |

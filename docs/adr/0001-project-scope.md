@@ -1,6 +1,6 @@
 # ADR 0001 — Alcance del proyecto y forma del MVP
 
-- **Estado:** Propuesto (pendiente de aprobación al cierre de M0)
+- **Estado:** Aceptado (aprobado el 2026-12-08; ver ADR 0002)
 - **Fecha:** 2026-12-08
 - **Decisores:** propietario del proyecto
 - **Relacionado:** `docs/requirements.md`, `docs/architecture.md`,

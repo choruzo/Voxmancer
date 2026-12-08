@@ -7,7 +7,28 @@ hay mediciones propias: todo lo marcado `V`/`E` debe validarse en M1.
 Leyenda: `C` confirmado en fuente primaria, `V` validado externamente, `E`
 experimental, `P` pendiente, `N` no soportado.
 
-## 1. Host de referencia
+## 0. Host de ejecución actual vs host objetivo
+
+**La R9700 es hardware futuro y no está instalada.** El host donde se ejecuta M1 a
+2026-12-08 es distinto del host objetivo:
+
+| Componente | Host actual (M1) | Host objetivo (futuro) |
+|---|---|---|
+| CPU | AMD Ryzen 7 7730U, 8C/16T, Zen 3, AVX2 (sin AVX-512) | Ryzen 9 9900X, 12C/24T, Zen 5, AVX-512 |
+| RAM | 11 GiB | 32 GB DDR5 |
+| GPU | Radeon integrada Barceló; sin GPU discreta, sin ROCm | R9700 32 GB + Intel Arc Pro B50 16 GB |
+| Uso GPU | No disponible | Compartida con otros servicios |
+
+Consecuencias:
+
+- M1 se ejecuta **solo en CPU**. Cualquier cifra de este host es una cota inferior
+  orientativa, no el rendimiento del host objetivo.
+- La evaluación ROCm/vLLM y Vulkan queda **diferida** hasta que la R9700 esté
+  disponible. No se puede validar el hardware futuro desde este equipo.
+- Las metas numéricas de `docs/requirements.md` (RTF, RSS, VRAM) se refieren al host
+  objetivo y se validan cuando exista.
+
+## 1. Host objetivo (futuro)
 
 | Componente | Especificación | Relevancia |
 |---|---|---|
@@ -21,7 +42,10 @@ experimental, `P` pendiente, `N` no soportado.
 Las GPUs **no** están dedicadas a Voxmancer. El diseño debe asumir contención de VRAM,
 cómputo y ancho de banda.
 
-## 2. AMD Radeon AI PRO R9700
+## 2. AMD Radeon AI PRO R9700 (hardware futuro)
+
+> **Disponibilidad:** planificada, no instalada a 2026-12-08. Los datos siguientes son
+> de AMD y de terceros; no hay validación local.
 
 Datos de AMD:
 
@@ -49,6 +73,9 @@ Software:
 
 ## 3. Intel Arc Pro B50
 
+> **Disponibilidad:** no presente en el host de ejecución a 2026-12-08. Estado de
+> soporte documentado, sin validación local.
+
 Datos de Intel:
 
 - Xe2 (Battlemage), TSMC N5, 16 Xe-cores, 128 XMX engines, 16 ray tracing units.
@@ -72,6 +99,10 @@ Software:
   caché y overhead del runtime. Es viable en teoría; hay que medir.
 
 ## 4. Matriz modelo × motor × dispositivo
+
+> **Disponibilidad (2026-12-08):** la R9700 y la B50 no están en el host de ejecución.
+> Los estados de esta matriz describen soporte documentado y evidencia externa; **no**
+> una validación local. Se actualizarán cuando el hardware esté disponible.
 
 `2B` = Cohere Transcribe 2.0; `N` = Nano. "Referencia" = hardware NVIDIA usado por los
 autores, no parte del host.
@@ -154,18 +185,28 @@ Nano.
   mínima recomendada solo para la R9700 es 750 W; con dos GPUs hay que verificar la
   fuente y el airflow. Es una decisión de despliegue, no de software.
 
-## 8. Plan de validación de hardware (M1)
+## 8. Plan de validación de hardware
 
-1. **CPU baseline:** Nano Q8_0 con CrispASR y Rust; 25 s y 5 min; RTF, RSS, PkgWatt.
-2. **CPU 2B (opcional):** Q8_0/Q4_K; RTF y RSS; comprobar que cabe con el servicio
-   permanente.
-3. **R9700 Vulkan:** CrispASR Nano y 2B; paridad con CPU; VRAM y RTF.
-4. **R9700 ROCm:** vLLM Nano/2B con flags reducidos; si falla, capturar el error y
+### Fase A — host actual (M1, CPU only)
+
+1. **CPU baseline:** Nano Q8_0 con CrispASR; 25 s y 5 min; RTF, RSS, PkgWatt.
+2. **CPU referencia:** Nano con transformers; paridad de texto y timestamps.
+3. **CPU 2B (opcional, solo si cabe):** Q8_0; RTF y RSS. Con 11 GiB de RAM y sin
+   AVX-512, se espera lento; no es requisito de M1.
+4. **Rust (opcional):** Nano con libtorch, solo si el tiempo lo permite; es una vía
+   experimental.
+
+### Fase B — host objetivo (cuando la R9700/B50 estén disponibles)
+
+5. **R9700 Vulkan:** CrispASR Nano y 2B; paridad con CPU; VRAM y RTF.
+6. **R9700 ROCm:** vLLM Nano/2B con flags reducidos; si falla, capturar el error y
    cerrar la vía hasta nueva versión.
-5. **R9700 ROCm (transformers):** transcripción y timestamps; comparar paridad.
-6. **B50 Vulkan/SYCL:** solo si el tiempo lo permite; documentar aunque falle.
-7. **Coexistencia:** ejecutar el servicio CPU y el motor GPU a la vez; medir impacto
-   en latencia del CPU y VRAM.
+7. **R9700 ROCm (transformers):** transcripción y timestamps; comparar paridad.
+8. **B50 Vulkan/SYCL:** exploratorio; documentar aunque falle.
+9. **Coexistencia:** servicio CPU y motor GPU a la vez; impacto en latencia y VRAM.
+
+La Fase B no bloquea M1 ni M2. Se planifica para M4 o para el momento en que el
+propietario confirme el hardware.
 
 Cada prueba debe registrar: versión de driver/ROCm/oneAPI/Vulkan, versión del motor,
 SHA del modelo, flags, temperatura ambiente aproximada y carga del host.

@@ -38,9 +38,15 @@ Initial models: **Cohere Transcribe 2.0** (2B) and **Cohere Transcribe 2.0 Nano*
 
 ## Reference hardware
 
-Development and validation host: Ubuntu Linux, AMD Ryzen 9 9900X, 32 GB DDR5,
-AMD Radeon AI PRO R9700 (32 GB), Intel Arc Pro B50 (16 GB). The GPUs are **not**
-dedicated to Voxmancer and the design must coexist with other inference services.
+**Target host (future):** Ubuntu Linux, AMD Ryzen 9 9900X, 32 GB DDR5, AMD Radeon
+AI PRO R9700 (32 GB) and Intel Arc Pro B50 (16 GB). The GPUs are not dedicated to
+Voxmancer and the design must coexist with other inference services. The R9700 is
+planned hardware and is not available yet.
+
+**Current development host:** AMD Ryzen 7 7730U (8C/16T, AVX2), 11 GiB RAM, integrated
+Radeon graphics, no discrete GPU and no ROCm. M1 runs on CPU here; performance figures
+from this machine are labelled as such and are not representative of the target host.
+
 
 ## Documentation
 

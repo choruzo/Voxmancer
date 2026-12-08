@@ -29,6 +29,8 @@ cerrar cada hito y cuando cambie una versión de motor, driver o modelo.
 | R-19 | Presupuesto eléctrico/térmico con dos GPUs | M | M | M7 |
 | R-20 | Actualizaciones de driver rompen reproducibilidad | M | M | M1–M7 |
 | R-21 | Cadena de suministro de imágenes y modelos | B | A | M2–M7 |
+| R-22 | El 422 estricto rompe clientes existentes (LiteLLM) | M | M | M2 |
+| R-23 | El host de ejecución no es el host objetivo (sin GPU, 11 GiB) | A | A | M1–M4 |
 
 ## 2. Detalle
 
@@ -54,9 +56,10 @@ usa kernels C, CUDA graphs y flags de compilación específicos. vLLM soporta RO
 **Señal.** El motor no arranca, falla la compilación de kernels, o produce tokens
 distintos en ROCm.
 
-**Mitigación.** M1 con timebox para probar ROCm; si falla, el camino GPU queda en
-Vulkan (CrispASR) o en espera. No prometer GPU AMD hasta validarla. Plan B: CrispASR
-Vulkan o transformers ROCm.
+**Mitigación.** M1 con timebox para probar ROCm **cuando la R9700 esté disponible**
+(hardware futuro); si falla, el camino GPU queda en Vulkan (CrispASR) o en espera. No
+prometer GPU AMD hasta validarla. Plan B: CrispASR Vulkan o transformers ROCm. M1 se
+ejecuta en CPU y no depende de esta validación.
 
 ### R-03 — Intel Arc sin ruta validada
 
@@ -66,8 +69,9 @@ de que no arranca en B50. CrispASR soporta Vulkan/SYCL, pero no hay validación 
 
 **Señal.** Fallo de inicialización, caída a CPU, o RTF peor que CPU.
 
-**Mitigación.** Tratar Arc como hardware experimental; probar solo si sobra tiempo en
-M1; documentar el resultado. No es requisito del MVP.
+**Mitigación.** Tratar Arc como hardware experimental; probar solo cuando esté
+disponible y sin comprometer el avance (Fase B); documentar el resultado. No es
+requisito del MVP.
 
 ### R-04 — Dependencia de CrispASR
 
@@ -242,6 +246,31 @@ digest, `--trust-remote-code` en vLLM.
 
 **Mitigación.** Fijar `revision` y `sha256`; imágenes por digest; `trust_remote_code`
 solo con repos oficiales y revisión; verificar hashes en la descarga.
+
+### R-22 — El 422 estricto rompe clientes existentes
+
+**Descripción.** El contrato aprobado (ADR 0005) rechaza con 422 `prompt` y `hotwords`
+no vacíos. Muchos clientes envían un `prompt` por costumbre, aunque esté vacío o sea
+genérico; LiteLLM puede transformar o reintentar el error.
+
+**Señal.** Un cliente que antes "funcionaba" (ignorando el campo) ahora falla; LiteLLM
+reintenta en bucle o convierte el 422 en otro código.
+
+**Mitigación.** Aceptar vacíos/defaults; documentar las diferencias; tests de contrato
+con el cliente OpenAI y con LiteLLM; mensajes de error que expliquen exactamente qué
+campo sobra. No convertir el 422 en 200 para "arreglarlo".
+
+### R-23 — El host de ejecución no es el host objetivo
+
+**Descripción.** El host donde se ejecuta M1 (2026-12-08) es un Ryzen 7 7730U con 11 GiB
+de RAM y GPU integrada, sin ROCm. El host objetivo (9900X, 32 GB, R9700, B50) es
+hardware futuro. Las cifras de RTF/RSS de M1 no representan el rendimiento objetivo.
+
+**Señal.** Conclusiones de rendimiento extrapoladas sin repetir en el host objetivo.
+
+**Mitigación.** Etiquetar cada resultado con el host real; no presentar M1 como
+validación del 9900X/R9700; repetir el benchmark en Fase B cuando el hardware esté
+disponible; mantener las metas de `docs/requirements.md` referidas al host objetivo.
 
 ## 3. Revisión
 

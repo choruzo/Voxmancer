@@ -57,11 +57,14 @@ bloqueantes están en `docs/open_questions.md` (Q-01..Q-05).
 
 ## M1 — Proof of Concept
 
+**Estado: en ejecución (CPU-only).** La R9700 es hardware futuro; la evaluación GPU se
+pospone a la Fase B.
+
 ### Objetivo
 
 Demostrar, con medidas propias, que Cohere Transcribe 2.0 Nano transcribe un fichero
-local en CPU con calidad y latencia aceptables, y que la vía GPU es viable o no. M1
-valida supuestos, no construye producto.
+local en CPU con calidad y latencia aceptables. M1 valida supuestos, no construye
+producto.
 
 ### Alcance
 
@@ -72,8 +75,8 @@ Dentro:
 - Transcripción de ficheros locales WAV/MP3/M4A con segmentos y timestamps de palabra.
 - Medición de RTF/RTFx, latencia, RSS y energía CPU con el protocolo oficial.
 - Comparación de textos/timestamps entre motores.
-- Evaluación *timeboxed* de vLLM sobre la R9700 (experimental, no bloqueante).
 - CLI mínima (`voxmancer transcribe`) y arnés de benchmark.
+- Registro de la limitación de hardware y del plan de Fase B (R9700 futura).
 
 Fuera:
 
@@ -81,6 +84,8 @@ Fuera:
 - Modelo 2B en producción (solo como contraste si el tiempo lo permite).
 - Streaming, VAD, diarización, lotes.
 - Optimizaciones de cuantización propias o fine-tuning.
+- **vLLM/ROCm y Vulkan**: se evalúan cuando la R9700 esté disponible (Fase B/M4), no en
+  este host.
 
 ### Dependencias
 
@@ -106,12 +111,12 @@ Fuera:
 | 7 | CLI `voxmancer transcribe` (salida JSON/TXT/SRT) | `cli.py` | 0,5 j |
 | 8 | Arnés de benchmark v0 (manifiesto, repeticiones, RSS, energía) | `tools/bench/` | 1 j |
 | 9 | Ejecución del benchmark CPU (nano Q8_0, nano F16, reference fp32) | `benchmarks/m1/*.jsonl` + informe | 1 j |
-| 10 | Evaluación vLLM en R9700 (timebox 2 j) | Informe de viabilidad, sin bloquear | ≤2 j |
-| 11 | Contraste de calidad y timestamps entre motores | Tabla de diferencias + WER | 0,5 j |
-| 12 | Informe M1 y actualización de docs | `docs/benchmarks/m1.md` + status | 0,5 j |
+| 10 | Contraste de calidad y timestamps entre motores | Tabla de diferencias + WER | 0,5 j |
+| 11 | Informe M1, limitación de hardware y plan de Fase B | `docs/benchmarks/m1.md` + status | 0,5 j |
 
-Estimación total orientativa: **8–10 jornadas efectivas**. Es una estimación, no un
-compromiso; se ajusta tras la primera tarea.
+Estimación total orientativa: **7–9 jornadas efectivas**. Es una estimación, no un
+compromiso; se ajusta tras la primera tarea. La evaluación GPU no suma aquí porque
+requiere hardware futuro.
 
 ### Criterios de aceptación
 
@@ -131,15 +136,15 @@ cumplen, deben justificarse.
 | AC-09 | M | Cancelar (SIGINT o `ctx.cancel()`) detiene el trabajo en ≤ 5 s y no deja ficheros temporales del job. | Test de integración. |
 | AC-10 | M | Informe `docs/benchmarks/m1.md` con metodología, resultados, desviaciones y decisión recomendada sobre el motor CPU por defecto. | Revisión del propietario. |
 | AC-11 | S | Timestamps de CrispASR y del servidor de referencia coinciden en ≥ 95 % de palabras dentro de 20 ms en 3 clips. | Comparador en el arnés. |
-| AC-12 | S | vLLM sirve Nano o 2B en la R9700 (ROCm) y transcribe un clip; se documenta el resultado aunque falle. | Informe de viabilidad. |
+| AC-12 | — | **Diferido.** vLLM en la R9700: hardware futuro, no forma parte de M1. Se evaluará en Fase B con criterio propio. | Fuera de M1. |
 | AC-13 | S | Consumo energético de CPU medido con `turbostat` (PkgWatt) durante el benchmark; si no está disponible, se documenta la limitación. | JSON de energía o nota. |
 
 ### Salida de M1
 
 - `docs/benchmarks/m1.md` con resultados propios y comparación con cifras upstream
   (atribuidas).
-- Decisión registrada: motor CPU por defecto, cuantización por defecto y viabilidad
-  GPU.
+- Decisión registrada: motor CPU por defecto y cuantización por defecto. La viabilidad
+  GPU queda pendiente del hardware futuro (Fase B).
 - Lista de supuestos de M0 confirmados, corregidos o refutados.
 - Actualización de `docs/project_status.md` y de los riesgos.
 

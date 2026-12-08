@@ -65,6 +65,9 @@ Para comparar **modelos**, usar el mismo motor cuando sea posible (S4 vs S7 vs W
 en transformers). Para comparar **motores**, usar el mismo modelo (S1/S2/S3/S4 con
 Nano).
 
+> **Disponibilidad:** S6–S8 requieren la R9700 (hardware futuro) o NVIDIA. M1 ejecuta
+> solo S1–S4 en CPU. Las filas GPU se completan en Fase B; no se simulan.
+
 Whisper large-v3-turbo: pesos MIT; se documenta la versión y el motor usados. No se
 mezclan resultados de `faster-whisper` con los de `transformers` sin etiquetarlos.
 
