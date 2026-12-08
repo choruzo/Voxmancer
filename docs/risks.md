@@ -1,0 +1,252 @@
+# Registro de riesgos
+
+Estado: `M0`. Probabilidad e impacto en escala `A` (alto), `M` (medio), `B` (bajo).
+Cada riesgo tiene una señal de activación y una mitigación concreta. Se revisa al
+cerrar cada hito y cuando cambie una versión de motor, driver o modelo.
+
+## 1. Resumen
+
+| ID | Riesgo | Prob. | Impacto | Hito afectado |
+|---|---|---|---|---|
+| R-01 | Deriva de API del modelo recién publicado | M | M | M1–M2 |
+| R-02 | vLLM/Cohere solo validado en NVIDIA; ROCm sin confirmar | A | A | M1, M4 |
+| R-03 | Intel Arc sin ruta validada para este modelo | A | M | M1, M4 |
+| R-04 | Dependencia de CrispASR (proyecto joven) | M | A | M1–M7 |
+| R-05 | Port Rust joven y con 13 GB de RAM para 2B | M | M | M1 |
+| R-06 | Pérdida de calidad por cuantización (Q4_K) | M | M | M1 |
+| R-07 | Fronteras de chunk de 35 s | M | M | M1–M2 |
+| R-08 | Expectativas de streaming que el modelo no cumple | A | M | M5 |
+| R-09 | Precisión de timestamps en español no medida | A | M | M1–M4 |
+| R-10 | Detección de idioma sin etiqueta y peor en clips cortos | A | B | M1–M2 |
+| R-11 | Alucinación en audio no vocal | M | M | M2–M5 |
+| R-12 | Contención de VRAM con GPUs compartidas | A | A | M1–M7 |
+| R-13 | RAM del host insuficiente con 2B en CPU | M | M | M1 |
+| R-14 | Dominio técnico español sin datos | A | A | M4 |
+| R-15 | Licencias de códecs, datasets y componentes futuros | M | M | M2–M7 |
+| R-16 | Fuga de datos por logs o temporales | B | A | M2–M7 |
+| R-17 | Benchmark no representativo o contaminado | M | A | M1–M4 |
+| R-18 | SQLite como cuello de botella | B | M | M2–M6 |
+| R-19 | Presupuesto eléctrico/térmico con dos GPUs | M | M | M7 |
+| R-20 | Actualizaciones de driver rompen reproducibilidad | M | M | M1–M7 |
+| R-21 | Cadena de suministro de imágenes y modelos | B | A | M2–M7 |
+
+## 2. Detalle
+
+### R-01 — Deriva de API del modelo recién publicado
+
+**Descripción.** El modelo se publicó el 2026-12-07 y su integración en Transformers
+es nueva. La API (`apply_transcription_request`, `align_word_timestamps`, caché,
+opciones del feature extractor) puede cambiar entre versiones menores. El repositorio
+vLLM del modelo usa una imagen etiquetada por modelo, no por versión semántica.
+
+**Señal.** Un `pip install -U` o un cambio de imagen rompe tests de contrato o cambia
+textos/tiempos.
+
+**Mitigación.** Fijar `transformers==5.27.0`; fijar la imagen de vLLM por digest;
+tests de contrato que detecten cambios; registrar la versión en cada resultado.
+
+### R-02 — vLLM/Cohere solo validado en NVIDIA
+
+**Descripción.** La imagen `vllm/vllm-openai:cohere-asr-v2` está construida para CUDA,
+usa kernels C, CUDA graphs y flags de compilación específicos. vLLM soporta ROCm
+(gfx1201 incluido), pero no hay evidencia publicada de esta arquitectura en ROCm.
+
+**Señal.** El motor no arranca, falla la compilación de kernels, o produce tokens
+distintos en ROCm.
+
+**Mitigación.** M1 con timebox para probar ROCm; si falla, el camino GPU queda en
+Vulkan (CrispASR) o en espera. No prometer GPU AMD hasta validarla. Plan B: CrispASR
+Vulkan o transformers ROCm.
+
+### R-03 — Intel Arc sin ruta validada
+
+**Descripción.** vLLM XPU está descrito como soporte básico y hay reportes de terceros
+de que no arranca en B50. CrispASR soporta Vulkan/SYCL, pero no hay validación de
+`cohere_v2` en Xe2. 16 GB limitan el 2B.
+
+**Señal.** Fallo de inicialización, caída a CPU, o RTF peor que CPU.
+
+**Mitigación.** Tratar Arc como hardware experimental; probar solo si sobra tiempo en
+M1; documentar el resultado. No es requisito del MVP.
+
+### R-04 — Dependencia de CrispASR
+
+**Descripción.** CrispASR es un fork joven (creado 2026-03) con un mantenedor
+principal. Es la vía GGUF/CPU y el servidor OpenAI más directo. Si el proyecto se
+estanca, Voxmancer hereda el mantenimiento de un runtime C++.
+
+**Señal.** Issues sin respuesta, releases espaciadas, regresiones en `cohere_v2`.
+
+**Mitigación.** Licencia MIT permite fork; fijar versión y binario con SHA; tests de
+paridad contra transformers; mantener el adaptador aislado para poder sustituirlo por
+el port Rust o por transformers. No se contribuye upstream sin autorización.
+
+### R-05 — Port Rust joven y RAM del 2B
+
+**Descripción.** `cohere_transcribe_rs` tiene ~120 estrellas y un mantenedor principal.
+En Linux solo soporta CPU con libtorch; el 2B requiere ~13 GB de RSS porque expande a
+f32. Es rápido, pero no es un componente maduro.
+
+**Señal.** Falta de releases, bugs de paridad, OOM en el host de 32 GB.
+
+**Mitigación.** Usarlo como candidato a comparar, no como dependencia por defecto. Si
+gana en M1, aislarlo como proceso y fijar versión/commit.
+
+### R-06 — Pérdida de calidad por cuantización
+
+**Descripción.** En el set de paridad del autor, Nano Q4_K coincide en 31/58
+transcripciones y Q8_0 en 55/58. El set es pequeño y no es nuestro dominio, pero la
+señal es clara: Q4_K puede cambiar texto.
+
+**Señal.** WER en español técnico peor con Q4_K que con Q8_0 más allá del IC.
+
+**Mitigación.** Q8_0 por defecto; Q4_K solo si el benchmark muestra que el WER es
+aceptable y la memoria lo exige. Reportar siempre la quantización.
+
+### R-07 — Fronteras de chunk de 35 s
+
+**Descripción.** El modelo trocea a 30–35 s en un punto silencioso. En habla continua
+puede cortar o duplicar palabras; el comportamiento exacto depende del motor.
+
+**Señal.** Repeticiones o palabras perdidas en las fronteras de un audio de 30 min.
+
+**Mitigación.** Test específico con pausa justo en la frontera; revisar manualmente;
+si hay pérdidas, evaluar solapamiento (`overlap_chunk_second`) o post-proceso de
+deduplicación, sin inventar streaming.
+
+### R-08 — Expectativas de streaming
+
+**Descripción.** El modelo no tiene streaming nativo. Un usuario o integrador puede
+asumir lo contrario porque la UI muestre texto "en vivo".
+
+**Señal.** La UI muestra parciales como si fueran definitivos; la API promete
+`stream=true` para este modelo.
+
+**Mitigación.** Etiquetar `native_streaming=false`; en M5, UI con "parcial" vs
+"definitivo"; no habilitar `stream=true` en el endpoint OpenAI para este motor.
+Documentarlo en la respuesta y en la web.
+
+### R-09 — Precisión de timestamps en español
+
+**Descripción.** La evaluación de timestamps de Cohere cubre en/fr/nl. En español no
+hay cifra publicada. Además, vLLM sirve 80 ms y CrispASR/transformers 10 ms.
+
+**Señal.** Desalineación visible en subtítulos o en la reproducción sincronizada.
+
+**Mitigación.** Medir paridad y, si es posible, precisión con un set alineado
+manualmente; por defecto usar el motor de 10 ms si los timestamps importan; documentar
+la resolución real en la API.
+
+### R-10 — Idioma detectado no observable
+
+**Descripción.** Con `language=auto`, el modelo no devuelve la etiqueta. En clips < 4 s
+el WER sube. Una UI que muestre "idioma: auto" sin más es confusa.
+
+**Mitigación.** `detected=null` explícito; recomendar idioma en clips cortos; fusionar
+segmentos VAD < 4 s en M5; opcionalmente, detector externo (con su propia licencia).
+
+### R-11 — Alucinación en audio no vocal
+
+**Descripción.** Aunque HushBench da 0,00 %/0,61 % (vendor), el fallo existe en otros
+modelos y puede aparecer con música o ruido. El modelo no tiene VAD interno en el
+pipeline de Voxmancer.
+
+**Mitigación.** VAD opcional en M2/M5; tests con clips de silencio/música; no confiar
+en el modelo para decidir si hay habla.
+
+### R-12 — Contención de VRAM
+
+**Descripción.** Las GPUs se comparten. Los flags de Cohere (`--gpu-memory-utilization
+0.9`) reservan ~28,8 GB de 32 GB y pueden dejar sin memoria a otros servicios o al
+escritorio.
+
+**Señal.** OOM en otro servicio, o el motor no arranca tras un cambio de carga.
+
+**Mitigación.** Presupuesto explícito, `--max-num-seqs` bajo, arranque bajo demanda,
+monitorizar VRAM, documentar el impacto. Nunca cambiar la configuración global de la
+GPU.
+
+### R-13 — RAM del host con 2B en CPU
+
+**Descripción.** 32 GB compartidos: Rust 2B ~13 GB, CrispASR 2B Q8 ~2,7 GB, PyTorch 2B
+puede superar 10 GB. Varios modelos residentes no caben.
+
+**Mitigación.** Un solo modelo CPU residente (Nano); 2B en GPU o bajo demanda; medir
+RSS antes de declarar una configuración soportada.
+
+### R-14 — Dominio técnico español sin datos
+
+**Descripción.** FLEURS `es` es lectura general. No hay un benchmark público de jerga
+IT en español. Sin datos propios, la calidad real en el caso de uso principal es
+desconocida.
+
+**Señal.** El usuario corrige siglas y nombres de producto con frecuencia.
+
+**Mitigación.** Construir el set técnico (§4.2 del protocolo) con licencia clara;
+reportar `term_recall`; considerar glosario/posproceso, no prompts inexistentes.
+
+### R-15 — Licencias
+
+**Descripción.** Riesgos concretos: builds de ffmpeg GPL vs LGPL y patentes de
+MP3/AAC; datasets con licencias distintas (FLEURS CC-BY-4.0, Common Voice CC0, AMI
+CC-BY-4.0, MUSAN CC-BY-4.0, CHiME-6 restrictiva); diarización futura (pyannote);
+voces TTS para tests.
+
+**Mitigación.** Inventario de licencias en CI (M2/M7); usar ffmpeg del sistema o build
+LGPL; no redistribuir datasets; revisar cada componente antes de añadirlo.
+
+### R-16 — Fuga de datos
+
+**Descripción.** Logs con rutas o texto, temporales que sobreviven a un crash, backups
+sin cifrar, exposición en LAN sin auth.
+
+**Mitigación.** Política de logging sin contenido, tests que inspeccionan logs,
+limpieza por TTL y al arrancar, bind local por defecto, API key obligatoria fuera de
+loopback, CORS explícito.
+
+### R-17 — Benchmark no representativo
+
+**Descripción.** Host compartido, poca `n`, dominio de lectura, comparar motores
+distintos al comparar modelos, elegir la métrica después de ver resultados.
+
+**Mitigación.** Protocolo congelado antes de medir; fingerprint; repeticiones e
+intercalado; IC; incluir fallos; set técnico propio; revisión por el propietario.
+
+### R-18 — SQLite como cuello de botella
+
+**Descripción.** Un escritor; jobs largos con eventos frecuentes pueden bloquear.
+
+**Mitigación.** WAL, escrituras cortas, eventos por lotes, retención acotada; medir en
+M4; migrar a PostgreSQL solo con evidencia.
+
+### R-19 — Presupuesto eléctrico y térmico
+
+**Descripción.** R9700 300 W + B50 70 W + CPU ~162 W. La PSU mínima de la R9700 es 750 W
+y con dos GPUs hay que verificar la fuente y la ventilación.
+
+**Mitigación.** Documentar requisitos de PSU y airflow; medir potencia; permitir apagar
+el motor GPU; no asumir que ambas GPUs están disponibles a la vez.
+
+### R-20 — Actualizaciones que rompen la reproducibilidad
+
+**Descripción.** ROCm, oneAPI, drivers y motores cambian con frecuencia. Un benchmark
+deja de ser comparable tras una actualización.
+
+**Mitigación.** Registrar versiones; no actualizar el sistema sin autorización; repetir
+el benchmark tras un cambio; mantener entornos aislados/contenedores.
+
+### R-21 — Cadena de suministro
+
+**Descripción.** Descargar modelos de Hugging Face sin fijar revisión, imágenes sin
+digest, `--trust-remote-code` en vLLM.
+
+**Mitigación.** Fijar `revision` y `sha256`; imágenes por digest; `trust_remote_code`
+solo con repos oficiales y revisión; verificar hashes en la descarga.
+
+## 3. Revisión
+
+- En cada cierre de hito se actualiza probabilidad/impacto y se añaden riesgos nuevos.
+- Un riesgo con impacto `A` y probabilidad `A` bloquea el hito hasta tener mitigación
+  acordada (R-02, R-12 hoy).
+- Los riesgos aceptados se documentan con su justificación; no se eliminan del
+  registro.

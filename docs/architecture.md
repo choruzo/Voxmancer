@@ -1,0 +1,484 @@
+# Arquitectura
+
+Estado: `M0` — propuesta para revisión. Este documento describe la arquitectura
+**recomendada** para el MVP y su evolución. Las decisiones aquí recogidas se
+formalizan en ADRs; la primera es
+[`adr/0001-project-scope.md`](adr/0001-project-scope.md).
+
+## 1. Conductores y restricciones
+
+| Conductor | Implicación arquitectónica |
+|---|---|
+| Inferencia local, privacidad por defecto | Ningún componente del camino crítico llama a Internet. Los motores son procesos locales. |
+| GPUs compartidas con otros servicios | La VRAM se reserva de forma explícita y limitada; nunca `--gpu-memory-utilization 0.9` por defecto. |
+| Servicio CPU permanente de bajo consumo | Un motor CPU (GGUF) puede quedarse residente; el motor GPU se levanta solo si se usa. |
+| Motores y hardware heterogéneos | Capa de abstracción de inferencia con capacidades declaradas y adaptadores HTTP. |
+| Reproducibilidad y benchmarking | Versiones fijadas por digest/SHA, configuración registrada por job, métricas Prometheus. |
+| MVP rápido sin deuda estructural | Monolito modular; sin microservicios, sin cola distribuida, sin base de datos externa. |
+| Modelo sin streaming nativo | El "directo" se diseña como segmentación + re-decodificación, nunca como streaming del modelo. |
+
+## 2. Vista de contexto
+
+```mermaid
+flowchart LR
+    U[Usuario] -->|navegador| WEB[UI web]
+    U -->|API key| CLIENT[Clientes / LiteLLM]
+    WEB --> API[Voxmancer API]
+    CLIENT --> API
+    API -->|HTTP local| ASR1[CrispASR<br/>CPU / GGUF]
+    API -->|HTTP local| ASR2[vLLM<br/>GPU]
+    API -->|HTTP local| REF[Servidor de referencia<br/>transformers]
+    API --> FS[(SQLite +<br/>almacenamiento local)]
+    API --> FF[ffmpeg / ffprobe]
+    PROM[Prometheus] -->|scrape| API
+```
+
+Todos los motores son procesos **fuera** del proceso de la aplicación. La aplicación
+nunca importa `torch`, `vllm` ni `transformers`.
+
+## 3. Decisión clave: motores fuera de proceso
+
+La aplicación se comunica con cada motor por HTTP hablando el subconjunto de la API
+de transcripción de OpenAI, más extensiones documentadas por motor.
+
+Motivos:
+
+1. **Aislamiento de dependencias.** vLLM en ROCm exige versiones de Python y PyTorch
+   distintas de las de la aplicación; importarlo en el mismo proceso obliga a fijar
+   todo el stack a la versión más restrictiva.
+2. **Aislamiento de fallos.** Un fallo del driver o un OOM del motor no tumba la API,
+   la cola ni la base de datos.
+3. **Coexistencia de GPUs.** El operador decide qué motor ocupa qué GPU mediante
+   variables de entorno del propio motor (`HIP_VISIBLE_DEVICES`,
+   `ZE_AFFINITY_MASK`, `CUDA_VISIBLE_DEVICES`), sin que Voxmancer toque el sistema.
+4. **Intercambiabilidad real.** CrispASR, vLLM y el servidor de referencia exponen
+   formas compatibles; el adaptador normaliza diferencias.
+5. **Presupuesto de dependencias.** La API queda con FastAPI, SQLAlchemy, httpx,
+   Pydantic y `prometheus-client`, sin CUDA.
+
+Coste asumido: serialización de resultados por HTTP (despreciable frente a la
+inferencia), gestión del ciclo de vida de los procesos (M7) y necesidad de probar
+contratos entre versiones de motores.
+
+## 4. Vista de contenedores y componentes
+
+```mermaid
+flowchart TB
+    subgraph Voxmancer
+        direction TB
+        API[api<br/>FastAPI]
+        JOBS[jobs<br/>cola + worker]
+        AUDIO[audio<br/>ffmpeg + validación]
+        ENG[engines<br/>registry + adapters]
+        STORE[storage<br/>SQLite + ficheros]
+        EXPORT[export<br/>txt/json/srt/vtt/md]
+        OBS[observability<br/>métricas + logs]
+    end
+    WEB[ui web] --> API
+    API --> JOBS
+    API --> STORE
+    API --> ENG
+    JOBS --> AUDIO
+    JOBS --> ENG
+    JOBS --> STORE
+    API --> EXPORT
+    EXPORT --> STORE
+    ENG -->|HTTP| CRISP[CrispASR]
+    ENG -->|HTTP| VLLM[vLLM]
+    ENG -->|HTTP| REFS[reference server]
+```
+
+### 4.1. Módulos
+
+| Módulo | Responsabilidad | No debe hacer |
+|---|---|---|
+| `api` | Validación de peticiones, autenticación, serialización, SSE, OpenAPI. | Inferencia, ffmpeg, SQL directo. |
+| `jobs` | Máquina de estados, cola persistente, workers, cancelación, reintentos. | Conocer detalles de motores concretos. |
+| `audio` | Validación real, `ffprobe`, extracción/normalización, duración, hash. | Decidir modelo o idioma. |
+| `engines` | Registro de motores, capacidades, adaptadores, mapeo de errores. | Lógica de negocio de jobs. |
+| `transcripts` | Modelo interno de segmentos/palabras, edición, validación temporal. | Formatear SRT. |
+| `export` | TXT, JSON, SRT, VTT, Markdown desde el modelo interno. | Recalcular timestamps. |
+| `storage` | Repositorios SQLite, rutas de artefactos, retención, limpieza. | Reglas de negocio. |
+| `observability` | Métricas, logging estructurado, salud de motores. | Datos de usuario. |
+| `config` | Settings validados al arranque, secretos por entorno. | Valores por defecto inseguros. |
+
+Regla de dependencia: `api → jobs → engines/audio/transcripts → storage`. `engines` no
+importa `jobs`. `export` solo depende de `transcripts`.
+
+### 4.2. Estructura de repositorio propuesta (M1)
+
+```text
+src/voxmancer/
+  api/            # routers, schemas, auth, SSE
+  jobs/           # queue, worker, state machine
+  audio/          # probe, extract, normalize
+  engines/        # base.py, registry.py, crispasr.py, vllm.py, reference.py
+  transcripts/    # models, edit, validation
+  export/         # writers
+  storage/        # db, repositories, artifacts
+  observability/  # metrics, logging, health
+  config.py
+tests/
+  unit/ contract/ integration/ fixtures/
+tools/
+  reference_server/   # servidor mínimo con transformers (solo validación)
+  bench/              # arnés del protocolo de benchmark
+docs/
+```
+
+## 5. Abstracción de inferencia
+
+### 5.1. Protocolo
+
+```python
+class Transcriber(Protocol):
+    id: str                     # "crispasr-cpu", "vllm-rocm", "reference"
+    capabilities: Capabilities
+
+    async def health(self) -> EngineHealth: ...
+    async def transcribe(self, req: TranscriptionRequest, ctx: JobContext) -> TranscriptionResult: ...
+    async def cancel(self, request_id: str) -> None: ...
+```
+
+`JobContext` transporta el `job_id`, un callback de progreso y un `asyncio.Event` de
+cancelación. Ningún adaptador escribe en la base de datos.
+
+### 5.2. Capacidades declaradas
+
+Cada motor declara, en configuración versionada y verificada al arrancar:
+
+| Campo | Ejemplo | Uso |
+|---|---|---|
+| `models` | `["cohere-transcribe-2.0-nano"]` | Validar `model` antes de encolar. |
+| `languages` | los 14 códigos + `auto` | Rechazar idiomas no soportados. |
+| `transcript_modes` | `["verbatim","clean"]` | Validar opciones. |
+| `segment_timestamps` | `true` | FR-20. |
+| `word_timestamps` | `{"supported": true, "resolution_ms": 10, "source": "boundary_head"}` | FR-21/22. |
+| `max_audio_seconds` | `null` (chunking interno) | Preflight. |
+| `native_streaming` | `false` | Honestidad en la UI y API. |
+| `max_concurrency` | `1` (CrispASR), `N` (vLLM) | Control de admisión. |
+| `batch` | `false` / `true` | Planificación. |
+| `device` | `cpu`, `rocm`, `vulkan`, `xpu`, `cuda` | Enrutado y métricas. |
+
+No se descubre capacidad por introspección del motor: se declara y se comprueba con un
+`health` que valide modelo cargado y backend. Una capacidad declarada y no disponible
+es un error de configuración visible en `/ready`, no un fallo silencioso.
+
+### 5.3. Normalización de resultados
+
+```json
+{
+  "schema_version": "1",
+  "language": {"requested": "es", "detected": null},
+  "duration_s": 123.45,
+  "segments": [
+    {"index": 0, "start": 0.0, "end": 4.2, "text": "…",
+     "words": [{"text": "…", "start": 0.12, "end": 0.44}]}
+  ],
+  "word_timestamps": {"supported": true, "resolution_ms": 10, "source": "boundary_head"},
+  "engine": {"id": "crispasr-cpu", "model": "cohere-transcribe-2.0-nano", "version": "v0.8.57"},
+  "warnings": []
+}
+```
+
+Reglas:
+
+- Los segmentos se construyen a partir de las palabras cuando el motor las da; si no,
+  se usan los segmentos del motor. No se inventan palabras.
+- `detected` solo se rellena si el motor devuelve la etiqueta. Cohere Transcribe 2.0
+  **no la devuelve**: con `language=auto` queda `null` y se advierte.
+- Se validan monotonía, solapes y límites antes de persistir.
+- Los textos se guardan tal cual llegan (`text_raw`) y las ediciones aparte.
+
+### 5.4. Mapeo de errores
+
+| Condición | Código Voxmancer | HTTP |
+|---|---|---|
+| Motor no alcanzable / no listo | `engine_unavailable` | 503 |
+| Timeout de inferencia | `engine_timeout` | 504 |
+| El motor rechaza la petición por formato | `invalid_audio` | 422 |
+| Idioma no soportado por el modelo | `unsupported_language` | 422 |
+| Parámetro no soportado por el motor | `unsupported_parameter` | 422 |
+| Timestamps de palabra no soportados | `unsupported_timestamp_granularity` | 400 |
+| Job cancelado | `cancelled` | 409 (si se consulta) |
+| Fallo interno inesperado | `internal_error` | 500 |
+
+Los cuerpos de error llevan `code`, `message` y `request_id`. En `/v1/*` se usa la
+forma de error de OpenAI; en `/api/v1/*` se usa `application/problem+json` (RFC 9457).
+
+## 6. Selección de motor y enrutado
+
+El MVP registra motores por configuración, no por autodescubrimiento. El registro vive
+en `voxmancer.yaml` (ruta configurable con `VOXMANCER_CONFIG`) y las variables de
+entorno `VOXMANCER_*` lo sobrescriben para despliegues:
+
+```yaml
+engines:
+  - id: crispasr-cpu
+    type: crispasr
+    base_url: http://127.0.0.1:8081
+    models: [cohere-transcribe-2.0-nano, cohere-transcribe-2.0]
+    device: cpu
+  - id: vllm-rocm
+    type: vllm
+    base_url: http://127.0.0.1:8000
+    models: [cohere-transcribe-2.0, cohere-transcribe-2.0-nano]
+    device: rocm
+```
+
+Reglas:
+
+1. Si la petición nombra `engine`, se usa ese o se falla con `engine_unavailable`.
+2. Si no, se aplica la política `routing` (`cpu-first`, `gpu-first`, `quality-first`).
+3. `quality-first` prefiere el motor GPU con el modelo de mayor calidad disponible.
+4. Si el motor preferido está saturado y otro compatible está libre, se puede
+   desbordar **solo** si `allow_fallback=true` y el modelo es equivalente; nunca se
+   cambia de modelo ni de cuantización en silencio.
+5. El motor y la versión usados se registran en el job y en las métricas.
+
+## 7. Flujo de una transcripción de fichero
+
+```mermaid
+sequenceDiagram
+    participant C as Cliente
+    participant A as API
+    participant S as Storage
+    participant J as Worker
+    participant F as ffmpeg
+    participant E as Motor
+    C->>A: POST /api/v1/jobs (multipart)
+    A->>A: validar tamaño/MIME/duración
+    A->>S: guardar audio (nombre generado) + sha256
+    A->>S: crear job queued
+    A-->>C: 202 {job_id}
+    J->>S: reclamar job (atómico)
+    J->>F: extraer 16 kHz mono
+    J->>E: POST /v1/audio/transcriptions
+    E-->>J: texto + segmentos (+palabras)
+    J->>S: normalizar, validar, persistir
+    J->>S: job succeeded + métricas
+    C->>A: GET /api/v1/jobs/{id}
+    A-->>C: resultado + estado
+```
+
+Puntos de diseño:
+
+- La subida y el job son la misma transacción lógica: si falla el guardado, no queda
+  job huérfano.
+- El worker reclama con `UPDATE ... WHERE status='queued' ... RETURNING` para evitar
+  dobles ejecuciones.
+- El audio normalizado se guarda como artefacto temporal y se borra al terminar salvo
+  `keep_normalized=true`.
+- El resultado se persiste una sola vez y los exports se generan bajo demanda (con
+  caché por hash de contenido).
+
+## 8. Máquina de estados del job
+
+```text
+queued ──▶ running ──▶ succeeded
+   │          │
+   │          ├──▶ failed
+   │          └──▶ cancelled
+   └──▶ cancelled
+```
+
+- `queued → running` solo por un worker que ha reclamado el job.
+- `running → succeeded` exige resultado persistido y validado.
+- Cualquier transición es idempotente; el estado final nunca se reescribe.
+- Al arrancar, los jobs `running` se marcan `failed` con `error_code=worker_restart`
+  (no se reintentan solos para no duplicar trabajo facturable en GPU).
+- `progress` es monótono dentro de un job.
+
+## 9. Persistencia
+
+SQLite en modo WAL, con `busy_timeout`, `foreign_keys=ON` y un único escritor lógico
+(la cola de escritura del proceso). Los blobs viven en el sistema de ficheros.
+
+| Tabla | Campos principales |
+|---|---|
+| `audio_assets` | `id`, `sha256`, `path`, `display_name`, `mime`, `size_bytes`, `duration_s`, `sample_rate`, `channels`, `created_at`, `expires_at` |
+| `jobs` | `id`, `audio_id`, `status`, `engine_id`, `model_id`, `language`, `transcript_mode`, `options_json`, `priority`, `progress`, `queued_at`, `started_at`, `finished_at`, `error_code`, `error_message`, `engine_request_id`, `rtf`, `audio_duration_s` |
+| `segments` | `job_id`, `idx`, `start_s`, `end_s`, `text_raw`, `text_edited` |
+| `words` | `job_id`, `segment_idx`, `idx`, `start_s`, `end_s`, `text`, `confidence` |
+| `artifacts` | `job_id`, `kind`, `path`, `size_bytes`, `sha256`, `created_at` |
+| `job_events` | `job_id`, `seq`, `ts`, `type`, `payload_json` (retención acotada) |
+| `api_keys` | `id`, `name`, `hash`, `scopes`, `created_at`, `last_used_at`, `revoked_at` |
+| `schema_migrations` | versión aplicada |
+
+Decisiones:
+
+- No se guardan blobs en SQLite (fragmentación y backups).
+- Los nombres de fichero en disco son ULID/hash; `display_name` es solo para la UI y
+  se sanea.
+- `sha256` permite deduplicar subidas (FR-57) y cachear exports.
+- SQLite es suficiente para un host y decenas de miles de jobs. Se revisará en M6
+  (lotes) o si aparece más de un escritor concurrente.
+
+## 10. API
+
+### 10.1. Superficie nativa
+
+| Método | Ruta | Propósito |
+|---|---|---|
+| `POST` | `/api/v1/jobs` | Crear job (multipart o `audio_id`) |
+| `GET` | `/api/v1/jobs` | Listar con filtros y cursor |
+| `GET` | `/api/v1/jobs/{id}` | Estado + metadatos |
+| `GET` | `/api/v1/jobs/{id}/result` | Resultado normalizado |
+| `GET` | `/api/v1/jobs/{id}/events` | SSE de progreso/estado |
+| `POST` | `/api/v1/jobs/{id}/cancel` | Cancelar |
+| `POST` | `/api/v1/jobs/{id}/retry` | Reintentar |
+| `PATCH` | `/api/v1/jobs/{id}/segments/{idx}` | Editar texto de un segmento |
+| `GET` | `/api/v1/jobs/{id}/export/{fmt}` | TXT/JSON/SRT/VTT/MD |
+| `DELETE` | `/api/v1/jobs/{id}` | Borrar job y artefactos |
+| `GET` | `/api/v1/engines` | Motores y capacidades |
+| `GET` | `/api/v1/models` | Modelos disponibles |
+| `GET` | `/api/v1/system` | Versión, recursos, estado |
+| `GET` | `/health` | Liveness |
+| `GET` | `/ready` | Readiness (motores) |
+| `GET` | `/metrics` | Prometheus |
+
+### 10.2. Superficie OpenAI-compatible
+
+`POST /v1/audio/transcriptions` con `multipart/form-data`:
+
+- `file` (requerido), `model` (requerido), `language`, `response_format`
+  (`json`, `text`, `verbose_json`, `srt`, `vtt`), `timestamp_granularities[]`.
+- `prompt`, `temperature` y otros campos de Whisper: se aceptan solo si el motor los
+  soporta; si no, se documenta el comportamiento (ignorar con advertencia o 422).
+  Decisión pendiente: [Q-06](open_questions.md).
+- `verbose_json` devuelve `task`, `language`, `duration`, `text`, `segments` y
+  `words` cuando el motor las produce.
+
+Limitaciones conocidas y documentadas:
+
+- El modelo no acepta prompts de vocabulario; no se simula.
+- `language=auto` no devuelve etiqueta de idioma detectado.
+- La resolución de palabras depende del motor (10 ms con CrispASR y transformers,
+  80 ms con vLLM).
+- En este endpoint la petición es síncrona: el trabajo se ejecuta dentro de la
+  petición HTTP, con timeout y tamaño máximos. Para ficheros largos se recomienda la
+  API nativa de jobs.
+
+### 10.3. Compatibilidad
+
+- OpenAPI 3.1 generado y versionado en `docs/openapi.json` (a partir de M2).
+- Versionado por prefijo (`/api/v1`) y `schema_version` en el JSON de resultado.
+- Cambios incompatibles: nuevo prefijo o nueva `schema_version`, nunca silenciosos.
+
+## 11. Observabilidad
+
+- `prometheus-client` en la API; los motores exponen sus propias métricas cuando las
+  tienen (vLLM en `/metrics`) y se recolectan por separado.
+- Logging JSON con `request_id`, `job_id`, `engine_id`, `model_id`, `duration_ms`,
+  `status`. Nunca texto transcrito, nombres de fichero de usuario ni audio.
+- Métricas de proceso: RSS, CPU, VRAM y utilización GPU leídas de fuentes reales
+  (`/proc`, `rocm-smi --json`, `xpu-smi stats`, `nvidia-smi`), con etiqueta de fuente.
+- Si una métrica no está disponible, se omite (`null` en la API); nunca se emite 0
+  como si fuera una medida.
+- Latencia hasta el primer segmento: en motores no streaming se define como el tiempo
+  hasta el primer segmento del primer chunk completado; se documenta la definición en
+  cada resultado.
+
+## 12. Seguridad y privacidad
+
+Modelo de amenazas del MVP:
+
+| Amenaza | Mitigación |
+|---|---|
+| Exposición accidental en LAN | Bind a `127.0.0.1` por defecto; API key obligatoria si `host != loopback`. |
+| Fichero malicioso | Validación MIME real, `ffprobe`, límites de tamaño/duración, nombres generados, sin shell. |
+| Agotamiento de recursos | Cuotas de subida, límite de jobs en cola, concurrencia por motor, timeouts, presupuesto de VRAM. |
+| Fuga en logs | Política de logging sin contenido; tests que inspeccionan los logs de un job. |
+| Robo de API key | Hash en reposo, comparación en tiempo constante, `last_used_at`, revocación. |
+| Descarga de modelos no verificada | Descarga explícita, revisión de origen y hash documentado (M1/M7). |
+
+No hay multiusuario en el MVP: una instalación = un operador. Los jobs no se aíslan
+entre usuarios porque no hay usuarios.
+
+## 13. Despliegue
+
+### 13.1. Topología A — solo CPU (servicio permanente)
+
+```text
+voxmancer-api  ──HTTP──▶  crispasr --server -m nano-q8_0.gguf
+(127.0.0.1:8080)          (127.0.0.1:8081)
+```
+
+- Modelo residente en RAM (~0,7–1,1 GB de RSS según cuantización publicada).
+- Sin GPU; apto para un servicio 24/7.
+- Adecuado para dictado, notas y transcripción de baja latencia.
+
+### 13.2. Topología B — GPU para alta calidad
+
+```text
+voxmancer-api ──HTTP──▶ vllm serve --model cohere-transcribe-2.0-vllm
+```
+
+- El operador fija la VRAM máxima del motor; Voxmancer solo valida y mide.
+- El motor puede ser compartido con otros servicios; no se asume exclusividad.
+
+### 13.3. Topología C — híbrida
+
+- `crispasr-cpu` como motor por defecto para jobs pequeños/continuos.
+- `vllm-rocm` para `quality-first`, ficheros largos o lotes.
+- Un solo registro de motores y una política de enrutado; sin duplicar API.
+
+M7 añadirá Docker/Compose, pero el diseño no depende de contenedores: los motores se
+pueden ejecutar como procesos locales o como contenedores accesibles por HTTP.
+
+## 14. Concurrencia y gestión de recursos
+
+- Cola FIFO persistente; `max_concurrency` global y por motor.
+- Motor CPU: concurrencia 1 por instancia (el servidor de CrispASR serializa por
+  mutex). `--server-workers N` da concurrencia pero carga N copias del modelo en
+  RAM/VRAM y solo para peticiones con idioma explícito y sin posprocesado compartido;
+  en CPU suele no aportar. Varios jobs CPU requieren réplicas con memoria dimensionada
+  o un motor que soporte paralelismo real.
+- Motor GPU: concurrencia la que declare el operador; vLLM hace batching continuo,
+  pero cada petición larga ocupa el encoder. Se limita por `max_num_seqs` y por
+  presupuesto de VRAM.
+- Admisión: si la cola supera `max_queue_depth`, se devuelve 429 con `Retry-After`.
+- Presupuesto de VRAM: `VOXMANCER_ENGINE_GPU_MEMORY_FRACTION` documenta y verifica el
+  límite; no se cambia la configuración del motor en caliente.
+- Cancelación: se cierra la conexión HTTP (CrispASR detiene la transcripción al
+  desconectar); si el motor no reacciona en 5 s, el job se marca `cancelled` y el
+  worker se libera. El proceso del motor no se mata salvo que sea gestionado por
+  Voxmancer y el operador lo permita.
+
+## 15. Modos de fallo y degradación
+
+| Fallo | Comportamiento |
+|---|---|
+| Motor GPU no disponible | Jobs GPU fallan con `engine_unavailable`; `/ready` 503; motor CPU sigue operativo. |
+| VRAM insuficiente al cargar | El motor no arranca; Voxmancer lo reporta y no enruta. |
+| Motor tarda demasiado | Timeout por job, estado `failed`, worker liberado. |
+| ffmpeg no puede decodificar | `invalid_audio`, sin job persistido o job `failed` con código. |
+| Reinicio de la API | Jobs `running` → `failed(worker_restart)`; `queued` se reanudan. |
+| Disco lleno | Subidas rechazadas con 507; limpieza de temporales prioritaria. |
+| SQLite bloqueada | Reintento con backoff acotado; error 503 si persiste. |
+
+## 16. Alternativas descartadas
+
+| Alternativa | Motivo del descarte (en MVP) |
+|---|---|
+| Microservicios (API, worker, audio, export separados) | Sin necesidad de escalado independiente; coste operativo y de trazabilidad alto. Se reevalúa si hay más de un host o aislamiento de GPU. |
+| Celery + Redis/RabbitMQ | Dependencia externa para una cola que SQLite resuelve en un host. |
+| Importar `transformers`/`vllm` en la API | Acopla versiones de Python/PyTorch y hace que un OOM del motor tumbe la API. |
+| Usar LiteLLM como gateway interno | LiteLLM es un proxy, no un motor; añade salto y configuración. Se mantiene como cliente de compatibilidad, no como componente. |
+| `llama.cpp` upstream para Cohere ASR v2 | No soporta la arquitectura; CrispASR es el fork que la implementa. Confundirlos llevaría a una integración inexistente. |
+| SGLang en MVP | Soporte de esta arquitectura sin validar; añade un tercer stack. Se evalúa en M4. |
+| PostgreSQL en MVP | Un solo host, un solo escritor; SQLite es suficiente y más simple. |
+| WebSocket como único canal de progreso | SSE cubre el caso unidireccional con menos complejidad; WebSocket se reserva para M5. |
+| Guardar audio en SQLite | Blobs grandes, backups y VACUUM problemáticos. |
+
+## 17. Evolución
+
+- **M2–M4:** se mantiene el monolito; se añaden motores y métricas.
+- **M5:** el modo directo añade un canal WebSocket y un pipeline VAD; el motor sigue
+  siendo offline y se re-decodifica por segmentos.
+- **M6:** lotes y diarización pueden justificar un worker separado y un almacén de
+  artefactos; se decide con datos de carga.
+- **M7:** contenedores, Compose y despliegue nativo; los motores se fijan por digest.
+
+La extracción de un servicio solo se hará cuando exista una razón medida (más de un
+host, necesidad de aislar GPU, o cuello de botella del escritor de SQLite).

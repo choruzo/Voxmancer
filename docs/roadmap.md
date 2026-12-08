@@ -1,0 +1,221 @@
+# Roadmap
+
+Estado: `M0` — propuesta. Los hitos se cierran con evidencias, no con fechas. Cada
+hito tiene criterios de salida verificables; un hito no se abre hasta que el anterior
+está aprobado.
+
+## Resumen
+
+| Hito | Objetivo | Salida |
+|---|---|---|
+| M0 | Investigación, requisitos, arquitectura y riesgos | Documentos revisados y aprobados; ADR 0001 aceptada |
+| M1 | Proof of concept: Nano transcribiendo en CPU, con medición | Informe de PoC + primer benchmark reproducible |
+| M2 | Backend, API y abstracción de inferencia | API REST + adaptadores + exports + tests |
+| M3 | Interfaz web | Flujo completo de subida, visualización y descarga |
+| M4 | Observabilidad y optimización | `/metrics`, benchmark comparativo, perfiles |
+| M5 | Transcripción en directo (segmentada) | VAD + WebSocket + parciales/definitivos |
+| M6 | Funcionalidades avanzadas | Diarización, lotes, LLM local (opcional) |
+| M7 | Distribución | Docker/Compose, despliegue nativo, CI/CD, releases |
+
+## M0 — Investigación y diseño (actual)
+
+### Objetivo
+
+Reducir la incertidumbre técnica antes de escribir código: qué puede hacer realmente
+el modelo, qué motores lo ejecutan, en qué hardware, con qué límites y a qué coste.
+
+### Entregables
+
+- [x] `README.md`, `AGENTS.md`
+- [x] `docs/requirements.md`
+- [x] `docs/architecture.md`
+- [x] `docs/roadmap.md`
+- [x] `docs/research/models.md`
+- [x] `docs/research/inference_backends.md`
+- [x] `docs/research/hardware_compatibility.md`
+- [x] `docs/benchmark_protocol.md`
+- [x] `docs/open_questions.md`
+- [x] `docs/risks.md`
+- [x] `docs/project_status.md`
+- [x] `docs/adr/0001-project-scope.md`
+
+### Criterios de salida
+
+1. Cada afirmación de capacidad está etiquetada como confirmada, experimental,
+   pendiente o no soportada, con fuente primaria.
+2. Existe una matriz modelo × motor × hardware con estado y evidencia.
+3. La arquitectura recomendada tiene alternativas descartadas y motivos.
+4. El plan de M1 tiene criterios de aceptación ejecutables.
+5. El propietario aprueba el alcance, el stack y el plan de M1.
+
+### Puerta
+
+**No se escribe código funcional hasta la aprobación de M0.** Las preguntas
+bloqueantes están en `docs/open_questions.md` (Q-01..Q-05).
+
+---
+
+## M1 — Proof of Concept
+
+### Objetivo
+
+Demostrar, con medidas propias, que Cohere Transcribe 2.0 Nano transcribe un fichero
+local en CPU con calidad y latencia aceptables, y que la vía GPU es viable o no. M1
+valida supuestos, no construye producto.
+
+### Alcance
+
+Dentro:
+
+- Ejecución de **Nano** en CPU mediante CrispASR (GGUF Q8_0) y mediante la
+  implementación de referencia de `transformers` como contraste.
+- Transcripción de ficheros locales WAV/MP3/M4A con segmentos y timestamps de palabra.
+- Medición de RTF/RTFx, latencia, RSS y energía CPU con el protocolo oficial.
+- Comparación de textos/timestamps entre motores.
+- Evaluación *timeboxed* de vLLM sobre la R9700 (experimental, no bloqueante).
+- CLI mínima (`voxmancer transcribe`) y arnés de benchmark.
+
+Fuera:
+
+- API HTTP, base de datos de jobs, UI, Docker, autenticación.
+- Modelo 2B en producción (solo como contraste si el tiempo lo permite).
+- Streaming, VAD, diarización, lotes.
+- Optimizaciones de cuantización propias o fine-tuning.
+
+### Dependencias
+
+| Dependencia | Estado | Nota |
+|---|---|---|
+| `transformers==5.27.0` | Disponible | Incluye `cohere_asr_v2`; requiere Python ≥ 3.11 y `torchaudio` para timestamps. |
+| Pesos `CohereLabs/cohere-transcribe-2.0-nano` | Apache-2.0 | 912 MB (bf16). Descarga explícita y verificada. |
+| CrispASR `v0.8.57` | MIT | Binario Linux; GGUF Q8_0 504 MB. |
+| GGUF `cstr/cohere-transcribe-2.0-nano-GGUF` | Apache-2.0 | Q8_0 recomendado por el autor; F16 para contraste. |
+| `ffmpeg`/`ffprobe` | Sistema | Versión mínima a fijar en M1 (>= 6.1 recomendado). |
+| Audio de prueba con ground truth | Público | FLEURS `es_419` (CC-BY-4.0) y clips del repo del modelo. |
+
+### Plan de trabajo
+
+| # | Tarea | Salida | Est. orientativa |
+|---|---|---|---|
+| 1 | Scaffolding: `pyproject.toml`, `uv`, `ruff`, `mypy`, `pytest`, layout `src/voxmancer` | Repo ejecutable, `pytest` verde | 0,5 j |
+| 2 | Configuración y registro de motores (sin API) | `config.py`, `engines/base.py`, `registry.py` | 0,5 j |
+| 3 | Pipeline de audio: `ffprobe`, extracción 16 kHz mono, duración, hash, límites | `audio/` + tests con 3 formatos | 0,5 j |
+| 4 | Adaptador CrispASR (HTTP y CLI) | `engines/crispasr.py` + fixtures HTTP | 1 j |
+| 5 | Adaptador de referencia `transformers` (proceso separado, `tools/reference_server`) | `engines/reference.py` + script | 1 j |
+| 6 | Normalización de resultados y validación temporal | `transcripts/` + tests | 0,5 j |
+| 7 | CLI `voxmancer transcribe` (salida JSON/TXT/SRT) | `cli.py` | 0,5 j |
+| 8 | Arnés de benchmark v0 (manifiesto, repeticiones, RSS, energía) | `tools/bench/` | 1 j |
+| 9 | Ejecución del benchmark CPU (nano Q8_0, nano F16, reference fp32) | `benchmarks/m1/*.jsonl` + informe | 1 j |
+| 10 | Evaluación vLLM en R9700 (timebox 2 j) | Informe de viabilidad, sin bloquear | ≤2 j |
+| 11 | Contraste de calidad y timestamps entre motores | Tabla de diferencias + WER | 0,5 j |
+| 12 | Informe M1 y actualización de docs | `docs/benchmarks/m1.md` + status | 0,5 j |
+
+Estimación total orientativa: **8–10 jornadas efectivas**. Es una estimación, no un
+compromiso; se ajusta tras la primera tarea.
+
+### Criterios de aceptación
+
+Los criterios `M` son obligatorios para cerrar M1; `S` son deseables y, si no se
+cumplen, deben justificarse.
+
+| ID | Tipo | Criterio | Verificación |
+|---|---|---|---|
+| AC-01 | M | `voxmancer transcribe --model nano --engine crispasr --language es archivo.wav` produce JSON válido con `text`, `segments` y metadatos de motor, y termina con código 0. | Ejecución registrada en el informe. |
+| AC-02 | M | WAV, MP3 y M4A del mismo audio se normalizan a 16 kHz mono y su duración coincide con la original ±50 ms. | Test automático con `ffprobe`. |
+| AC-03 | M | El texto no está vacío en los 5 clips FLEURS `es_419` de prueba y el WER calculado con el normalizador del protocolo queda registrado (no se exige umbral; se exige medición). | `benchmarks/m1/quality.jsonl` + tabla. |
+| AC-04 | M | Con CrispASR Q8_0, cada palabra tiene `start`/`end`, `resolution_ms=10`, y los tiempos son monótonos y dentro de la duración. | Test sobre 3 clips. |
+| AC-05 | M | El mismo audio produce texto idéntico en dos ejecuciones greedy con el mismo motor y versión. | Test de reproducibilidad. |
+| AC-06 | M | RTF/RTFx y RSS pico medidos para nano Q8_0 en CPU con 25 s de audio; si RTF > 1,0 se documenta como bloqueo y se proponen alternativas (hilos, Q4_K, otro motor) antes de cerrar M1. | Informe con cifras y entorno. |
+| AC-07 | M | El benchmark genera un fingerprint de entorno (CPU, kernel, versión de motor, SHA del modelo, flags) y es re-ejecutable con un comando. | `tools/bench/run.py --manifest ...`. |
+| AC-08 | M | Durante una transcripción no hay conexiones salientes distintas del motor local configurado. | Test que intercepta `socket.connect`. |
+| AC-09 | M | Cancelar (SIGINT o `ctx.cancel()`) detiene el trabajo en ≤ 5 s y no deja ficheros temporales del job. | Test de integración. |
+| AC-10 | M | Informe `docs/benchmarks/m1.md` con metodología, resultados, desviaciones y decisión recomendada sobre el motor CPU por defecto. | Revisión del propietario. |
+| AC-11 | S | Timestamps de CrispASR y del servidor de referencia coinciden en ≥ 95 % de palabras dentro de 20 ms en 3 clips. | Comparador en el arnés. |
+| AC-12 | S | vLLM sirve Nano o 2B en la R9700 (ROCm) y transcribe un clip; se documenta el resultado aunque falle. | Informe de viabilidad. |
+| AC-13 | S | Consumo energético de CPU medido con `turbostat` (PkgWatt) durante el benchmark; si no está disponible, se documenta la limitación. | JSON de energía o nota. |
+
+### Salida de M1
+
+- `docs/benchmarks/m1.md` con resultados propios y comparación con cifras upstream
+  (atribuidas).
+- Decisión registrada: motor CPU por defecto, cuantización por defecto y viabilidad
+  GPU.
+- Lista de supuestos de M0 confirmados, corregidos o refutados.
+- Actualización de `docs/project_status.md` y de los riesgos.
+
+---
+
+## M2 — Backend y abstracción de inferencia
+
+**Objetivo:** convertir el PoC en un servicio con API, cola persistente y exports.
+
+Alcance:
+
+- FastAPI, SQLite, cola de jobs, workers, cancelación, reintentos.
+- `/v1/audio/transcriptions` compatible y `/api/v1/jobs`.
+- Adaptadores CrispASR y vLLM estables; registro de capacidades.
+- Exportadores TXT/JSON/SRT/VTT/Markdown.
+- Tests de contrato y de integración con motores falsos.
+- OpenAPI versionado.
+
+Salida: API funcional con tests; job de 2 h completado; cancelación verificada;
+contrato OpenAI validado con el cliente oficial.
+
+## M3 — Interfaz web
+
+**Objetivo:** flujo completo sin tocar la API a mano.
+
+Alcance:
+
+- SPA (React + TypeScript + Vite) servida por la API.
+- Drag & drop, selección de modelo/idioma/motor, progreso, cancelación.
+- Visor de transcripción editable, reproductor sincronizado, historial.
+- Descarga de exports; estado del servicio.
+- Accesibilidad AA e i18n es/en.
+
+Salida: un usuario completa subida → transcripción → edición → descarga sin errores;
+auditoría de accesibilidad sin violaciones críticas.
+
+## M4 — Observabilidad y optimización
+
+**Objetivo:** saber qué cuesta cada transcripción y comparar motores/hardware.
+
+Alcance:
+
+- `/metrics` completo, dashboards Grafana de referencia.
+- Benchmark comparativo: 2B, Nano, Whisper large-v3-turbo; CPU, ROCm, Vulkan.
+- WER/CER en español (FLEURS, Common Voice, técnico), ruido y acentos.
+- Perfiles de ejecución (hilos, batch, VRAM), guía de tamaño.
+- Límites de admisión y presupuesto de VRAM.
+
+Salida: informe comparativo reproducible; decisiones de despliegue por perfil.
+
+## M5 — Transcripción en directo (segmentada)
+
+**Objetivo:** micrófono y audio del sistema con resultados parciales honestos.
+
+Alcance:
+
+- Captura, VAD, segmentación, re-decodificación.
+- WebSocket con parciales/definitivos etiquetados.
+- Grabación opcional.
+- Medición de latencia hasta primer parcial y de RTF sostenido.
+
+Restricción: el modelo no tiene streaming nativo; la UI y la API deben decirlo.
+
+Salida: sesión de 10 min con latencia acotada y sin duplicar texto; documentación de
+la diferencia entre "parcial" y "definitivo".
+
+## M6 — Funcionalidades avanzadas
+
+- Diarización externa (licencia y calidad a evaluar).
+- Procesamiento por lotes y prioridades.
+- Integración opcional con LLM local para resúmenes/actas (fuera del camino crítico).
+- Búsqueda en historial, plantillas de exportación.
+
+## M7 — Distribución
+
+- Docker/Compose con motores fijados por digest.
+- Instalación nativa documentada (sin tocar el sistema del usuario).
+- CI/CD, releases versionadas, pruebas de integración.
+- Guía de hardware y presupuesto de VRAM.
