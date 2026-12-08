@@ -9,6 +9,14 @@
     { "action": "webfetch", "resource": "*", "effect": "allow" },
     { "action": "websearch", "resource": "*", "effect": "allow" },
     { "action": "external_directory", "resource": "*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/tmp/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/tmp/opencode/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/home/ai/Documentos/Voxmancer/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/home/ai/.local/share/opencode/worktree/*", "effect": "allow" },
+    { "action": "read", "resource": "/tmp/*", "effect": "allow" },
+    { "action": "edit", "resource": "/tmp/*", "effect": "allow" },
+    { "action": "read", "resource": "/home/ai/Documentos/Voxmancer/*", "effect": "allow" },
+    { "action": "edit", "resource": "/home/ai/Documentos/Voxmancer/*", "effect": "allow" },
     { "action": "subagent", "resource": "*", "effect": "allow" },
     { "action": "skill", "resource": "*", "effect": "allow" },
 
@@ -18,9 +26,21 @@
     { "action": "shell", "resource": "sudo *", "effect": "deny" },
     { "action": "shell", "resource": "git push", "effect": "deny" },
     { "action": "shell", "resource": "git push *", "effect": "deny" },
+    { "action": "shell", "resource": "git push origin main", "effect": "allow" },
     { "action": "shell", "resource": "apt *", "effect": "deny" },
     { "action": "shell", "resource": "apt-get *", "effect": "deny" },
     { "action": "shell", "resource": "dnf *", "effect": "deny" },
     { "action": "shell", "resource": "pacman *", "effect": "deny" }
-  ]
+  ],
+  "agents": {
+    "developer": {
+      "permissions": [
+        { "action": "external_directory", "resource": "/tmp/*", "effect": "allow" },
+        { "action": "external_directory", "resource": "/home/ai/Documentos/Voxmancer/*", "effect": "allow" },
+        { "action": "external_directory", "resource": "/home/ai/.local/share/opencode/worktree/*", "effect": "allow" },
+        { "action": "edit", "resource": "/tmp/*", "effect": "allow" },
+        { "action": "edit", "resource": "/home/ai/Documentos/Voxmancer/*", "effect": "allow" }
+      ]
+    }
+  }
 }
