@@ -159,6 +159,12 @@ consigue simulando capacidades que el modelo no posee.
 de M1 demuestre que Q4_K no degrada el WER en español técnico. La decisión se registra
 con datos, no por intuición.
 
+**Evidencia M1 (2026-12-08, 3 clips FLEURS es):** Q4_K obtuvo el mismo WER agregado
+(2,33 %), ~42 % menos RSS (585 MB frente a 1 007 MB) y RTFx equivalente dentro del
+ruido. La muestra es demasiado pequeña y no cubre jerga IT; se mantiene Q8_0 como
+default y Q4_K como candidato para el servicio permanente si M4 lo confirma.
+Ver [docs/benchmarks/m1.md](benchmarks/m1.md).
+
 **Bloquea:** valores por defecto de M2 (se resuelve con evidencia de M1).
 
 ### Q-08 — Política de retención por defecto

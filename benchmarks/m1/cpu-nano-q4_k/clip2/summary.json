@@ -1,0 +1,13 @@
+{
+  "run_id": "2026-12-08T22-39-59Z",
+  "reps_ok": 3,
+  "reps_error": 0,
+  "rtf_median": 0.0868,
+  "rtf_p10": 0.0852,
+  "rtf_p90": 0.09,
+  "rtfx_median": 11.52,
+  "wall_median_s": 1.47,
+  "engine_median_s": 0.87,
+  "peak_rss_max_mb": 585.5,
+  "wer_median": 0.0
+}

@@ -1,0 +1,40 @@
+{
+  "run_id": "2026-12-08T22-24-27Z",
+  "created_at": "2026-12-08T22:24:27.652547+00:00",
+  "host": {
+    "cpu": "AMD Ryzen 7 7730U with Radeon Graphics",
+    "ram_gib": 11.1,
+    "kernel": "7.0.0-48-generic",
+    "os": "Linux-7.0.0-48-generic-x86_64-desconocido-with-glibc2.43",
+    "python": "3.11.15",
+    "loadavg": [
+      1.22216796875,
+      1.13427734375,
+      0.7958984375
+    ]
+  },
+  "engine": {
+    "id": "crispasr-cli",
+    "version": "0.8.57",
+    "binary_sha256": "4d29d4c23777ac9de64f2e122a1b575cb0ffb9eff224029f23d7cc3cb5d05f3b",
+    "threads": 4,
+    "mode": "verbatim",
+    "beam_size": null
+  },
+  "model": {
+    "id": "cohere-transcribe-2.0-nano",
+    "path_name": "cohere-transcribe-2-nano-q8_0.gguf",
+    "sha256": "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037",
+    "quant": "q8_0"
+  },
+  "audio": {
+    "path_name": "es_419-1664__row_000265.wav",
+    "sha256": "33eb8b3e3a0dc9c150a60e172b424efe92775544a4db7297991d606f7bea673c",
+    "duration_s": 10.02,
+    "language": "es"
+  },
+  "reference": {
+    "source": "inline"
+  },
+  "notes": ""
+}

@@ -58,7 +58,9 @@ bloqueantes están en `docs/open_questions.md` (Q-01..Q-05).
 ## M1 — Proof of Concept
 
 **Estado: en ejecución (CPU-only).** La R9700 es hardware futuro; la evaluación GPU se
-pospone a la Fase B.
+pospone a la Fase B. Primer resultado disponible: Nano Q8_0 transcribe 3 clips FLEURS
+es a 11,5–13,0× tiempo real en el host actual, con 1 GB de RSS y WER agregado 2,33 %.
+Ver [docs/benchmarks/m1.md](benchmarks/m1.md).
 
 ### Objetivo
 
@@ -133,7 +135,7 @@ cumplen, deben justificarse.
 | AC-06 | M | RTF/RTFx y RSS pico medidos para nano Q8_0 en CPU con 25 s de audio; si RTF > 1,0 se documenta como bloqueo y se proponen alternativas (hilos, Q4_K, otro motor) antes de cerrar M1. | Informe con cifras y entorno. |
 | AC-07 | M | El benchmark genera un fingerprint de entorno (CPU, kernel, versión de motor, SHA del modelo, flags) y es re-ejecutable con un comando. | `tools/bench/run.py --manifest ...`. |
 | AC-08 | M | Durante una transcripción no hay conexiones salientes distintas del motor local configurado. | Test que intercepta `socket.connect`. |
-| AC-09 | M | Cancelar (SIGINT o `ctx.cancel()`) detiene el trabajo en ≤ 5 s y no deja ficheros temporales del job. | Test de integración. |
+| AC-09 | — | **Diferido a M2.** Cancelación de un job: M1 no tiene gestor de jobs ni servicio HTTP. Se valida con el endpoint `/cancel` y el worker. | Fuera de M1. |
 | AC-10 | M | Informe `docs/benchmarks/m1.md` con metodología, resultados, desviaciones y decisión recomendada sobre el motor CPU por defecto. | Revisión del propietario. |
 | AC-11 | S | Timestamps de CrispASR y del servidor de referencia coinciden en ≥ 95 % de palabras dentro de 20 ms en 3 clips. | Comparador en el arnés. |
 | AC-12 | — | **Diferido.** vLLM en la R9700: hardware futuro, no forma parte de M1. Se evaluará en Fase B con criterio propio. | Fuera de M1. |

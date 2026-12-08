@@ -39,6 +39,11 @@ Sí está permitido, dentro del repo y sin tocar el sistema: crear un entorno vi
 con `uv`, instalar dependencias del proyecto, ejecutar tests y benchmarks locales,
 crear ficheros de prueba sintéticos y levantar procesos en primer plano.
 
+Los subagentes trabajan sin prompts de permiso gracias a
+`.opencode/opencode.jsonc`, que permite lectura/edición/ejecución pero **deniega**
+`sudo`, instalaciones globales y `git push`. Ese fichero no sustituye a estas reglas:
+si una operación está prohibida aquí, sigue prohibida aunque el permiso técnico exista.
+
 ## 3. Entorno de desarrollo
 
 - Python **3.12**. `uv` como gestor de entorno y dependencias. No usar `pip` global.

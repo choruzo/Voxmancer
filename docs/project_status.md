@@ -96,18 +96,41 @@ como riesgo R-23 y se repetirá en Fase B.
 
 | Tarea | Estado |
 |---|---|
-| Scaffolding del proyecto | En curso |
-| Configuración y registro de motores | Pendiente |
-| Pipeline de audio | Pendiente |
-| Adaptador CrispASR | Pendiente |
-| Servidor de referencia Transformers | Pendiente |
-| Normalización/validación | Pendiente |
-| CLI | Pendiente |
-| Arnés de benchmark | Pendiente |
-| Benchmark CPU | Pendiente |
-| Contraste y WER | Pendiente |
-| Informe M1 | Pendiente |
-| GPU (vLLM/ROCm) | Diferido a Fase B |
+| Scaffolding del proyecto | ✅ (`pyproject.toml`, `src/voxmancer`, tests, ruff/mypy) |
+| Configuración y registro de motores | ✅ básico (`config.py`, `engines/base.py`) |
+| Pipeline de audio | ✅ (`audio/probe.py`, `audio/extract.py` + tests) |
+| Adaptador CrispASR | ✅ (CLI, 10 ms, errores normalizados + test de integración) |
+| Servidor de referencia Transformers | ✅ CLI de referencia (`tools/reference/transcribe.py`) |
+| Normalización/validación | ✅ (`transcripts/validate.py` + tests) |
+| CLI | ✅ (`voxmancer transcribe`, formatos json/txt/srt/vtt/md) |
+| Arnés de benchmark | ✅ (`tools/bench/run.py`, fingerprint, WER/CER) |
+| Benchmark CPU | ✅ 3 clips, 5 repeticiones (`docs/benchmarks/m1.md`) |
+| Contraste y WER | ✅ texto idéntico 3/3, WER agregado 2,33 % |
+| Informe M1 | ✅ preliminar (`docs/benchmarks/m1.md`) |
+| GPU (vLLM/ROCm) | ⏸️ Diferido a Fase B (R9700 futura) |
+
+### 6.1. Primeros resultados (host actual, no el objetivo)
+
+| Métrica | Valor |
+|---|---|
+| Inferencia Nano Q8_0 (CPU, 4 hilos) | 11,5–13,0× tiempo real (RTF 0,077–0,087) |
+| Tiempo de pared por clip (incluye carga) | 1,34 s / 1,47 s / 2,56 s |
+| RSS pico | ~1,0 GB |
+| WER agregado (3 clips FLEURS es) | 2,33 % (2 errores / 86 tokens) |
+| Paridad con Transformers | texto 3/3 idéntico; 100 % de palabras ≤ 20 ms |
+| Transformers fp32 (referencia) | ~1,0× tiempo real, ~3,18 GB RSS |
+| Q4_K vs Q8_0 | mismo WER, 585 MB vs 1 007 MB, RTFx equivalente |
+
+Detalle, limitaciones y crítica: [docs/benchmarks/m1.md](benchmarks/m1.md).
+
+### 6.2. Pendiente para cerrar M1
+
+- AC-09 (cancelación ≤ 5 s): pertenece al gestor de jobs; se implementa en M2. En M1
+  no hay servicio que cancelar.
+- Ampliar la muestra de clips y calcular IC bootstrap (AC-03 estricto).
+- Repetir en el host objetivo cuando exista (Fase B).
+- Validación de red AC-08: cubierta por test del proceso de la app; los adaptadores
+  HTTP de M2 tendrán su propio test contra un servidor local.
 
 ## 7. Bloqueos
 
@@ -139,3 +162,4 @@ como riesgo R-23 y se repetirá en Fase B.
 | 2026-12-08 | M0 creado y commiteado (`dc38a14`), push a `origin/main`. |
 | 2026-12-08 | Q-01..Q-06 aprobadas; ADR 0002–0005; M0 cerrado; M1 iniciado. |
 | 2026-12-08 | Confirmado que la R9700 es hardware futuro; M1 pasa a CPU-only. |
+| 2026-12-08 | M1 core: audio, adaptador CrispASR, exportadores, CLI y benchmark; primer resultado CPU. |
