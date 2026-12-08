@@ -152,6 +152,14 @@ class EngineError(VoxmancerError):
     code = "engine_error"
 
 
+class EngineUnavailableError(EngineError):
+    code = "engine_unavailable"
+
+
+class EngineTimeoutError(EngineError):
+    code = "engine_timeout"
+
+
 class UnsupportedLanguageError(EngineError):
     code = "unsupported_language"
 

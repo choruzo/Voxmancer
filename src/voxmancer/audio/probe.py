@@ -119,8 +119,11 @@ def _duration(payload: dict[str, Any], stream: dict[str, Any]) -> float:
 
 
 def _positive_int(stream: dict[str, Any], key: str) -> int:
+    raw = stream.get(key)
+    if not isinstance(raw, (str, int, float)):
+        raise InvalidAudioError(f"audio stream is missing {key}")
     try:
-        value = int(stream.get(key))
+        value = int(raw)
     except (TypeError, ValueError) as exc:
         raise InvalidAudioError(f"audio stream is missing {key}") from exc
     if value <= 0:
