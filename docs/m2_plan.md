@@ -18,7 +18,7 @@
 | M2.9 Endpoint OpenAI + reglas ADR 0005 | ✅ |
 | M2.10 Retención y borrado manual | ✅ |
 | M2.11 `/metrics` Prometheus básico | ✅ |
-| M2.12 Tests (68) y OpenAPI | 🔄 revisión pendiente |
+| M2.12 Tests (68: 62 pasan + 6 integración omitidos) y OpenAPI | 🔄 revisión pendiente |
 
 Limitaciones conocidas de M2:
 

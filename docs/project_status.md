@@ -150,7 +150,7 @@ Plan y criterios: [docs/m2_plan.md](m2_plan.md).
 | M2.9 Endpoint OpenAI | ✅ | reglas ADR 0005 + formatos + 422 |
 | M2.10 Retención | ✅ | barrido TTL, activos exentos, borrado manual |
 | M2.11 Métricas | ✅ básicas | `/metrics` Prometheus |
-| M2.12 Pruebas y docs | 🔄 | 68 tests; OpenAPI; revisión pendiente |
+| M2.12 Pruebas y docs | 🔄 | 68 tests (62 + 6 integración); OpenAPI; revisión pendiente |
 
 **Estado:** implementación local terminada; **no publicada**. Queda la revisión del
 propietario, la prueba manual de `voxmancer serve` y las limitaciones documentadas
@@ -190,4 +190,4 @@ M2 no se publica sin revisión. No se inicia M3.
 | 2026-12-08 | Confirmado que la R9700 es hardware futuro; M1 pasa a CPU-only. |
 | 2026-12-08 | M1 core: audio, adaptador CrispASR, exportadores, CLI y benchmark; primer resultado CPU. |
 | 2026-12-09 | Q-08..Q-10 aprobadas; auditoría de M1 superada; M1 cerrado y M2 iniciado. |
-| 2026-12-09 | M2 implementado: API, SQLite/Alembic, cola, auth, retención y métricas (68 tests). |
+| 2026-12-09 | M2 implementado: API, SQLite/Alembic, cola, auth, retención y métricas (62 tests + 6 integración). |
