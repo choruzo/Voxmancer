@@ -9,7 +9,7 @@ import math
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -22,7 +22,8 @@ from fastapi import (
     Request,
     UploadFile,
 )
-from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,8 +48,10 @@ from voxmancer.api.schemas import (
     KeyCreate,
     KeyCreated,
     KeyOut,
+    ResultEdit,
     ResultOut,
     SegmentOut,
+    StatsOut,
     WordOut,
 )
 from voxmancer.db import create_engine, create_sessionmaker, init_db, require_schema
@@ -142,7 +145,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     install_error_handlers(app)
     _register_routes(app)
+    _mount_frontend(app, app.state.settings.web_dir)
     return app
+
+
+def _mount_frontend(app: FastAPI, web_dir: Path | None) -> None:
+    """Serve a built SPA same-origin without shadowing the API."""
+    if web_dir is None:
+        return
+    root = web_dir.resolve()
+    index = root / "index.html"
+    if not index.is_file():
+        return
+    assets = root / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def _spa(full_path: str) -> Response:
+        first = full_path.split("/", 1)[0]
+        if first in {"api", "v1", "health", "ready", "metrics", "docs", "openapi.json"}:
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        candidate = (root / full_path).resolve()
+        try:
+            candidate.relative_to(root)
+        except ValueError:
+            return FileResponse(index)
+        if candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(index)
 
 
 def _register_routes(app: FastAPI) -> None:
@@ -273,6 +304,52 @@ def _register_routes(app: FastAPI) -> None:
             raise APIError(410, "result_expired", "the transcript has expired")
         return await _result_out(session, job)
 
+    @app.patch("/api/v1/jobs/{job_id}/result", response_model=ResultOut)
+    async def edit_result(
+        job_id: str,
+        payload: ResultEdit,
+        session: AsyncSession = Depends(get_session),
+        _: Principal = Depends(WRITE),
+    ) -> ResultOut:
+        job = await _get_job(session, job_id)
+        if JobStatus(job.status) is not JobStatus.COMPLETED:
+            raise APIError(409, "job_not_completed", "the job has not completed")
+        if job.result_expired:
+            raise APIError(410, "result_expired", "the transcript has expired")
+
+        rows = await session.scalars(select(DbSegment).where(DbSegment.job_id == job_id))
+        by_index = {row.idx: row for row in rows}
+        seen: set[int] = set()
+        for edit in payload.segments:
+            if edit.index in seen:
+                raise APIError(422, "duplicate_segment", "segment indexes must be unique")
+            row = by_index.get(edit.index)
+            if row is None:
+                raise APIError(422, "unknown_segment", f"segment {edit.index} does not exist")
+            row.text_edited = None if edit.text == row.text_raw else edit.text
+            seen.add(edit.index)
+        await session.commit()
+        return await _result_out(session, job)
+
+    @app.get("/api/v1/jobs/{job_id}/audio")
+    async def get_audio(
+        job_id: str,
+        session: AsyncSession = Depends(get_session),
+        _: Principal = Depends(READ),
+    ) -> Response:
+        job = await _get_job(session, job_id)
+        audio = await session.get(AudioAsset, job.audio_id)
+        if audio is None or not audio.path:
+            raise APIError(410, "audio_expired", "the audio is no longer available")
+        path = Path(audio.path)
+        if not path.is_file():
+            raise APIError(410, "audio_expired", "the audio is no longer available")
+        return FileResponse(
+            path,
+            media_type=audio.mime or "application/octet-stream",
+            headers={"Cache-Control": "private, no-store", "Accept-Ranges": "bytes"},
+        )
+
     @app.post("/api/v1/jobs/{job_id}/cancel", status_code=202, response_model=JobOut)
     async def cancel_job(
         job_id: str,
@@ -366,10 +443,62 @@ def _register_routes(app: FastAPI) -> None:
             "queue_depth": manager.queue.qsize(),
             "limits": {
                 "max_upload_bytes": settings.max_upload_bytes,
+                "max_multipart_overhead_bytes": settings.max_multipart_overhead_bytes,
+                "max_body_bytes": settings.max_body_bytes,
                 "max_duration_s": settings.max_duration_s,
                 "max_pending_jobs": settings.max_pending_jobs,
+                "max_concurrent_jobs": settings.max_concurrent_jobs,
+                "inference_timeout_s": settings.inference_timeout_s,
+                "request_timeout_s": settings.request_timeout_s,
+            },
+            "retention": {
+                "audio_s": settings.retention_audio_s,
+                "transcript_s": settings.retention_transcript_s,
+                "artifact_s": settings.retention_artifact_s,
+                "sweep_s": settings.retention_sweep_s,
             },
         }
+
+    @app.get("/api/v1/stats", response_model=StatsOut)
+    async def stats(
+        session: AsyncSession = Depends(get_session),
+        manager: JobManager = Depends(get_manager),
+        _: Principal = Depends(READ),
+    ) -> StatsOut:
+        rows = await session.execute(select(Job.status, func.count()).group_by(Job.status))
+        by_status = {str(status): int(count) for status, count in rows.all()}
+        total = sum(by_status.values())
+        audio_seconds = await session.scalar(
+            select(func.coalesce(func.sum(Job.audio_duration_s), 0.0)).where(
+                Job.status == JobStatus.COMPLETED.value
+            )
+        )
+        average_rtf = await session.scalar(
+            select(func.avg(Job.rtf)).where(
+                Job.status == JobStatus.COMPLETED.value,
+                Job.rtf.is_not(None),
+            )
+        )
+        cutoff = datetime.now(UTC) - timedelta(hours=24)
+        completed_24h = await session.scalar(
+            select(func.count())
+            .select_from(Job)
+            .where(Job.status == JobStatus.COMPLETED.value, Job.finished_at >= cutoff)
+        )
+        failed_24h = await session.scalar(
+            select(func.count())
+            .select_from(Job)
+            .where(Job.status == JobStatus.FAILED.value, Job.finished_at >= cutoff)
+        )
+        return StatsOut(
+            total_jobs=total,
+            by_status=by_status,
+            audio_seconds=float(audio_seconds or 0.0),
+            average_rtf=float(average_rtf) if average_rtf is not None else None,
+            queue_depth=manager.queue.qsize(),
+            completed_last_24h=int(completed_24h or 0),
+            failed_last_24h=int(failed_24h or 0),
+        )
 
     # -- API keys -----------------------------------------------------
 
@@ -773,8 +902,9 @@ async def _build_result(session: AsyncSession, job: Job) -> TranscriptionResult:
                 index=row.idx,
                 start=row.start_s,
                 end=row.end_s,
-                text=row.text_edited or row.text_raw,
+                text=row.text_edited if row.text_edited is not None else row.text_raw,
                 words=[Word(w.text, w.start_s, w.end_s) for w in words_rows],
+                edited=row.text_edited,
             )
         )
     audio = await session.get(AudioAsset, job.audio_id)
@@ -809,6 +939,7 @@ async def _result_out(session: AsyncSession, job: Job) -> ResultOut:
                 start=segment.start,
                 end=segment.end,
                 text=segment.text,
+                edited=segment.edited,
                 words=[WordOut(text=w.text, start=w.start, end=w.end) for w in segment.words],
             )
             for segment in result.segments

@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-10
-**Hito actual:** M2 — Backend, API y trabajos (en ejecución)
+**Hito actual:** M3 — Interfaz web (en ejecución)
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
@@ -165,7 +165,21 @@ inverso. El 2B y la GPU siguen fuera de M2.
 
 Detalle y matriz de evidencia: [docs/m2_review.md](m2_review.md).
 
-M3 se inicia tras el push de M2.
+M3 se inicia tras el push de M2. Plan y criterios: [docs/m3_plan.md](m3_plan.md).
+
+## 7.1. M3 — Interfaz web (en ejecución)
+
+| Subtarea | Estado | Evidencia |
+|---|---|---|
+| M3.0 Contrato de API para la UI | ✅ | ADR 0011, `/audio`, `PATCH /result`, `/stats`, `/system`, servido SPA |
+| M3.1 Estructura, tema, auth y salud | 🔄 | scaffold en curso |
+| M3.2 Nueva transcripción | ⏳ | — |
+| M3.3 Gestor de trabajos | ⏳ | — |
+| M3.4 Visor de transcripciones | ⏳ | — |
+| M3.5 Reproductor y edición | ⏳ | contrato listo |
+| M3.6 Dashboard operativo | ⏳ | `/stats` listo |
+
+**Estado:** frontend en desarrollo local; **no se publica sin revisión**.
 
 ## 8. Bloqueos
 
@@ -202,3 +216,4 @@ M3 se inicia tras el push de M2.
 | 2026-12-09 | M2 implementado: API, SQLite/Alembic, cola, auth, retención y métricas (62 tests + 6 integración). |
 | 2026-12-09 | M2.13: hardening R01–R16, migración de eventos, E2E real con CrispASR, 90 tests recogidos. |
 | 2026-12-10 | Segunda revisión aceptada; R17–R22 resueltos; 109 tests (103 + 6 integración omitidos; 109/109 con artefactos reales). M2 cerrado y push autorizado. |
+| 2026-12-10 | M3 iniciado: ADR 0011, audio autenticado con Range, edición de transcripción, `/stats`, `/system` ampliado y servido SPA opcional. |

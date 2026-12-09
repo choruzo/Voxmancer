@@ -83,6 +83,25 @@ class ResultOut(BaseModel):
     warnings: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class SegmentEdit(BaseModel):
+    index: int = Field(ge=0)
+    text: str = Field(max_length=20_000)
+
+
+class ResultEdit(BaseModel):
+    segments: list[SegmentEdit] = Field(min_length=1, max_length=10_000)
+
+
+class StatsOut(BaseModel):
+    total_jobs: int
+    by_status: dict[str, int]
+    audio_seconds: float
+    average_rtf: float | None
+    queue_depth: int
+    completed_last_24h: int
+    failed_last_24h: int
+
+
 class KeyCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     scopes: list[str] = Field(default_factory=lambda: ["read", "write"])

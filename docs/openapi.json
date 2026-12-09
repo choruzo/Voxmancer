@@ -289,6 +289,90 @@
             }
           }
         }
+      },
+      "patch": {
+        "summary": "Edit Result",
+        "operationId": "edit_result_api_v1_jobs__job_id__result_patch",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/audio": {
+      "get": {
+        "summary": "Get Audio",
+        "operationId": "get_audio_api_v1_jobs__job_id__audio_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/jobs/{job_id}/cancel": {
@@ -389,6 +473,24 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response System Api V1 System Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stats": {
+      "get": {
+        "summary": "Stats",
+        "operationId": "stats_api_v1_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsOut"
                 }
               }
             }
@@ -1137,6 +1239,24 @@
         ],
         "title": "KeyOut"
       },
+      "ResultEdit": {
+        "properties": {
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentEdit"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Segments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "segments"
+        ],
+        "title": "ResultEdit"
+      },
       "ResultOut": {
         "properties": {
           "schema_version": {
@@ -1216,6 +1336,26 @@
         ],
         "title": "ResultOut"
       },
+      "SegmentEdit": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Index"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 20000,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "text"
+        ],
+        "title": "SegmentEdit"
+      },
       "SegmentOut": {
         "properties": {
           "index": {
@@ -1261,6 +1401,59 @@
           "text"
         ],
         "title": "SegmentOut"
+      },
+      "StatsOut": {
+        "properties": {
+          "total_jobs": {
+            "type": "integer",
+            "title": "Total Jobs"
+          },
+          "by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Status"
+          },
+          "audio_seconds": {
+            "type": "number",
+            "title": "Audio Seconds"
+          },
+          "average_rtf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Rtf"
+          },
+          "queue_depth": {
+            "type": "integer",
+            "title": "Queue Depth"
+          },
+          "completed_last_24h": {
+            "type": "integer",
+            "title": "Completed Last 24H"
+          },
+          "failed_last_24h": {
+            "type": "integer",
+            "title": "Failed Last 24H"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_jobs",
+          "by_status",
+          "audio_seconds",
+          "average_rtf",
+          "queue_depth",
+          "completed_last_24h",
+          "failed_last_24h"
+        ],
+        "title": "StatsOut"
       },
       "ValidationError": {
         "properties": {
