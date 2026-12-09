@@ -160,7 +160,7 @@ export function AppShell() {
         Saltar al contenido
       </a>
       <aside className="sidebar">
-        <NavLink to="/" className="brand" aria-label="Voxmancer, inicio">
+        <NavLink to="/" className="brand">
           <span className="brand-mark" aria-hidden="true">
             V
           </span>

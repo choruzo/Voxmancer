@@ -74,6 +74,12 @@ a:hover {
   text-decoration: underline;
 }
 
+p a,
+.prose a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 button,
 input,
 select,
