@@ -175,8 +175,8 @@ M3 se inicia tras el push de M2. Plan y criterios: [docs/m3_plan.md](m3_plan.md)
 | M3.1 Estructura, tema, auth y salud | 🔄 | scaffold en curso |
 | M3.2 Nueva transcripción | ✅ | formulario, capacidades, límites, subida con progreso real, pruebas |
 | M3.3 Gestor de trabajos | ✅ | listado, filtro, polling condicionado, cancelar/borrar, errores |
-| M3.4 Visor de transcripciones | ⏳ | — |
-| M3.5 Reproductor y edición | ⏳ | contrato listo |
+| M3.4 Visor de transcripciones | ✅ | texto, segmentos, palabras, metadatos, exportaciones, copia |
+| M3.5 Reproductor y edición | ✅ | audio autenticado, sincronización, edición y restauración |
 | M3.6 Dashboard operativo | ⏳ | `/stats` listo |
 
 **Estado:** frontend en desarrollo local; **no se publica sin revisión**.
