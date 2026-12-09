@@ -413,6 +413,9 @@ Modelo de amenazas del MVP:
 No hay multiusuario en el MVP: una instalación = un operador. Los jobs no se aíslan
 entre usuarios porque no hay usuarios.
 
+En despliegues en red, TLS se termina en un proxy inverso (Caddy/nginx); la API no
+implementa TLS en proceso. `/metrics` requiere scope `read` cuando la auth está activa.
+
 ## 13. Despliegue
 
 ### 13.1. Topología A — solo CPU (servicio permanente)
@@ -465,6 +468,16 @@ pueden ejecutar como procesos locales o como contenedores accesibles por HTTP.
   desconectar); si el motor no reacciona en 5 s, el job se marca `cancelled` y el
   worker se libera. El proceso del motor no se mata salvo que sea gestionado por
   Voxmancer y el operador lo permita.
+
+### 14.1. Garantías del scheduler en M2.13
+
+- Una sola instancia del scheduler por directorio de datos; `flock` sobre
+  `data/.scheduler.lock` impide arrancar una segunda.
+- Reclamación CAS (`UPDATE ... WHERE status='queued'`); un job se ejecuta una vez.
+- Estado y evento se escriben en la misma transacción; `UNIQUE(job_id, seq)`.
+- El contrato de motor exige `transcribe_controlled(cancel_event, timeout_s)`: no se
+  libera el semáforo hasta que el proceso hijo termina.
+- SQLite serializa escritores; es suficiente para este MVP de una instancia.
 
 ## 15. Modos de fallo y degradación
 

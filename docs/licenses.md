@@ -44,6 +44,8 @@ asumir las obligaciones GPL.
 | mypy | MIT | Tipado |
 | hatchling | MIT | Build del paquete |
 | pyarrow | Apache-2.0 | Extracción puntual de FLEURS; no runtime |
+| openai (cliente) | Apache-2.0 | Validación de contrato |
+| litellm | MIT | Validación de contrato; no runtime |
 
 ## 3. Referencia de calidad (entorno separado, no runtime)
 

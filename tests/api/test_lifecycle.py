@@ -340,3 +340,72 @@ def test_cancel_during_postprocessing(tmp_path: Path, monkeypatch: pytest.Monkey
         release.set()
         final = wait_for_status(client, job_id, {"cancelled", "failed"}, timeout_s=5)
         assert final["status"] == "cancelled"
+
+
+def test_restart_during_cancellation(tmp_path: Path) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+        fake_delay_s=0.5,
+    )
+    with TestClient(create_app(settings)) as client:
+        job_id = client.post(
+            "/api/v1/jobs", files={"file": ("a.wav", wav_bytes(), "audio/wav")}
+        ).json()["id"]
+        for _ in range(100):
+            if client.get(f"/api/v1/jobs/{job_id}").json()["status"] == "running":
+                break
+            time.sleep(0.01)
+
+    with sqlite3.connect(settings.data_dir / "voxmancer.db") as db:
+        db.execute(
+            "UPDATE jobs SET status='cancelling', cancel_requested=1 WHERE id=?",
+            (job_id,),
+        )
+        db.commit()
+
+    with TestClient(create_app(settings)) as client:
+        job = client.get(f"/api/v1/jobs/{job_id}").json()
+        assert job["status"] == "cancelled"
+        assert job["error_code"] == "worker_restart"
+
+
+def test_retention_does_not_delete_active_artifact(tmp_path: Path) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+        fake_delay_s=0.5,
+        retention_artifact_s=0,
+        retention_audio_s=3600,
+    )
+    with TestClient(create_app(settings)) as client:
+        job_id = client.post(
+            "/api/v1/jobs", files={"file": ("a.wav", wav_bytes(), "audio/wav")}
+        ).json()["id"]
+        for _ in range(100):
+            if client.get(f"/api/v1/jobs/{job_id}").json()["status"] == "running":
+                break
+            time.sleep(0.01)
+        work_file = next(settings.work_dir.glob("*.wav"))
+        assert work_file.exists()
+
+        async def run() -> None:
+            engine = create_engine(settings)
+            try:
+                await sweep(create_sessionmaker(engine), settings)
+            finally:
+                await engine.dispose()
+
+        asyncio.run(run())
+        assert work_file.exists()
+        with sqlite3.connect(settings.data_dir / "voxmancer.db") as db:
+            count = db.execute(
+                "SELECT COUNT(*) FROM artifacts WHERE job_id=?", (job_id,)
+            ).fetchone()[0]
+        assert count == 1

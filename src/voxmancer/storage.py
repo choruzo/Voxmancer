@@ -84,7 +84,7 @@ async def store_upload(
             max_duration_s=settings.max_duration_s,
         )
         tmp_path.replace(final_path)
-    except Exception:
+    except BaseException:
         tmp_path.unlink(missing_ok=True)
         final_path.unlink(missing_ok=True)
         raise

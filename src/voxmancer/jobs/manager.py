@@ -97,9 +97,15 @@ class JobManager:
         self._stopping = True
         for token in self._cancellation_tokens.values():
             token.set()
-        for worker in self._workers:
-            worker.cancel()
-        await asyncio.gather(*self._workers, return_exceptions=True)
+        if self._workers:
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*self._workers, return_exceptions=True), timeout=10
+                )
+            except TimeoutError:
+                for worker in self._workers:
+                    worker.cancel()
+                await asyncio.gather(*self._workers, return_exceptions=True)
         self._workers.clear()
 
     async def enqueue(self, job_id: str) -> None:
@@ -258,7 +264,7 @@ class JobManager:
 
             if token.is_set():
                 work_path.unlink(missing_ok=True)
-                await self._cancel_claimed(session, job_id)
+                await self._stop_or_cancel(session, job_id)
                 return
 
             started = await self._transition_cas(
@@ -276,7 +282,7 @@ class JobManager:
             await session.refresh(job)
             if job.cancel_requested:
                 work_path.unlink(missing_ok=True)
-                await self._cancel_claimed(session, job_id)
+                await self._stop_or_cancel(session, job_id)
                 return
 
             engine = self.registry.get(engine_id)
@@ -298,7 +304,7 @@ class JobManager:
             except EngineCancelledError:
                 INFERENCE_ERRORS.labels(engine=engine_id, code="engine_cancelled").inc()
                 work_path.unlink(missing_ok=True)
-                await self._cancel_claimed(session, job_id)
+                await self._stop_or_cancel(session, job_id)
                 return
             except EngineTimeoutError as exc:
                 INFERENCE_ERRORS.labels(engine=engine_id, code="engine_timeout").inc()
@@ -341,7 +347,7 @@ class JobManager:
             await session.refresh(job)
             if job.cancel_requested or JobStatus(job.status) is JobStatus.CANCELLING:
                 work_path.unlink(missing_ok=True)
-                await self._cancel_claimed(session, job_id)
+                await self._stop_or_cancel(session, job_id)
                 return
 
             rtf = engine_elapsed / result.duration_s if result.duration_s else None
@@ -379,6 +385,14 @@ class JobManager:
             AUDIO_SECONDS_TOTAL.labels(engine=engine_id, model=job.model_id).inc(result.duration_s)
             wait_s = (datetime.now(UTC) - requested_at).total_seconds()
             QUEUE_WAIT.labels(engine=engine_id).observe(max(0.0, wait_s - engine_elapsed))
+
+    async def _stop_or_cancel(self, session: AsyncSession, job_id: str) -> None:
+        if self._stopping:
+            await self._fail_in_session(
+                session, job_id, "worker_restart", "service stopped while the job was active"
+            )
+        else:
+            await self._cancel_claimed(session, job_id)
 
     async def _cancel_claimed(self, session: AsyncSession, job_id: str) -> None:
         current = await session.get(Job, job_id)

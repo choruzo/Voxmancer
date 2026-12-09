@@ -150,7 +150,7 @@ Plan y criterios: [docs/m2_plan.md](m2_plan.md).
 | M2.9 Endpoint OpenAI | ✅ | reglas ADR 0005 + formatos + 422 |
 | M2.10 Retención | ✅ | barrido TTL, activos exentos, borrado manual |
 | M2.11 Métricas | ✅ básicas | `/metrics` Prometheus |
-| M2.12 Pruebas y docs | 🔄 | 83 tests recogidos; OpenAPI versionado; revisión pendiente |
+| M2.12 Pruebas y docs | 🔄 | 90 tests recogidos; OpenAPI versionado; revisión pendiente |
 | M2.13 Hardening y validación | ✅ local | cancelación real, eventos únicos, retención, auth, E2E CPU |
 
 **Estado:** implementación local endurecida; **no publicada**. M2.13 resolvió los
@@ -195,4 +195,4 @@ M2 no se publica sin revisión. No se inicia M3.
 | 2026-12-08 | M1 core: audio, adaptador CrispASR, exportadores, CLI y benchmark; primer resultado CPU. |
 | 2026-12-09 | Q-08..Q-10 aprobadas; auditoría de M1 superada; M1 cerrado y M2 iniciado. |
 | 2026-12-09 | M2 implementado: API, SQLite/Alembic, cola, auth, retención y métricas (62 tests + 6 integración). |
-| 2026-12-09 | M2.13: hardening R01–R16, migración de eventos, E2E real con CrispASR, 83 tests recogidos. |
+| 2026-12-09 | M2.13: hardening R01–R16, migración de eventos, E2E real con CrispASR, 90 tests recogidos. |

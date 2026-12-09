@@ -39,6 +39,10 @@ Fuera de M1: API HTTP, cola de trabajos, cancelación, GPU, 2B, diarización y s
 Criterios obligatorios restantes: todos superados salvo AC-09, trasladado con
 aprobación explícita. M1 puede cerrarse.
 
+> **Actualización 2026-12-09:** AC-09 se evaluó y superó en M2.13 con evidencia de
+> cancelación en cola y en ejecución, terminación del proceso hijo y liberación del
+> slot. Ver [docs/m2_review.md](m2_review.md) §8.
+
 ## 3. Pruebas y verificaciones ejecutadas
 
 | Verificación | Resultado |

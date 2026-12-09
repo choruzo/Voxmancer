@@ -216,9 +216,9 @@ def test_openai_requests_share_scheduler(tmp_path: Path) -> None:
                 data={"model": "fake-model", "language": "es"},
             ).status_code
 
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            codes = list(pool.map(lambda _: call(), range(5)))
-        assert codes == [200] * 5
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            codes = list(pool.map(lambda _: call(), range(10)))
+        assert codes == [200] * 10
         engine = client.app.state.registry.get("fake")
         assert engine.max_active == 1
 
@@ -271,10 +271,10 @@ def test_admission_is_atomic(tmp_path: Path) -> None:
                 data={"language": "es"},
             ).status_code
 
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            codes = list(pool.map(lambda _: call(), range(5)))
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            codes = list(pool.map(lambda _: call(), range(10)))
         assert codes.count(202) == 1
-        assert codes.count(429) == 4
+        assert codes.count(429) == 9
 
 
 def test_metadata_roundtrip(client: TestClient, wav: bytes) -> None:
@@ -358,3 +358,29 @@ def test_both_apis_share_the_queue(tmp_path: Path) -> None:
         for job in jobs:
             if job["status"] not in {"completed", "failed", "cancelled"}:
                 wait_for_status(client, job["id"], {"completed", "failed", "cancelled"})
+
+
+def test_auth_concurrent_requests_do_not_deadlock(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from tests.helpers import seed_key
+
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+        auth_required=True,
+    )
+    key = seed_key(settings, scopes="read")
+    headers = {"Authorization": f"Bearer {key}"}
+    with TestClient(create_app(settings)) as client:
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            codes = list(
+                pool.map(
+                    lambda _: client.get("/api/v1/engines", headers=headers).status_code,
+                    range(10),
+                )
+            )
+        assert codes == [200] * 10
