@@ -31,6 +31,7 @@ class Segment:
     text: str
     words: list[Word] = field(default_factory=list)
     edited: str | None = None
+    original: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {

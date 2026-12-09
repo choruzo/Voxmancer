@@ -96,6 +96,7 @@ def test_transcript_editing_keeps_raw_text(tmp_path: Path) -> None:
         assert payload["text"] == "texto editado"
         assert payload["segments"][0]["text"] == "texto editado"
         assert payload["segments"][0]["edited"] == "texto editado"
+        assert payload["segments"][0]["original"] == "hola mundo"
 
         with sqlite3.connect(settings.data_dir / "voxmancer.db") as db:
             raw, edited_db = db.execute(
@@ -111,6 +112,7 @@ def test_transcript_editing_keeps_raw_text(tmp_path: Path) -> None:
         )
         assert reset.status_code == 200
         assert reset.json()["segments"][0]["edited"] is None
+        assert reset.json()["segments"][0]["original"] is None
 
         unknown = client.patch(
             f"/api/v1/jobs/{job_id}/result",

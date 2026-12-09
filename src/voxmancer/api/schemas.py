@@ -67,6 +67,7 @@ class SegmentOut(BaseModel):
     end: float
     text: str
     edited: str | None = None
+    original: str | None = None
     words: list[WordOut] = Field(default_factory=list)
 
 

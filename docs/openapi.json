@@ -1385,6 +1385,17 @@
             ],
             "title": "Edited"
           },
+          "original": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original"
+          },
           "words": {
             "items": {
               "$ref": "#/components/schemas/WordOut"

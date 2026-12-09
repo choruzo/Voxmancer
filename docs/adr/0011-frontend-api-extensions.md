@@ -33,7 +33,8 @@ Se añaden al contrato público, con scope `read` o `write` según corresponda:
    persiste `text_edited` por segmento. Mantiene `text_raw` inmutable. Enviar el
    texto original borra la edición (`text_edited = NULL`). Solo se permite en jobs
    `completed` y no expirados. Responde con el `ResultOut` actualizado, donde cada
-   segmento lleva `text` (efectivo) y `edited` (edición o `null`).
+   segmento lleva `text` (efectivo), `edited` (edición o `null`) y `original`
+   (texto bruto solo cuando hay edición, para poder restaurarlo).
 3. **`GET /api/v1/stats`** — agregados reales calculados desde SQLite: total y
    recuento por estado, segundos de audio completados, RTF medio de jobs con RTF,
    cola actual y completados/fallidos en las últimas 24 h. No hay estimaciones.

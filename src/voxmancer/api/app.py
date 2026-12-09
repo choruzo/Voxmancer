@@ -905,6 +905,7 @@ async def _build_result(session: AsyncSession, job: Job) -> TranscriptionResult:
                 text=row.text_edited if row.text_edited is not None else row.text_raw,
                 words=[Word(w.text, w.start_s, w.end_s) for w in words_rows],
                 edited=row.text_edited,
+                original=row.text_raw if row.text_edited is not None else None,
             )
         )
     audio = await session.get(AudioAsset, job.audio_id)
@@ -940,6 +941,7 @@ async def _result_out(session: AsyncSession, job: Job) -> ResultOut:
                 end=segment.end,
                 text=segment.text,
                 edited=segment.edited,
+                original=segment.original,
                 words=[WordOut(text=w.text, start=w.start, end=w.end) for w in segment.words],
             )
             for segment in result.segments
