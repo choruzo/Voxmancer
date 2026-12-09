@@ -52,3 +52,14 @@ async def session_scope(
         except Exception:
             await session.rollback()
             raise
+
+
+async def require_schema(engine: AsyncEngine) -> None:
+    from sqlalchemy import text
+
+    async with engine.connect() as connection:
+        found = await connection.scalar(
+            text("SELECT name FROM sqlite_master WHERE type='table' AND name='alembic_version'")
+        )
+    if not found:
+        raise RuntimeError("database schema is not migrated; run 'alembic upgrade head' first")

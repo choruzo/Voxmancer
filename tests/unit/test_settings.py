@@ -38,3 +38,20 @@ def test_data_paths(tmp_path) -> None:
     assert settings.work_dir.is_dir()
     assert settings.artifact_dir.is_dir()
     assert settings.tmp_dir.is_dir()
+
+
+def test_fake_engine_must_be_explicit() -> None:
+    from voxmancer.engines.registry import build_registry
+
+    with pytest.raises(ValueError):
+        build_registry(Settings(engine="fake"))
+
+
+def test_retention_must_not_be_negative() -> None:
+    with pytest.raises(ValidationError):
+        Settings(retention_audio_s=-1)
+
+
+def test_zero_ttl_is_allowed_and_means_immediate() -> None:
+    settings = Settings(retention_audio_s=0, retention_transcript_s=0)
+    assert settings.retention_audio_s == 0

@@ -23,10 +23,11 @@ Los límites deben ser configurables y validarse antes de gastar recursos.
 
 Procedimiento:
 
-1. **Validación temprana** con `Content-Length` si está presente: rechazo 413 antes de
-   leer el cuerpo.
+1. **Validación temprana** con `Content-Length` si está presente: un middleware ASGI
+   rechaza con 413 antes de que el parser multipart lea el cuerpo.
 2. **Conteo real durante la recepción**: se escribe a un fichero temporal en streaming y
-   se aborta al superar el límite, aunque no haya `Content-Length` o mienta.
+   se aborta al superar el límite, aunque no haya `Content-Length` o mienta. El
+   middleware cubre la cabecera; el conteo cubre el cuerpo real.
 3. **Validación de contenido** con `ffprobe`: pista de audio, códec, duración y
    canales. Un fichero sin audio o ilegible devuelve 422 `invalid_audio`.
 4. **Procesamiento sin cargar el fichero en RAM**: `ffmpeg` lee del disco y escribe PCM

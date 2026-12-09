@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import math
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -22,10 +24,11 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from voxmancer import __version__
+from voxmancer.api.body_limit import ContentLengthLimitMiddleware
 from voxmancer.api.deps import (
     Principal,
     get_manager,
@@ -47,9 +50,10 @@ from voxmancer.api.schemas import (
     SegmentOut,
     WordOut,
 )
-from voxmancer.db import create_engine, create_sessionmaker, init_db
+from voxmancer.db import create_engine, create_sessionmaker, init_db, require_schema
 from voxmancer.engines.registry import EngineNotFound, EngineRegistry, build_registry
 from voxmancer.export.writers import to_json, to_markdown, to_srt, to_txt, to_vtt
+from voxmancer.instance_lock import InstanceLock
 from voxmancer.jobs.manager import JobManager
 from voxmancer.jobs.state import ACTIVE_STATUSES, InvalidTransition, JobStatus
 from voxmancer.models import (
@@ -85,7 +89,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         cfg.ensure_dirs()
         engine = create_engine(cfg)
         sessionmaker = create_sessionmaker(engine)
-        await init_db(engine)
+        if cfg.test_mode:
+            await init_db(engine)
+        else:
+            await require_schema(engine)
+        lock = InstanceLock(cfg.data_dir / ".scheduler.lock")
+        lock.acquire()
+        app.state.instance_lock = lock
         registry = build_registry(cfg)
         manager = JobManager(cfg, sessionmaker, registry)
         app.state.db_engine = engine
@@ -112,8 +122,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await asyncio.gather(sweeper, return_exceptions=True)
             await manager.stop()
             await engine.dispose()
+            app.state.instance_lock.release()
 
     app.router.lifespan_context = lifespan
+    app.add_middleware(
+        ContentLengthLimitMiddleware,
+        max_bytes=app.state.settings.max_upload_bytes,
+    )
     install_error_handlers(app)
     _register_routes(app)
     return app
@@ -145,7 +160,7 @@ def _register_routes(app: FastAPI) -> None:
         )
 
     @app.get("/metrics")
-    async def metrics() -> Response:
+    async def metrics(_: Principal = Depends(READ)) -> Response:
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     @app.get("/api/v1/engines", response_model=list[CapabilitiesOut])
@@ -184,20 +199,25 @@ def _register_routes(app: FastAPI) -> None:
         manager: JobManager = Depends(get_manager),
         _: Principal = Depends(WRITE),
     ) -> JobCreated:
-        await _ensure_capacity(session, settings)
-        job = await _create_job(
-            request=request,
-            file=file,
-            session=session,
-            settings=settings,
-            registry=registry,
-            engine_id=engine_id,
-            model=model,
-            language=language,
-            transcript_mode=transcript_mode,
-            word_timestamps=word_timestamps,
-        )
-        await session.commit()
+        async with manager.admission_lock:
+            await _ensure_capacity(session, settings)
+            job, upload_path = await _create_job(
+                request=request,
+                file=file,
+                session=session,
+                settings=settings,
+                registry=registry,
+                engine_id=engine_id,
+                model=model,
+                language=language,
+                transcript_mode=transcript_mode,
+                word_timestamps=word_timestamps,
+            )
+            try:
+                await session.commit()
+            except Exception:
+                upload_path.unlink(missing_ok=True)
+                raise
         await manager.enqueue(job.id)
         return JobCreated(id=job.id, status=job.status)
 
@@ -270,13 +290,23 @@ def _register_routes(app: FastAPI) -> None:
         audio = await session.get(AudioAsset, job.audio_id)
         artifacts = await session.scalars(select(Artifact).where(Artifact.job_id == job_id))
         for artifact in artifacts:
-            Path(artifact.path).unlink(missing_ok=True)
-        if audio is not None and audio.path:
-            Path(audio.path).unlink(missing_ok=True)
-        await session.delete(job)
-        await session.flush()
+            if not _unlink(artifact.path):
+                raise APIError(500, "file_delete_failed", "could not delete an artifact")
+        if audio is not None and audio.path and not _unlink(audio.path):
+            raise APIError(500, "file_delete_failed", "could not delete the audio file")
+
+        removed = await session.execute(
+            delete(Job).where(
+                Job.id == job_id,
+                Job.status.in_(
+                    [JobStatus.COMPLETED.value, JobStatus.FAILED.value, JobStatus.CANCELLED.value]
+                ),
+            )
+        )
+        if not getattr(removed, "rowcount", 0):
+            raise APIError(409, "job_active", "the job changed state while deleting")
         if audio is not None:
-            await session.delete(audio)
+            await session.execute(delete(AudioAsset).where(AudioAsset.id == audio.id))
         await session.commit()
         return Response(status_code=204)
 
@@ -344,7 +374,7 @@ def _register_routes(app: FastAPI) -> None:
             id=uuid.uuid4().hex,
             name=payload.name,
             prefix=prefix,
-            key_hash=hash_key(full_key),
+            key_hash=await asyncio.to_thread(hash_key, full_key),
             scopes=",".join(sorted(scopes)),
         )
         session.add(record)
@@ -403,7 +433,7 @@ def _register_routes(app: FastAPI) -> None:
             id=uuid.uuid4().hex,
             name=old.name,
             prefix=prefix,
-            key_hash=hash_key(full_key),
+            key_hash=await asyncio.to_thread(hash_key, full_key),
             scopes=old.scopes,
         )
         old.revoked_at = datetime.now(UTC)
@@ -451,29 +481,45 @@ def _register_routes(app: FastAPI) -> None:
             granularities=granularities,
             supports_words=engine.capabilities.word_timestamps,
         )
-        await _ensure_capacity(session, settings)
-        job = await _create_job(
-            request=request,
-            file=file,
-            session=session,
-            settings=settings,
-            registry=registry,
-            engine_id=engine.id,
-            model=resolved_model,
-            language=language,
-            transcript_mode="verbatim",
-            word_timestamps="word" in granularities,
-        )
-        await session.commit()
-        await manager.process_now(job.id)
-        await session.refresh(job)
-        if JobStatus(job.status) is JobStatus.FAILED:
-            code = job.error_code or "inference_error"
-            status_code = 504 if code == "engine_timeout" else 422
-            raise APIError(status_code, code, job.error_message or "inference failed")
-        if JobStatus(job.status) is not JobStatus.COMPLETED:
-            raise APIError(500, "job_not_completed", "transcription did not complete")
-        result = await _build_result(session, job)
+        async with manager.admission_lock:
+            await _ensure_capacity(session, settings)
+            job, upload_path = await _create_job(
+                request=request,
+                file=file,
+                session=session,
+                settings=settings,
+                registry=registry,
+                engine_id=engine.id,
+                model=resolved_model,
+                language=language,
+                transcript_mode="verbatim",
+                word_timestamps="word" in granularities,
+            )
+            try:
+                await session.commit()
+            except Exception:
+                upload_path.unlink(missing_ok=True)
+                raise
+        job_id = job.id
+        await manager.enqueue(job_id)
+        await session.close()
+
+        status = await manager.wait_for_terminal(job_id, settings.request_timeout_s)
+        if status is None:
+            raise APIError(
+                504,
+                "request_timeout",
+                f"transcription is still running as job {job_id}; poll /api/v1/jobs/{job_id}",
+            )
+        async with manager.sessionmaker() as read_session:
+            job = await _get_job(read_session, job_id)
+            if status is JobStatus.FAILED:
+                code = job.error_code or "inference_error"
+                status_code = 504 if code == "engine_timeout" else 422
+                raise APIError(status_code, code, job.error_message or "inference failed")
+            if status is not JobStatus.COMPLETED:
+                raise APIError(409, "job_not_completed", f"job ended as {status}")
+            result = await _build_result(read_session, job)
         return _format_openai(result, response_format, "word" in granularities)
 
 
@@ -507,6 +553,10 @@ def _job_out(job: Job) -> JobOut:
         transcript_mode=job.transcript_mode,
         word_timestamps=job.word_timestamps,
         progress=job.progress,
+        engine_version=job.engine_version,
+        device=job.device,
+        language_detected=job.language_detected,
+        word_resolution_ms=job.word_resolution_ms,
         error_code=job.error_code,
         error_message=job.error_message,
         audio_duration_s=job.audio_duration_s,
@@ -555,7 +605,7 @@ async def _create_job(
     language: str | None,
     transcript_mode: str,
     word_timestamps: bool,
-) -> Job:
+) -> tuple[Job, Path]:
     engine, resolved_model = _resolve_engine(registry, engine_id, model, language)
     if transcript_mode not in engine.capabilities.transcript_modes:
         raise APIError(
@@ -574,12 +624,18 @@ async def _create_job(
 
     job_id = uuid.uuid4().hex
     content_length = request.headers.get("content-length")
+    parsed_length: int | None = None
+    if content_length:
+        try:
+            parsed_length = int(content_length)
+        except ValueError as exc:
+            raise APIError(400, "invalid_content_length", "invalid Content-Length") from exc
     try:
         stored: StoredUpload = await store_upload(
             file,
             asset_id=job_id,
             settings=settings,
-            content_length=int(content_length) if content_length else None,
+            content_length=parsed_length,
         )
     except PayloadTooLarge as exc:
         raise APIError(413, exc.code, exc.message) from exc
@@ -608,7 +664,7 @@ async def _create_job(
     )
     session.add(audio)
     session.add(job)
-    return job
+    return job, stored.path
 
 
 def _validate_openai_params(
@@ -636,7 +692,7 @@ def _validate_openai_params(
             f"engine '{engine_id}' does not support hotwords",
             "hotwords",
         )
-    if temperature and temperature > 0:
+    if not math.isfinite(temperature) or temperature != 0:
         raise APIError(
             422,
             "unsupported_parameter",
@@ -704,13 +760,17 @@ async def _build_result(session: AsyncSession, job: Job) -> TranscriptionResult:
     return TranscriptionResult(
         text=" ".join(segment.text for segment in segments).strip(),
         language_requested=job.language or "auto",
-        language_detected=None,
+        language_detected=job.language_detected,
         duration_s=job.audio_duration_s or (audio.duration_s if audio else 0.0),
         segments=segments,
-        engine=EngineInfo(job.engine_id, "unknown", job.model_id, "cpu"),
-        word_timestamps=WordTimestampsInfo(
-            job.word_timestamps, 10 if job.word_timestamps else None, "engine"
+        engine=EngineInfo(
+            job.engine_id,
+            job.engine_version or "unknown",
+            job.model_id,
+            job.device or "unknown",
         ),
+        word_timestamps=WordTimestampsInfo(job.word_timestamps, job.word_resolution_ms, "engine"),
+        warnings=json.loads(job.warnings_json or "[]"),
     )
 
 
@@ -720,6 +780,7 @@ async def _result_out(session: AsyncSession, job: Job) -> ResultOut:
         job_id=job.id,
         text=result.text,
         language=result.language_requested,
+        language_detected=result.language_detected,
         duration_s=result.duration_s,
         segments=[
             SegmentOut(
@@ -733,6 +794,7 @@ async def _result_out(session: AsyncSession, job: Job) -> ResultOut:
         ],
         word_timestamps=result.word_timestamps.to_dict(),
         engine=result.engine.to_dict(),
+        warnings=result.warnings,
     )
 
 
@@ -770,6 +832,16 @@ def _format_openai(
         }
         return JSONResponse(payload)
     return JSONResponse({"text": result.text})
+
+
+def _unlink(path: str) -> bool:
+    if not path:
+        return True
+    try:
+        Path(path).unlink(missing_ok=True)
+        return True
+    except OSError:
+        return False
 
 
 def _expires(seconds: int) -> datetime | None:

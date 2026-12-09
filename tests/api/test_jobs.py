@@ -82,6 +82,8 @@ def test_upload_limit_and_invalid_audio(tmp_path: Path) -> None:
     settings = Settings(
         data_dir=tmp_path / "data",
         engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
         host="127.0.0.1",
         max_upload_bytes=1024,
     )
@@ -104,6 +106,8 @@ def test_cancel_running_job(tmp_path: Path) -> None:
     settings = Settings(
         data_dir=tmp_path / "data",
         engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
         host="127.0.0.1",
         fake_delay_s=0.4,
         max_concurrent_jobs=1,
@@ -130,6 +134,8 @@ def test_auth_required_and_scopes(tmp_path: Path) -> None:
     settings = Settings(
         data_dir=tmp_path / "data",
         engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
         host="127.0.0.1",
         auth_required=True,
     )
@@ -137,8 +143,13 @@ def test_auth_required_and_scopes(tmp_path: Path) -> None:
 
     with TestClient(create_app(settings)) as client:
         assert client.get("/api/v1/engines").status_code == 401
+        assert client.get("/metrics").status_code == 401
         authorized = client.get("/api/v1/engines", headers={"Authorization": f"Bearer {read_key}"})
         assert authorized.status_code == 200
+        assert (
+            client.get("/metrics", headers={"Authorization": f"Bearer {read_key}"}).status_code
+            == 200
+        )
         denied = client.post(
             "/api/v1/jobs",
             files={"file": ("clip.wav", wav_bytes(), "audio/wav")},
@@ -158,6 +169,8 @@ def test_backpressure_rejects_when_queue_full(tmp_path: Path) -> None:
     settings = Settings(
         data_dir=tmp_path / "data",
         engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
         host="127.0.0.1",
         fake_delay_s=0.5,
         max_pending_jobs=1,
@@ -180,3 +193,168 @@ def test_openapi_is_available(client: TestClient) -> None:
     assert "/api/v1/jobs" in paths
     assert "/v1/audio/transcriptions" in paths
     assert "/health" in paths
+
+
+def test_openai_requests_share_scheduler(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+        max_concurrent_jobs=1,
+        fake_delay_s=0.05,
+    )
+    with TestClient(create_app(settings)) as client:
+
+        def call() -> int:
+            return client.post(
+                "/v1/audio/transcriptions",
+                files={"file": ("clip.wav", wav_bytes(), "audio/wav")},
+                data={"model": "fake-model", "language": "es"},
+            ).status_code
+
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            codes = list(pool.map(lambda _: call(), range(5)))
+        assert codes == [200] * 5
+        engine = client.app.state.registry.get("fake")
+        assert engine.max_active == 1
+
+
+def test_per_engine_concurrency_cap(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+        max_concurrent_jobs=4,
+        fake_delay_s=0.05,
+    )
+    with TestClient(create_app(settings)) as client:
+
+        def call() -> int:
+            return client.post(
+                "/v1/audio/transcriptions",
+                files={"file": ("clip.wav", wav_bytes(), "audio/wav")},
+                data={"model": "fake-model", "language": "es"},
+            ).status_code
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            assert list(pool.map(lambda _: call(), range(4))) == [200] * 4
+        assert client.app.state.registry.get("fake").max_active == 1
+
+
+def test_admission_is_atomic(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+        max_pending_jobs=1,
+        max_concurrent_jobs=1,
+        fake_delay_s=0.2,
+    )
+    with TestClient(create_app(settings)) as client:
+
+        def call() -> int:
+            return client.post(
+                "/api/v1/jobs",
+                files={"file": ("clip.wav", wav_bytes(), "audio/wav")},
+                data={"language": "es"},
+            ).status_code
+
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            codes = list(pool.map(lambda _: call(), range(5)))
+        assert codes.count(202) == 1
+        assert codes.count(429) == 4
+
+
+def test_metadata_roundtrip(client: TestClient, wav: bytes) -> None:
+    job_id = upload(client, wav).json()["id"]
+    wait_for_status(client, job_id, {"completed"})
+    payload = client.get(f"/api/v1/jobs/{job_id}/result").json()
+    assert payload["engine"]["version"] == "0.0.0"
+    assert payload["engine"]["device"] == "cpu"
+    assert payload["language_detected"] == "es"
+    assert payload["word_timestamps"]["resolution_ms"] == 10
+    job = client.get(f"/api/v1/jobs/{job_id}").json()
+    assert job["engine_version"] == "0.0.0"
+    assert job["word_resolution_ms"] == 10
+
+
+def test_temperature_rejects_negative_and_nan(client: TestClient, wav: bytes) -> None:
+    files = {"file": ("clip.wav", wav, "audio/wav")}
+    for value in ("-1", "nan", "inf"):
+        response = client.post(
+            "/v1/audio/transcriptions",
+            files=files,
+            data={"model": "fake-model", "temperature": value},
+        )
+        assert response.status_code == 422, (value, response.text)
+
+
+def test_timeout_frees_engine_slot(tmp_path: Path) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+        fake_delay_s=0.5,
+        inference_timeout_s=0.05,
+        max_concurrent_jobs=1,
+    )
+    with TestClient(create_app(settings)) as client:
+        first = upload(client, wav_bytes()).json()["id"]
+        failed = wait_for_status(client, first, {"failed"}, timeout_s=3)
+        assert failed["error_code"] == "engine_timeout"
+
+        # The next job must run: the slot is released only after the engine stops.
+        second = upload(client, wav_bytes())
+        assert second.status_code == 202
+        second_job = wait_for_status(client, second.json()["id"], {"failed", "completed"})
+        assert second_job["started_at"] is not None
+
+
+def test_both_apis_share_the_queue(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+        max_concurrent_jobs=1,
+        fake_delay_s=0.03,
+    )
+    with TestClient(create_app(settings)) as client:
+
+        def native() -> int:
+            return client.post(
+                "/api/v1/jobs",
+                files={"file": ("a.wav", wav_bytes(), "audio/wav")},
+            ).status_code
+
+        def openai() -> int:
+            return client.post(
+                "/v1/audio/transcriptions",
+                files={"file": ("b.wav", wav_bytes(), "audio/wav")},
+                data={"model": "fake-model"},
+            ).status_code
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            codes = list(pool.map(lambda fn: fn(), [native, openai] * 3))
+        assert all(code in {200, 202} for code in codes)
+        jobs = client.get("/api/v1/jobs?limit=20").json()["items"]
+        for job in jobs:
+            if job["status"] not in {"completed", "failed", "cancelled"}:
+                wait_for_status(client, job["id"], {"completed", "failed", "cancelled"})

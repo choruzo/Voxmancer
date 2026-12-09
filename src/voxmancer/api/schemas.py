@@ -30,6 +30,10 @@ class JobOut(BaseModel):
     transcript_mode: str
     word_timestamps: bool
     progress: int
+    engine_version: str | None = None
+    device: str | None = None
+    language_detected: str | None = None
+    word_resolution_ms: int | None = None
     error_code: str | None
     error_message: str | None
     audio_duration_s: float | None
@@ -71,6 +75,7 @@ class ResultOut(BaseModel):
     job_id: str
     text: str
     language: str | None
+    language_detected: str | None = None
     duration_s: float
     segments: list[SegmentOut]
     word_timestamps: dict[str, Any]

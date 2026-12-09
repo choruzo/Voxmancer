@@ -1,15 +1,28 @@
-"""Persistent job queue and asynchronous worker."""
+"""Persistent job queue with an explicit scheduler.
+
+Guarantees (single scheduler instance per data directory):
+- a job is claimed at most once (conditional UPDATE queued -> preprocessing);
+- state changes and their event are written in the same transaction;
+- the per-engine semaphore is held until the engine process has exited;
+- cancellation sets a token and never releases the slot before the engine returns.
+
+SQLite serialises writers. The scheduler lock file prevents two processes from
+sharing the same data directory; this is checked at startup.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
-from datetime import UTC, datetime
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Event as ThreadEvent
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import CursorResult, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from voxmancer.audio.extract import extract_pcm
@@ -19,7 +32,6 @@ from voxmancer.jobs.state import (
     ACTIVE_STATUSES,
     InvalidTransition,
     JobStatus,
-    assert_transition,
 )
 from voxmancer.metrics import (
     ACTIVE_JOBS,
@@ -29,12 +41,20 @@ from voxmancer.metrics import (
     JOB_DURATION,
     JOBS_TOTAL,
     QUEUE_DEPTH,
+    QUEUE_WAIT,
     RTF,
 )
-from voxmancer.models import TranscriptionRequest, VoxmancerError
+from voxmancer.models import (
+    EngineCancelledError,
+    EngineTimeoutError,
+    TranscriptionRequest,
+    VoxmancerError,
+)
 from voxmancer.models_db import Artifact, AudioAsset, Job, JobEvent, Segment, Word
 from voxmancer.settings import Settings
 from voxmancer.transcripts.validate import validate_result
+
+log = logging.getLogger(__name__)
 
 
 class JobManager:
@@ -48,18 +68,24 @@ class JobManager:
         self.sessionmaker = sessionmaker
         self.registry = registry
         self.queue: asyncio.Queue[str] = asyncio.Queue()
+        self.admission_lock = asyncio.Lock()
         self._workers: list[asyncio.Task[None]] = []
         self._stopping = False
         self._running_ids: set[str] = set()
+        self._cancellation_tokens: dict[str, ThreadEvent] = {}
+        self._terminal_events: dict[str, asyncio.Event] = defaultdict(asyncio.Event)
+        self._engine_limits = {
+            caps.id: asyncio.Semaphore(max(1, caps.max_concurrency))
+            for caps in registry.capabilities()
+        }
 
     async def start(self) -> None:
         await self._recover_interrupted()
         async with self.sessionmaker() as session:
             rows = await session.scalars(
-                select(Job.id).where(
-                    Job.status == JobStatus.QUEUED,
-                    Job.cancel_requested.is_(False),
-                )
+                select(Job.id)
+                .where(Job.status == JobStatus.QUEUED, Job.cancel_requested.is_(False))
+                .order_by(Job.queued_at, Job.created_at, Job.id)
             )
             for job_id in rows:
                 await self.queue.put(job_id)
@@ -69,6 +95,8 @@ class JobManager:
 
     async def stop(self) -> None:
         self._stopping = True
+        for token in self._cancellation_tokens.values():
+            token.set()
         for worker in self._workers:
             worker.cancel()
         await asyncio.gather(*self._workers, return_exceptions=True)
@@ -77,10 +105,6 @@ class JobManager:
     async def enqueue(self, job_id: str) -> None:
         await self.queue.put(job_id)
         QUEUE_DEPTH.set(self.queue.qsize())
-
-    async def process_now(self, job_id: str) -> None:
-        """Run a queued job synchronously (OpenAI-compatible endpoint)."""
-        await self._process(job_id)
 
     async def cancel(self, job_id: str) -> JobStatus:
         async with self.sessionmaker() as session:
@@ -91,14 +115,52 @@ class JobManager:
             if current in {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}:
                 raise InvalidTransition(current, JobStatus.CANCELLING)
 
-            job.cancel_requested = True
+            token = self._cancellation_tokens.get(job_id)
+            if token is not None:
+                token.set()
+
             if current is JobStatus.QUEUED:
-                await self._transition(session, job, JobStatus.CANCELLING, event="cancel_requested")
-                await self._transition(session, job, JobStatus.CANCELLED, event="cancelled")
+                await self._transition_cas(
+                    session,
+                    job_id,
+                    {JobStatus.QUEUED},
+                    JobStatus.CANCELLING,
+                    event="cancel_requested",
+                    values={"cancel_requested": True},
+                )
+                await self._transition_cas(
+                    session,
+                    job_id,
+                    {JobStatus.CANCELLING},
+                    JobStatus.CANCELLED,
+                    event="cancelled",
+                )
+                self._set_terminal(job_id)
             else:
-                await self._transition(session, job, JobStatus.CANCELLING, event="cancel_requested")
+                ok = await self._transition_cas(
+                    session,
+                    job_id,
+                    {current},
+                    JobStatus.CANCELLING,
+                    event="cancel_requested",
+                    values={"cancel_requested": True},
+                )
+                if not ok:
+                    raise InvalidTransition(current, JobStatus.CANCELLING)
             await session.commit()
-            return JobStatus(job.status)
+            refreshed = await session.get(Job, job_id)
+            return JobStatus(refreshed.status) if refreshed else JobStatus.CANCELLED
+
+    async def wait_for_terminal(self, job_id: str, timeout_s: float) -> JobStatus | None:
+        event = self._terminal_events[job_id]
+        if not event.is_set():
+            try:
+                await asyncio.wait_for(event.wait(), timeout=timeout_s)
+            except TimeoutError:
+                pass
+        async with self.sessionmaker() as session:
+            job = await session.get(Job, job_id)
+            return JobStatus(job.status) if job else None
 
     # -- worker -------------------------------------------------------
 
@@ -106,36 +168,74 @@ class JobManager:
         while not self._stopping:
             job_id = await self.queue.get()
             QUEUE_DEPTH.set(self.queue.qsize())
-            self._running_ids.add(job_id)
             try:
                 await self._process(job_id)
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:  # defensive: never kill the worker silently
+            except Exception as exc:
                 await self._fail(job_id, "worker_error", str(exc))
             finally:
-                self._running_ids.discard(job_id)
                 self.queue.task_done()
-                ACTIVE_JOBS.set(len(self._running_ids))
 
     async def _process(self, job_id: str) -> None:
         async with self.sessionmaker() as session:
             job = await session.get(Job, job_id)
-            if job is None or JobStatus(job.status) is not JobStatus.QUEUED:
+            if job is None:
+                return
+            engine_id = job.engine_id
+            requested_at = job.queued_at
+
+        semaphore = self._engine_limits.get(engine_id)
+        if semaphore is None:
+            await self._fail(job_id, "engine_unavailable", "engine not registered")
+            return
+
+        async with semaphore:
+            self._running_ids.add(job_id)
+            ACTIVE_JOBS.set(len(self._running_ids))
+            token = ThreadEvent()
+            self._cancellation_tokens[job_id] = token
+            try:
+                await self._run_job(job_id, engine_id, token, requested_at)
+            finally:
+                self._cancellation_tokens.pop(job_id, None)
+                self._running_ids.discard(job_id)
+                ACTIVE_JOBS.set(len(self._running_ids))
+                self._set_terminal(job_id)
+
+    async def _run_job(
+        self,
+        job_id: str,
+        engine_id: str,
+        token: ThreadEvent,
+        requested_at: datetime,
+    ) -> None:
+        async with self.sessionmaker() as session:
+            claimed = await self._transition_cas(
+                session,
+                job_id,
+                {JobStatus.QUEUED},
+                JobStatus.PREPROCESSING,
+                event="preprocessing",
+                values={
+                    "started_at": datetime.now(UTC),
+                    "progress": 5,
+                },
+            )
+            if not claimed:
+                return
+            job = await session.get(Job, job_id)
+            if job is None:
                 return
             if job.cancel_requested:
-                await self._transition(session, job, JobStatus.CANCELLING, event="cancel_requested")
-                await self._transition(session, job, JobStatus.CANCELLED, event="cancelled")
-                await session.commit()
+                await self._cancel_claimed(session, job_id)
                 return
-
             audio = await session.get(AudioAsset, job.audio_id)
             if audio is None:
-                await self._fail_in_session(session, job, "audio_missing", "audio asset not found")
+                await self._fail_in_session(
+                    session, job_id, "audio_missing", "audio asset not found"
+                )
                 return
-
-            await self._transition(session, job, JobStatus.PREPROCESSING, event="preprocessing")
-            started_wall = time.perf_counter()
             work_path = self.settings.work_dir / f"{job.id}.wav"
             try:
                 await asyncio.to_thread(extract_pcm, Path(audio.path), work_path)
@@ -145,20 +245,41 @@ class JobManager:
                     path=str(work_path),
                     size_bytes=work_path.stat().st_size,
                     sha256=await asyncio.to_thread(sha256_file, work_path),
-                    expires_at=_expires(self.settings.retention_artifact_s),
+                    expires_at=_expires(
+                        min(self.settings.retention_artifact_s, self.settings.retention_audio_s)
+                    ),
                 )
                 session.add(artifact)
                 await session.commit()
             except Exception as exc:
                 work_path.unlink(missing_ok=True)
-                await self._fail_in_session(session, job, _error_code(exc), str(exc), finish=True)
+                await self._fail_in_session(session, job_id, _error_code(exc), str(exc))
                 return
 
-            await self._transition(session, job, JobStatus.RUNNING, event="running")
-            job.started_at = datetime.now(UTC)
-            await session.commit()
+            if token.is_set():
+                work_path.unlink(missing_ok=True)
+                await self._cancel_claimed(session, job_id)
+                return
 
-            engine = self.registry.get(job.engine_id)
+            started = await self._transition_cas(
+                session,
+                job_id,
+                {JobStatus.PREPROCESSING},
+                JobStatus.RUNNING,
+                event="running",
+                values={"progress": 30},
+            )
+            if not started:
+                work_path.unlink(missing_ok=True)
+                await self._cancel_claimed(session, job_id)
+                return
+            await session.refresh(job)
+            if job.cancel_requested:
+                work_path.unlink(missing_ok=True)
+                await self._cancel_claimed(session, job_id)
+                return
+
+            engine = self.registry.get(engine_id)
             request = TranscriptionRequest(
                 audio_path=work_path,
                 model=job.model_id,
@@ -166,71 +287,179 @@ class JobManager:
                 transcript_mode=job.transcript_mode,
                 word_timestamps=job.word_timestamps,
             )
-
             engine_started = time.perf_counter()
             try:
-                result = await asyncio.wait_for(
-                    asyncio.to_thread(engine.transcribe, request),
-                    timeout=self.settings.inference_timeout_s,
+                result = await asyncio.to_thread(
+                    engine.transcribe_controlled,
+                    request,
+                    cancel_event=token,
+                    timeout_s=self.settings.inference_timeout_s,
                 )
-            except TimeoutError:
-                INFERENCE_ERRORS.labels(engine=engine.id, code="engine_timeout").inc()
-                await self._fail_in_session(
-                    session,
-                    job,
-                    "engine_timeout",
-                    "inference exceeded the configured timeout",
-                    finish=True,
-                )
+            except EngineCancelledError:
+                INFERENCE_ERRORS.labels(engine=engine_id, code="engine_cancelled").inc()
+                work_path.unlink(missing_ok=True)
+                await self._cancel_claimed(session, job_id)
+                return
+            except EngineTimeoutError as exc:
+                INFERENCE_ERRORS.labels(engine=engine_id, code="engine_timeout").inc()
+                work_path.unlink(missing_ok=True)
+                await self._fail_in_session(session, job_id, "engine_timeout", str(exc))
                 return
             except Exception as exc:
-                INFERENCE_ERRORS.labels(engine=engine.id, code=_error_code(exc)).inc()
+                INFERENCE_ERRORS.labels(engine=engine_id, code=_error_code(exc)).inc()
                 work_path.unlink(missing_ok=True)
-                await self._fail_in_session(session, job, _error_code(exc), str(exc), finish=True)
+                await self._fail_in_session(session, job_id, _error_code(exc), str(exc))
                 return
             engine_elapsed = time.perf_counter() - engine_started
 
             await session.refresh(job)
-            if job.cancel_requested or JobStatus(job.status) is JobStatus.CANCELLING:
+            if token.is_set() or job.cancel_requested:
                 work_path.unlink(missing_ok=True)
-                await self._transition(session, job, JobStatus.CANCELLED, event="cancelled")
-                await session.commit()
+                await self._cancel_claimed(session, job_id)
                 return
 
-            await self._transition(session, job, JobStatus.POSTPROCESSING, event="postprocessing")
+            post = await self._transition_cas(
+                session,
+                job_id,
+                {JobStatus.RUNNING},
+                JobStatus.POSTPROCESSING,
+                event="postprocessing",
+                values={"progress": 85},
+            )
+            if not post:
+                work_path.unlink(missing_ok=True)
+                await self._cancel_claimed(session, job_id)
+                return
             try:
                 validate_result(result)
-                await self._persist_result(session, job, result)
+                await self._persist_result(session, job_id, result)
             except Exception as exc:
                 work_path.unlink(missing_ok=True)
-                await self._fail_in_session(session, job, _error_code(exc), str(exc), finish=True)
+                await self._fail_in_session(session, job_id, _error_code(exc), str(exc))
                 return
 
-            job.progress = 100
-            job.audio_duration_s = result.duration_s
-            job.rtf = engine_elapsed / result.duration_s if result.duration_s else None
-            job.finished_at = datetime.now(UTC)
-            await self._transition(session, job, JobStatus.COMPLETED, event="completed")
+            await session.refresh(job)
+            if job.cancel_requested or JobStatus(job.status) is JobStatus.CANCELLING:
+                work_path.unlink(missing_ok=True)
+                await self._cancel_claimed(session, job_id)
+                return
+
+            rtf = engine_elapsed / result.duration_s if result.duration_s else None
+            completed = await self._transition_cas(
+                session,
+                job_id,
+                {JobStatus.POSTPROCESSING},
+                JobStatus.COMPLETED,
+                event="completed",
+                values={
+                    "progress": 100,
+                    "finished_at": datetime.now(UTC),
+                    "audio_duration_s": result.duration_s,
+                    "rtf": rtf,
+                    "result_expired": False,
+                    "engine_version": result.engine.version,
+                    "device": result.engine.device,
+                    "language_detected": result.language_detected,
+                    "word_resolution_ms": result.word_timestamps.resolution_ms,
+                    "warnings_json": json.dumps(result.warnings, ensure_ascii=False),
+                },
+            )
+            if not completed:
+                await self._cancel_claimed(session, job_id)
+                return
             await session.commit()
 
-            total = time.perf_counter() - started_wall
+            total = time.perf_counter() - engine_started
             JOB_DURATION.labels(
-                engine=engine.id, model=job.model_id, status=JobStatus.COMPLETED
+                engine=engine_id, model=job.model_id, status=JobStatus.COMPLETED
             ).observe(total)
-            if job.rtf is not None:
-                RTF.labels(engine=engine.id, model=job.model_id).observe(job.rtf)
-            INFERENCE_SECONDS.labels(engine=engine.id, model=job.model_id).observe(engine_elapsed)
-            AUDIO_SECONDS_TOTAL.labels(engine=engine.id, model=job.model_id).inc(result.duration_s)
+            if rtf is not None:
+                RTF.labels(engine=engine_id, model=job.model_id).observe(rtf)
+            INFERENCE_SECONDS.labels(engine=engine_id, model=job.model_id).observe(engine_elapsed)
+            AUDIO_SECONDS_TOTAL.labels(engine=engine_id, model=job.model_id).inc(result.duration_s)
+            wait_s = (datetime.now(UTC) - requested_at).total_seconds()
+            QUEUE_WAIT.labels(engine=engine_id).observe(max(0.0, wait_s - engine_elapsed))
 
-    # -- persistence helpers -----------------------------------------
+    async def _cancel_claimed(self, session: AsyncSession, job_id: str) -> None:
+        current = await session.get(Job, job_id)
+        if current is None:
+            return
+        await session.refresh(current)
+        status = JobStatus(current.status)
+        if status in {JobStatus.CANCELLED, JobStatus.COMPLETED, JobStatus.FAILED}:
+            return
+        if status is not JobStatus.CANCELLING:
+            await self._transition_cas(
+                session,
+                job_id,
+                {status},
+                JobStatus.CANCELLING,
+                event="cancel_requested",
+                values={"cancel_requested": True},
+            )
+        await self._transition_cas(
+            session,
+            job_id,
+            {JobStatus.CANCELLING},
+            JobStatus.CANCELLED,
+            event="cancelled",
+            values={"finished_at": datetime.now(UTC)},
+        )
 
-    async def _persist_result(self, session: AsyncSession, job: Job, result: Any) -> None:
-        await session.execute(delete(Word).where(Word.job_id == job.id))
-        await session.execute(delete(Segment).where(Segment.job_id == job.id))
+    # -- transitions and events ---------------------------------------
+
+    async def _transition_cas(
+        self,
+        session: AsyncSession,
+        job_id: str,
+        from_states: set[JobStatus],
+        target: JobStatus,
+        *,
+        event: str,
+        values: dict[str, Any] | None = None,
+    ) -> bool:
+        updates: dict[str, Any] = {"status": target.value}
+        if values:
+            updates.update(values)
+        result = await session.execute(
+            update(Job)
+            .where(Job.id == job_id, Job.status.in_([s.value for s in from_states]))
+            .values(**updates)
+        )
+        if not isinstance(result, CursorResult) or result.rowcount != 1:
+            return False
+        seq = (
+            int(
+                await session.scalar(
+                    select(func.coalesce(func.max(JobEvent.seq), 0)).where(
+                        JobEvent.job_id == job_id
+                    )
+                )
+                or 0
+            )
+            + 1
+        )
+        session.add(
+            JobEvent(
+                job_id=job_id,
+                seq=seq,
+                type=event,
+                payload_json=json.dumps({"status": target.value}, ensure_ascii=False),
+            )
+        )
+        labels = await session.execute(select(Job.engine_id, Job.model_id).where(Job.id == job_id))
+        engine_id, model_id = labels.one()
+        await session.commit()
+        JOBS_TOTAL.labels(status=target.value, engine=engine_id, model=model_id).inc()
+        return True
+
+    async def _persist_result(self, session: AsyncSession, job_id: str, result: Any) -> None:
+        await session.execute(delete(Word).where(Word.job_id == job_id))
+        await session.execute(delete(Segment).where(Segment.job_id == job_id))
         for segment in result.segments:
             session.add(
                 Segment(
-                    job_id=job.id,
+                    job_id=job_id,
                     idx=segment.index,
                     start_s=segment.start,
                     end_s=segment.end,
@@ -240,7 +469,7 @@ class JobManager:
             for idx, word in enumerate(segment.words):
                 session.add(
                     Word(
-                        job_id=job.id,
+                        job_id=job_id,
                         segment_idx=segment.index,
                         idx=idx,
                         start_s=word.start,
@@ -248,102 +477,84 @@ class JobManager:
                         text=word.text,
                     )
                 )
-        job.result_expired = False
-
-    async def _transition(
-        self,
-        session: AsyncSession,
-        job: Job,
-        target: JobStatus,
-        *,
-        event: str,
-    ) -> None:
-        current = JobStatus(job.status)
-        assert_transition(current, target)
-        job.status = target.value
-        seq = await session.scalar(
-            select(func.coalesce(func.max(JobEvent.seq), 0)).where(JobEvent.job_id == job.id)
-        )
-        session.add(
-            JobEvent(
-                job_id=job.id,
-                seq=int(seq or 0) + 1,
-                type=event,
-                payload_json=json.dumps({"status": target.value}),
-            )
-        )
-        JOBS_TOTAL.labels(status=target.value, engine=job.engine_id, model=job.model_id).inc()
-        ACTIVE_JOBS.set(len(self._running_ids))
 
     async def _fail(self, job_id: str, code: str, message: str) -> None:
         async with self.sessionmaker() as session:
-            job = await session.get(Job, job_id)
-            if job is not None:
-                await self._fail_in_session(session, job, code, message, finish=True)
+            await self._fail_in_session(session, job_id, code, message)
 
     async def _fail_in_session(
-        self,
-        session: AsyncSession,
-        job: Job,
-        code: str,
-        message: str,
-        *,
-        finish: bool = False,
+        self, session: AsyncSession, job_id: str, code: str, message: str
     ) -> None:
-        current = JobStatus(job.status)
-        job.error_code = code
-        job.error_message = message[:2000]
-        if finish:
-            job.finished_at = datetime.now(UTC)
-        if current not in {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}:
-            try:
-                await self._transition(session, job, JobStatus.FAILED, event="failed")
-            except InvalidTransition:
-                job.status = JobStatus.FAILED.value
-        await session.commit()
+        await session.rollback()
+        job = await session.get(Job, job_id)
+        if job is None:
+            return
+        status = JobStatus(job.status)
+        if status in {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}:
+            return
+        if status is not JobStatus.CANCELLING:
+            await self._transition_cas(
+                session,
+                job_id,
+                {status},
+                JobStatus.FAILED,
+                event="failed",
+                values={
+                    "error_code": code,
+                    "error_message": message[:2000],
+                    "finished_at": datetime.now(UTC),
+                },
+            )
+        else:
+            await self._transition_cas(
+                session,
+                job_id,
+                {JobStatus.CANCELLING},
+                JobStatus.FAILED,
+                event="failed",
+                values={
+                    "error_code": code,
+                    "error_message": message[:2000],
+                    "finished_at": datetime.now(UTC),
+                },
+            )
 
     async def _recover_interrupted(self) -> None:
         async with self.sessionmaker() as session:
             rows = await session.scalars(
-                select(Job).where(Job.status.in_([s.value for s in ACTIVE_STATUSES]))
+                select(Job)
+                .where(Job.status.in_([s.value for s in ACTIVE_STATUSES]))
+                .order_by(Job.queued_at, Job.created_at, Job.id)
             )
             for job in rows:
                 status = JobStatus(job.status)
                 if status is JobStatus.QUEUED:
                     continue
-                if status is JobStatus.CANCELLING:
-                    job.status = JobStatus.CANCELLED.value
-                    job.error_code = "worker_restart"
-                    job.error_message = "worker restarted while cancelling"
-                    job.finished_at = datetime.now(UTC)
-                    session.add(
-                        JobEvent(
-                            job_id=job.id,
-                            seq=1,
-                            type="recovered_cancelled",
-                            payload_json="{}",
-                        )
-                    )
-                else:
-                    job.status = JobStatus.FAILED.value
-                    job.error_code = "worker_restart"
-                    job.error_message = "worker restarted while the job was active"
-                    job.finished_at = datetime.now(UTC)
-                    session.add(
-                        JobEvent(
-                            job_id=job.id,
-                            seq=1,
-                            type="recovered_failed",
-                            payload_json="{}",
-                        )
-                    )
-            await session.commit()
+                target = JobStatus.CANCELLED if status is JobStatus.CANCELLING else JobStatus.FAILED
+                await self._transition_cas(
+                    session,
+                    job.id,
+                    {status},
+                    target,
+                    event="recovered_cancelled"
+                    if target is JobStatus.CANCELLED
+                    else "recovered_failed",
+                    values={
+                        "error_code": "worker_restart",
+                        "error_message": "worker restarted while the job was active",
+                        "finished_at": datetime.now(UTC),
+                    },
+                )
+
+    def _set_terminal(self, job_id: str) -> None:
+        event = self._terminal_events.get(job_id)
+        if event is not None:
+            event.set()
 
 
-def _expires(seconds: int) -> datetime | None:
-    if seconds <= 0:
-        return None
-    return datetime.fromtimestamp(time.time() + seconds, tz=UTC)
+def _expires(seconds: int) -> datetime:
+    # TTL=0 means "expire now"; active jobs are protected by the sweeper.
+    return datetime.now(UTC) + timedelta(seconds=max(0, seconds))
 
 
 def _error_code(exc: Exception) -> str:

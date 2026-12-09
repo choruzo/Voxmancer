@@ -43,6 +43,11 @@ class EngineRegistry:
 def build_registry(settings: Settings) -> EngineRegistry:
     engines: dict[str, Transcriber] = {}
     if settings.engine == "fake":
+        if not settings.allow_fake_engine:
+            raise ValueError(
+                "the fake engine requires VOXMANCER_ALLOW_FAKE_ENGINE=true; "
+                "it must never be selected implicitly in production"
+            )
         engines["fake"] = FakeEngine(delay_s=settings.fake_delay_s, fail=settings.fake_fail)
     elif settings.engine == "crispasr-cli":
         if settings.crispasr_bin is None or settings.crispasr_model is None:
@@ -58,6 +63,9 @@ def build_registry(settings: Settings) -> EngineRegistry:
         engines[engine.id] = engine
     else:
         raise ValueError(f"unknown engine '{settings.engine}'")
+    for registered in engines.values():
+        if not getattr(registered, "supports_cancellation", False):
+            raise ValueError(f"engine '{registered.id}' does not implement cancellation")
     return EngineRegistry(engines)
 
 

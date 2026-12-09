@@ -35,6 +35,12 @@ Reglas:
 5. El barrido es idempotente y tolera ficheros ya ausentes.
 6. Los ficheros temporales de subida/preprocesado se eliminan en `finally` y en el
    arranque del servicio (huérfanos de un crash).
+7. **TTL=0 significa expiración inmediata**, no retención infinita. Valores negativos
+   son inválidos.
+8. Los artefactos de un trabajo activo están exentos, igual que el audio. El WAV
+   normalizado caduca como máximo al mismo tiempo que el audio original.
+9. Una eliminación física fallida conserva la referencia y se reintenta en el
+   siguiente barrido; nunca se olvida un fichero que sigue en disco.
 7. No se registran rutas de usuario ni contenido en logs de retención; solo IDs y
    recuentos.
 

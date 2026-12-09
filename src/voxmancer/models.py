@@ -160,6 +160,10 @@ class EngineTimeoutError(EngineError):
     code = "engine_timeout"
 
 
+class EngineCancelledError(EngineError):
+    code = "engine_cancelled"
+
+
 class UnsupportedLanguageError(EngineError):
     code = "unsupported_language"
 

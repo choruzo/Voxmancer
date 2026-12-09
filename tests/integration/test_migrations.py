@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+import os
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _alembic(data_dir: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    env = dict(os.environ, VOXMANCER_DATA_DIR=str(data_dir))
+    return subprocess.run(
+        [sys.executable, "-m", "alembic", *args],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_upgrade_preserves_duplicate_recovery_events(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    first = _alembic(data, "upgrade", "d91037c3549a")
+    assert first.returncode == 0, first.stderr
+
+    db = data / "voxmancer.db"
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO audio_assets "
+            "(id, sha256, path, size_bytes, duration_s, sample_rate, channels, created_at) "
+            "VALUES ('a1','x','',1,1.0,16000,1,'2026-01-01T00:00:00')"
+        )
+        conn.execute(
+            "INSERT INTO jobs "
+            "(id, audio_id, status, engine_id, model_id, language, transcript_mode, "
+            "word_timestamps, options_json, priority, progress, cancel_requested, "
+            "result_expired, created_at, queued_at) "
+            "VALUES ('j1','a1','failed','fake','m','es','verbatim',1,'{}',0,0,0,0,"
+            "'2026-01-01T00:00:00','2026-01-01T00:00:00')"
+        )
+        conn.execute(
+            "INSERT INTO job_events (job_id, seq, ts, type, payload_json) "
+            "VALUES ('j1',1,'2026-01-01T00:00:00','recovered_failed','{}')"
+        )
+        conn.execute(
+            "INSERT INTO job_events (job_id, seq, ts, type, payload_json) "
+            "VALUES ('j1',1,'2026-01-01T00:00:01','recovered_failed','{}')"
+        )
+        conn.commit()
+
+    second = _alembic(data, "upgrade", "head")
+    assert second.returncode == 0, second.stderr
+
+    with sqlite3.connect(db) as conn:
+        rows = conn.execute("SELECT seq FROM job_events WHERE job_id='j1' ORDER BY seq").fetchall()
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)")}
+    assert [row[0] for row in rows] == [1, 2]
+    assert {"engine_version", "device", "language_detected", "word_resolution_ms"} <= columns

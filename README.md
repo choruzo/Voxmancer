@@ -6,12 +6,12 @@ Self-hosted, privacy-first speech-to-text engine. Voxmancer runs open-weight ASR
 models entirely on your own hardware: no cloud API, no telemetry, no audio leaving
 the machine.
 
-> **Status: M1 complete, M2 implemented locally and pending review.** The CLI and
-> the HTTP API run Cohere Transcribe 2.0 Nano (GGUF Q8_0) through CrispASR on CPU,
-> with word-level timestamps, persistent jobs, API keys, retention and exports. The
-> public M2 release waits for owner review; the web UI is M3. See
-> [`docs/m1_closure.md`](docs/m1_closure.md),
-> [`docs/m2_plan.md`](docs/m2_plan.md) and
+> **Status: M1 complete; M2 hardened and pending final review.** The CLI and the
+> HTTP API run Cohere Transcribe 2.0 Nano (GGUF Q8_0) through CrispASR on CPU, with
+> word-level timestamps, a persistent scheduler, API keys, retention and exports.
+> M2.13 resolved the review findings; the public M2 release still waits for owner
+> approval. The web UI is M3. See [`docs/m1_closure.md`](docs/m1_closure.md),
+> [`docs/m2_review.md`](docs/m2_review.md) and
 > [`docs/project_status.md`](docs/project_status.md).
 
 ## What it is meant to be
@@ -61,8 +61,11 @@ out of process; the application never imports torch or ggml.
 ### HTTP API (M2, local)
 
 ```bash
-# Fake engine, no model needed (development/tests)
-VOXMANCER_ENGINE=fake voxmancer serve
+# One-time schema migration (Alembic is the source of truth)
+alembic upgrade head
+
+# Fake engine, no model needed (explicit opt-in only)
+VOXMANCER_ALLOW_FAKE_ENGINE=true VOXMANCER_ENGINE=fake voxmancer serve
 
 # Real CPU engine
 VOXMANCER_ENGINE=crispasr-cli \
@@ -125,6 +128,8 @@ see [Q-01](docs/open_questions.md).
 | [docs/project_status.md](docs/project_status.md) | Current milestone, evidence, gates |
 | [docs/m1_closure.md](docs/m1_closure.md) | M1 audit, acceptance criteria status and evidence |
 | [docs/m2_plan.md](docs/m2_plan.md) | M2 subtasks and acceptance criteria |
+| [docs/m2_review.md](docs/m2_review.md) | M2.13 hardening findings and evidence |
+| [docs/openapi.json](docs/openapi.json) | Versioned OpenAPI 3.1 document |
 | [docs/experimental_debt.md](docs/experimental_debt.md) | Deferred experiments with exit criteria |
 | [docs/licenses.md](docs/licenses.md) | Dependency, model and dataset licence inventory |
 | [docs/benchmarks/m1.md](docs/benchmarks/m1.md) | First CPU benchmark results and limitations |

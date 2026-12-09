@@ -12,7 +12,13 @@ from voxmancer.settings import Settings
 
 @pytest.fixture
 def settings(tmp_path) -> Settings:
-    return Settings(data_dir=tmp_path / "data", engine="fake", host="127.0.0.1")
+    return Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+    )
 
 
 @pytest.fixture

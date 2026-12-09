@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -62,7 +63,10 @@ async def _authenticate(request: Request, session: AsyncSession, settings: Setti
 
     prefix = full_key[:12]
     key = await session.scalar(select(ApiKey).where(ApiKey.prefix == prefix))
-    if key is None or key.revoked_at is not None or not verify_key(full_key, key.key_hash):
+    valid = False
+    if key is not None and key.revoked_at is None:
+        valid = await asyncio.to_thread(verify_key, full_key, key.key_hash)
+    if key is None or key.revoked_at is not None or not valid:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="invalid or revoked API key",

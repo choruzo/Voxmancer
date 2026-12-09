@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     max_pending_jobs: int = 32
     max_concurrent_jobs: int = 1
     inference_timeout_s: float = 3600
+    request_timeout_s: float = 300
 
     retention_audio_s: int = 24 * 3600
     retention_transcript_s: int = 30 * 24 * 3600
@@ -52,6 +53,8 @@ class Settings(BaseSettings):
     retention_sweep_s: int = 300
 
     engine: str = "fake"
+    allow_fake_engine: bool = False
+    test_mode: bool = False
     fake_delay_s: float = 0.0
     fake_fail: bool = False
     crispasr_bin: Path | None = None
@@ -65,7 +68,7 @@ class Settings(BaseSettings):
             raise ValueError("must be positive")
         return value
 
-    @field_validator("max_duration_s", "inference_timeout_s")
+    @field_validator("max_duration_s", "inference_timeout_s", "request_timeout_s")
     @classmethod
     def _positive_float(cls, value: float) -> float:
         if value <= 0:
@@ -120,7 +123,11 @@ class Settings(BaseSettings):
 
     def ensure_dirs(self) -> None:
         for path in (self.data_dir, self.audio_dir, self.work_dir, self.artifact_dir, self.tmp_dir):
-            path.mkdir(parents=True, exist_ok=True)
+            path.mkdir(parents=True, exist_ok=True, mode=0o700)
+            try:
+                path.chmod(0o700)
+            except OSError:
+                pass
 
 
 def get_settings() -> Settings:

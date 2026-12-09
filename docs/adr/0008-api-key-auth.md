@@ -30,6 +30,9 @@ complejo, que no filtre credenciales en logs y que no estorbe en loopback.
    de hashes en tiempo constante; `last_used_at` se actualiza sin bloquear.
 8. **Nunca** se registran claves, hashes, cabeceras `Authorization` ni cuerpos de
    creación de claves. Los errores devuelven 401/403 sin detalles sensibles.
+9. Las operaciones Argon2 se ejecutan fuera del event loop (`asyncio.to_thread`).
+10. Cuando la autenticación está activa, `/metrics` exige scope `read`; `/health` y
+    `/ready` siguen siendo públicos para sondas.
 9. No se implementan usuarios, OIDC ni RBAC por recurso en M2.
 
 ## Consecuencias

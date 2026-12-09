@@ -175,7 +175,7 @@ def _keys_create(name: str, scopes_raw: str) -> int:
     import asyncio
     import uuid
 
-    from voxmancer.db import create_engine, create_sessionmaker, init_db
+    from voxmancer.db import create_engine, create_sessionmaker, require_schema
     from voxmancer.models_db import ApiKey
     from voxmancer.security import generate_key, hash_key, parse_scopes
     from voxmancer.settings import Settings
@@ -192,7 +192,7 @@ def _keys_create(name: str, scopes_raw: str) -> int:
     async def _run() -> str:
         engine = create_engine(settings)
         try:
-            await init_db(engine)
+            await require_schema(engine)
             sessionmaker = create_sessionmaker(engine)
             full_key, prefix = generate_key()
             async with sessionmaker() as session:
@@ -210,7 +210,11 @@ def _keys_create(name: str, scopes_raw: str) -> int:
         finally:
             await engine.dispose()
 
-    full_key = asyncio.run(_run())
+    try:
+        full_key = asyncio.run(_run())
+    except RuntimeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     print(full_key)
     print("Store this key now; it will not be shown again.", file=sys.stderr)
     return 0
