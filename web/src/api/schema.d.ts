@@ -531,6 +531,8 @@ export interface components {
             text: string;
             /** Edited */
             edited?: string | null;
+            /** Original */
+            original?: string | null;
             /** Words */
             words?: components["schemas"]["WordOut"][];
         };
