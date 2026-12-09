@@ -173,7 +173,7 @@ M3 se inicia tras el push de M2. Plan y criterios: [docs/m3_plan.md](m3_plan.md)
 |---|---|---|
 | M3.0 Contrato de API para la UI | ✅ | ADR 0011, `/audio`, `PATCH /result`, `/stats`, `/system`, servido SPA |
 | M3.1 Estructura, tema, auth y salud | 🔄 | scaffold en curso |
-| M3.2 Nueva transcripción | ⏳ | — |
+| M3.2 Nueva transcripción | ✅ | formulario, capacidades, límites, subida con progreso real, pruebas |
 | M3.3 Gestor de trabajos | ⏳ | — |
 | M3.4 Visor de transcripciones | ⏳ | — |
 | M3.5 Reproductor y edición | ⏳ | contrato listo |
