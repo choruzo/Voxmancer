@@ -17,6 +17,10 @@ export function formatDuration(seconds: number | null | undefined): string {
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const secs = total % 60;
+  if (hours >= 48) {
+    const days = Math.round(hours / 24);
+    return `${days} ${days === 1 ? "día" : "días"}`;
+  }
   if (hours > 0) return `${hours} h ${minutes.toString().padStart(2, "0")} min`;
   if (minutes > 0) return `${minutes} min ${secs.toString().padStart(2, "0")} s`;
   return `${secs} s`;

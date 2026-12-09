@@ -80,7 +80,7 @@ describe("SettingsPage", () => {
   it("shows the real backend limits and retention", async () => {
     render(<SettingsPage />);
     expect(await screen.findByText("1.0 KB")).toBeInTheDocument();
-    expect(screen.getByText("720 h 00 min")).toBeInTheDocument();
+    expect(screen.getByText("30 días")).toBeInTheDocument();
   });
 
   it("creates a key and shows the secret once", async () => {
