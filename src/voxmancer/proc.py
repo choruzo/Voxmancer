@@ -1,0 +1,82 @@
+"""Subprocess helpers with cooperative cancellation.
+
+Cancelling an asyncio task does not stop a thread or the child process it is
+waiting on. Both audio extraction and engine adapters therefore drive
+termination from a ``threading.Event`` and always reap the process group before
+returning.
+"""
+
+from __future__ import annotations
+
+import os
+import signal
+import subprocess
+import time
+from threading import Event
+
+
+class ProcessCancelled(Exception):
+    """The caller asked to stop the child process."""
+
+
+class ProcessTimeout(Exception):
+    """The child process exceeded its deadline."""
+
+
+def terminate_group(proc: subprocess.Popen[bytes], grace_s: float = 2.0) -> None:
+    """Terminate a process group, escalating to SIGKILL and always reaping."""
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    except OSError:
+        proc.terminate()
+    try:
+        proc.wait(timeout=grace_s)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+    except OSError:
+        proc.kill()
+    proc.wait()
+
+
+def run_controlled(
+    command: list[str],
+    *,
+    cancel_event: Event | None,
+    timeout_s: float,
+    stdout: int | None = subprocess.DEVNULL,
+    stderr: int | None = subprocess.DEVNULL,
+) -> int:
+    """Run ``command`` in its own session, honouring cancellation and a deadline.
+
+    Raises ``ProcessCancelled`` or ``ProcessTimeout`` after the child group has
+    been terminated and reaped. Returns the exit code otherwise.
+    """
+    proc = subprocess.Popen(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=stdout,
+        stderr=stderr,
+        start_new_session=True,
+    )
+    deadline = time.monotonic() + timeout_s
+    try:
+        while proc.poll() is None:
+            if cancel_event is not None and cancel_event.is_set():
+                terminate_group(proc)
+                raise ProcessCancelled("process cancelled")
+            if time.monotonic() >= deadline:
+                terminate_group(proc)
+                raise ProcessTimeout(f"process exceeded the {timeout_s:.0f} s timeout")
+            time.sleep(0.05)
+        assert proc.returncode is not None
+        return proc.returncode
+    finally:
+        if proc.poll() is None:
+            terminate_group(proc)

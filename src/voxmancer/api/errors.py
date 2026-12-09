@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from voxmancer.api.body_limit import BodyTooLarge
 from voxmancer.models import VoxmancerError
 
 
@@ -24,6 +25,13 @@ def install_error_handlers(app: FastAPI) -> None:
         if exc.param is not None:
             body["param"] = exc.param
         return JSONResponse(status_code=exc.status_code, content={"error": body})
+
+    @app.exception_handler(BodyTooLarge)
+    async def _body_too_large(_request: Request, exc: BodyTooLarge) -> JSONResponse:
+        return JSONResponse(
+            status_code=413,
+            content={"error": {"code": exc.code, "message": exc.message}},
+        )
 
     @app.exception_handler(VoxmancerError)
     async def _voxmancer_error(_request: Request, exc: VoxmancerError) -> JSONResponse:

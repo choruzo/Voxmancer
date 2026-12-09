@@ -4,12 +4,19 @@ TTL semantics: ``0`` means "expire immediately". Negative values are rejected by
 settings validation. Active jobs are always exempt. A file is only forgotten
 after the filesystem removal succeeds (or the file is already gone), so a
 failed unlink is retried on the next sweep.
+
+``cleanup_orphans`` runs once at startup, before the API accepts requests. It
+also removes audio files that have no persisted ``AudioAsset`` reference, which
+covers a crash between writing the file and committing the row. During normal
+operation the periodic sweep retries orphan audio deletion with a grace period
+so an upload in flight is never mistaken for an orphan.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -21,6 +28,8 @@ from voxmancer.models_db import Artifact, AudioAsset, Job, Segment, Word
 from voxmancer.settings import Settings
 
 log = logging.getLogger(__name__)
+
+ORPHAN_GRACE_S = 60.0
 
 
 async def sweep(sessionmaker: async_sessionmaker[AsyncSession], settings: Settings) -> None:
@@ -77,25 +86,72 @@ async def sweep(sessionmaker: async_sessionmaker[AsyncSession], settings: Settin
 
         await session.commit()
 
+    # Retry orphan audio deletion, but only for files old enough that a commit
+    # in another request cannot still be pending.
+    async with sessionmaker() as session:
+        known_audio = set(
+            await session.scalars(select(AudioAsset.path).where(AudioAsset.path != ""))
+        )
+    _cleanup_audio_dir(
+        settings,
+        known_audio,
+        older_than=time.time() - max(ORPHAN_GRACE_S, float(settings.retention_sweep_s)),
+    )
+
 
 async def cleanup_orphans(
     sessionmaker: async_sessionmaker[AsyncSession], settings: Settings
 ) -> None:
-    """Remove temp files and work files that have no artifact row."""
+    """Remove temp files, work files without an artifact and unreferenced audio.
+
+    Called during startup, before any upload can be accepted, so it can remove
+    every unreferenced file without a grace period.
+    """
     for path in settings.tmp_dir.glob("*"):
         if path.is_file():
             _unlink(str(path))
     async with sessionmaker() as session:
-        known = set(
+        known_work = set(
             await session.scalars(select(Artifact.path).where(Artifact.kind == "normalized_wav"))
         )
+        known_audio = set(
+            await session.scalars(select(AudioAsset.path).where(AudioAsset.path != ""))
+        )
     for path in settings.work_dir.glob("*.wav"):
-        if str(path) not in known:
+        if str(path) not in known_work:
             _unlink(str(path))
+    _cleanup_audio_dir(settings, known_audio, older_than=None)
+
+
+def _cleanup_audio_dir(
+    settings: Settings,
+    known_paths: set[str],
+    *,
+    older_than: float | None,
+) -> None:
+    known = {_resolved(path) for path in known_paths if path}
+    for path in settings.audio_dir.glob("*.bin"):
+        if _resolved(str(path)) in known:
+            continue
+        if older_than is not None:
+            try:
+                if path.stat().st_mtime >= older_than:
+                    continue
+            except OSError:
+                continue
+        _unlink(str(path))
+
+
+def _resolved(path: str) -> str:
+    try:
+        return str(Path(path).resolve())
+    except OSError:
+        return str(Path(path).absolute())
 
 
 async def run_sweeper(sessionmaker: async_sessionmaker[AsyncSession], settings: Settings) -> None:
-    await cleanup_orphans(sessionmaker, settings)
+    # Startup cleanup is run by the application lifespan before requests are
+    # accepted; doing it here as a background task could race with an upload.
     while True:
         try:
             await sweep(sessionmaker, settings)

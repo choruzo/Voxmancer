@@ -55,8 +55,8 @@ async def store_upload(
     The final file is ``data/audio/<asset_id>.bin``. On any error the temporary
     and final files are removed before the exception propagates.
     """
-    if content_length is not None and content_length > settings.max_upload_bytes:
-        raise PayloadTooLarge(f"Content-Length exceeds the {settings.max_upload_bytes} byte limit")
+    if content_length is not None and content_length > settings.max_body_bytes:
+        raise PayloadTooLarge(f"request body exceeds the {settings.max_body_bytes} byte body limit")
 
     settings.ensure_dirs()
     tmp_path = settings.tmp_dir / f"{asset_id}.part"

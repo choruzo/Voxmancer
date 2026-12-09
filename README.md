@@ -9,8 +9,9 @@ the machine.
 > **Status: M1 complete; M2 hardened and pending final review.** The CLI and the
 > HTTP API run Cohere Transcribe 2.0 Nano (GGUF Q8_0) through CrispASR on CPU, with
 > word-level timestamps, a persistent scheduler, API keys, retention and exports.
-> M2.13 resolved the review findings; the public M2 release still waits for owner
-> approval. The web UI is M3. See [`docs/m1_closure.md`](docs/m1_closure.md),
+> M2.13 resolved the review findings R01–R22; M2 is closed and authorized for
+> publication. The web interface (M3) is developed locally and not published
+> without review. The web UI is M3. See [`docs/m1_closure.md`](docs/m1_closure.md),
 > [`docs/m2_review.md`](docs/m2_review.md) and
 > [`docs/project_status.md`](docs/project_status.md).
 

@@ -1,10 +1,10 @@
 # Estado del proyecto
 
-**Última actualización:** 2026-12-09
+**Última actualización:** 2026-12-10
 **Hito actual:** M2 — Backend, API y trabajos (en ejecución)
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
-**M2:** en ejecución; no se publica sin revisión
+**M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
 
 ## 1. Resumen
 
@@ -133,7 +133,7 @@ Detalle, limitaciones y crítica: [docs/benchmarks/m1.md](benchmarks/m1.md).
 - Bootstrap, set técnico, 2B y energía: [docs/experimental_debt.md](experimental_debt.md).
 - Repetir benchmarks en el host objetivo cuando exista.
 
-## 7. M2 — implementado, pendiente de revisión
+## 7. M2 — cerrado
 
 Plan y criterios: [docs/m2_plan.md](m2_plan.md).
 
@@ -150,17 +150,22 @@ Plan y criterios: [docs/m2_plan.md](m2_plan.md).
 | M2.9 Endpoint OpenAI | ✅ | reglas ADR 0005 + formatos + 422 |
 | M2.10 Retención | ✅ | barrido TTL, activos exentos, borrado manual |
 | M2.11 Métricas | ✅ básicas | `/metrics` Prometheus |
-| M2.12 Pruebas y docs | 🔄 | 90 tests recogidos; OpenAPI versionado; revisión pendiente |
-| M2.13 Hardening y validación | ✅ local | cancelación real, eventos únicos, retención, auth, E2E CPU |
+| M2.12 Pruebas y docs | ✅ | 109 tests recogidos; OpenAPI versionado |
+| M2.13 Hardening y validación | ✅ | R01–R22, cancelación real, eventos únicos, retención, auth, E2E CPU |
 
-**Estado:** implementación local endurecida; **no publicada**. M2.13 resolvió los
-hallazgos R01–R16 y ejecutó la prueba E2E con CrispASR real en CPU. Quedan como
-limitaciones explícitas: una sola instancia del scheduler por base de datos, sin
-idempotencia de subidas, sin SSE/progreso intermedio, y TLS delegado al proxy inverso.
+**Estado:** cerrado y autorizado para publicar. M2.13 resolvió R01–R16 y la
+segunda revisión R17–R22 (límite real del cuerpo, validación de revisión
+Alembic, apagado con procesos activos, concurrencia Argon2, ciclo de vida de
+eventos terminales y audio huérfano). Los 109 tests pasan con los artefactos
+reales; sin ellos, 6 de integración se omiten y están documentados.
+
+Limitaciones explícitas: una sola instancia del scheduler por base de datos, sin
+idempotencia de subidas, sin SSE/progreso intermedio, y TLS delegado al proxy
+inverso. El 2B y la GPU siguen fuera de M2.
 
 Detalle y matriz de evidencia: [docs/m2_review.md](m2_review.md).
 
-M2 no se publica sin revisión. No se inicia M3.
+M3 se inicia tras el push de M2.
 
 ## 8. Bloqueos
 
@@ -196,3 +201,4 @@ M2 no se publica sin revisión. No se inicia M3.
 | 2026-12-09 | Q-08..Q-10 aprobadas; auditoría de M1 superada; M1 cerrado y M2 iniciado. |
 | 2026-12-09 | M2 implementado: API, SQLite/Alembic, cola, auth, retención y métricas (62 tests + 6 integración). |
 | 2026-12-09 | M2.13: hardening R01–R16, migración de eventos, E2E real con CrispASR, 90 tests recogidos. |
+| 2026-12-10 | Segunda revisión aceptada; R17–R22 resueltos; 109 tests (103 + 6 integración omitidos; 109/109 con artefactos reales). M2 cerrado y push autorizado. |

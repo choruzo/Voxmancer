@@ -42,6 +42,10 @@ def get_manager(request: Request) -> JobManager:
     return cast(JobManager, request.app.state.manager)
 
 
+def get_auth_limiter(request: Request) -> asyncio.Semaphore:
+    return cast(asyncio.Semaphore, request.app.state.auth_semaphore)
+
+
 def _extract_key(request: Request) -> str | None:
     auth = request.headers.get("authorization", "")
     if auth.lower().startswith("bearer "):
@@ -65,7 +69,9 @@ async def _authenticate(request: Request, session: AsyncSession, settings: Setti
     key = await session.scalar(select(ApiKey).where(ApiKey.prefix == prefix))
     valid = False
     if key is not None and key.revoked_at is None:
-        valid = await asyncio.to_thread(verify_key, full_key, key.key_hash)
+        limiter = get_auth_limiter(request)
+        async with limiter:
+            valid = await asyncio.to_thread(verify_key, full_key, key.key_hash)
     if key is None or key.revoked_at is not None or not valid:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

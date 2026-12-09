@@ -1,7 +1,7 @@
 # Plan de M2 — Backend, API y trabajos
 
-**Estado:** implementado localmente el 2026-12-09; **pendiente de revisión**.
-**Restricción:** M2 no se publica sin revisión. Nada de M3 hasta autorización.
+**Estado:** cerrado el 2026-12-10 tras la segunda revisión (R17–R22).
+**Restricción:** el push de M2 está autorizado; M3 no se publica sin revisión.
 
 ## 0. Estado de implementación
 
@@ -18,8 +18,8 @@
 | M2.9 Endpoint OpenAI + reglas ADR 0005 | ✅ |
 | M2.10 Retención y borrado manual | ✅ |
 | M2.11 `/metrics` Prometheus básico | ✅ |
-| M2.12 Tests (90 recogidos; 84 pasan + 6 integración omitidos) y OpenAPI | 🔄 revisión pendiente |
-| M2.13 Hardening R01–R16 y E2E real | ✅ local, pendiente de revisión |
+| M2.12 Tests (109 recogidos; 103 pasan + 6 integración omitidos; 109/109 con artefactos reales) y OpenAPI | ✅ |
+| M2.13 Hardening R01–R22, E2E real y segunda revisión | ✅ |
 
 Limitaciones conocidas de M2:
 

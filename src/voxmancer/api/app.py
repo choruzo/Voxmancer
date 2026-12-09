@@ -28,9 +28,10 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from voxmancer import __version__
-from voxmancer.api.body_limit import ContentLengthLimitMiddleware
+from voxmancer.api.body_limit import BodyLimitMiddleware
 from voxmancer.api.deps import (
     Principal,
+    get_auth_limiter,
     get_manager,
     get_registry,
     get_session,
@@ -67,7 +68,7 @@ from voxmancer.models import (
 from voxmancer.models_db import ApiKey, Artifact, AudioAsset, Job
 from voxmancer.models_db import Segment as DbSegment
 from voxmancer.models_db import Word as DbWord
-from voxmancer.retention import run_sweeper
+from voxmancer.retention import cleanup_orphans, run_sweeper
 from voxmancer.security import generate_key, hash_key, parse_scopes
 from voxmancer.settings import Settings
 from voxmancer.storage import PayloadTooLarge, StoredUpload, store_upload
@@ -92,10 +93,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if cfg.test_mode:
             await init_db(engine)
         else:
-            await require_schema(engine)
+            await require_schema(engine, cfg)
         lock = InstanceLock(cfg.data_dir / ".scheduler.lock")
         lock.acquire()
         app.state.instance_lock = lock
+        app.state.auth_semaphore = asyncio.Semaphore(cfg.auth_max_concurrent_ops)
         registry = build_registry(cfg)
         manager = JobManager(cfg, sessionmaker, registry)
         app.state.db_engine = engine
@@ -112,6 +114,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "create one with: voxmancer keys create --name admin --scopes read,write,admin"
                 )
 
+        # Startup cleanup runs before the scheduler accepts work and before
+        # Uvicorn starts serving requests.
+        await cleanup_orphans(sessionmaker, cfg)
         await manager.start()
         sweeper = asyncio.create_task(run_sweeper(sessionmaker, cfg), name="retention-sweeper")
         app.state.sweeper = sweeper
@@ -122,12 +127,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await asyncio.gather(sweeper, return_exceptions=True)
             await manager.stop()
             await engine.dispose()
-            app.state.instance_lock.release()
+            if manager.active_processes:
+                log.error(
+                    "not releasing the instance lock: %d blocking task(s) are still active",
+                    manager.active_processes,
+                )
+            else:
+                app.state.instance_lock.release()
 
     app.router.lifespan_context = lifespan
     app.add_middleware(
-        ContentLengthLimitMiddleware,
-        max_bytes=app.state.settings.max_upload_bytes,
+        BodyLimitMiddleware,
+        max_body_bytes=app.state.settings.max_body_bytes,
     )
     install_error_handlers(app)
     _register_routes(app)
@@ -365,16 +376,19 @@ def _register_routes(app: FastAPI) -> None:
     @app.post("/api/v1/keys", status_code=201, response_model=KeyCreated)
     async def create_key(
         payload: KeyCreate,
+        request: Request,
         session: AsyncSession = Depends(get_session),
         _: Principal = Depends(ADMIN),
     ) -> KeyCreated:
         scopes = parse_scopes(",".join(payload.scopes))
         full_key, prefix = generate_key()
+        async with get_auth_limiter(request):
+            key_hash = await asyncio.to_thread(hash_key, full_key)
         record = ApiKey(
             id=uuid.uuid4().hex,
             name=payload.name,
             prefix=prefix,
-            key_hash=await asyncio.to_thread(hash_key, full_key),
+            key_hash=key_hash,
             scopes=",".join(sorted(scopes)),
         )
         session.add(record)
@@ -421,6 +435,7 @@ def _register_routes(app: FastAPI) -> None:
     @app.post("/api/v1/keys/{key_id}/rotate", response_model=KeyCreated)
     async def rotate_key(
         key_id: str,
+        request: Request,
         session: AsyncSession = Depends(get_session),
         _: Principal = Depends(ADMIN),
     ) -> KeyCreated:
@@ -429,11 +444,13 @@ def _register_routes(app: FastAPI) -> None:
             raise APIError(404, "key_not_found", "key not found")
         scopes = parse_scopes(old.scopes)
         full_key, prefix = generate_key()
+        async with get_auth_limiter(request):
+            key_hash = await asyncio.to_thread(hash_key, full_key)
         new = ApiKey(
             id=uuid.uuid4().hex,
             name=old.name,
             prefix=prefix,
-            key_hash=await asyncio.to_thread(hash_key, full_key),
+            key_hash=key_hash,
             scopes=old.scopes,
         )
         old.revoked_at = datetime.now(UTC)
@@ -505,7 +522,11 @@ def _register_routes(app: FastAPI) -> None:
         await session.close()
 
         status = await manager.wait_for_terminal(job_id, settings.request_timeout_s)
-        if status is None:
+        if status is None or status not in {
+            JobStatus.COMPLETED,
+            JobStatus.FAILED,
+            JobStatus.CANCELLED,
+        }:
             raise APIError(
                 504,
                 "request_timeout",

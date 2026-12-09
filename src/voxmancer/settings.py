@@ -41,11 +41,19 @@ class Settings(BaseSettings):
     auth_required: bool | None = None
 
     max_upload_bytes: int = 1_000_000_000
+    max_multipart_overhead_bytes: int = 1024 * 1024
     max_duration_s: float = 4 * 3600
     max_pending_jobs: int = 32
     max_concurrent_jobs: int = 1
     inference_timeout_s: float = 3600
     request_timeout_s: float = 300
+    shutdown_timeout_s: float = 30.0
+    auth_max_concurrent_ops: int = 4
+
+    # Optional absolute path to alembic.ini; auto-detected when omitted.
+    alembic_ini: Path | None = None
+    # Optional built frontend directory served same-origin under "/".
+    web_dir: Path | None = None
 
     retention_audio_s: int = 24 * 3600
     retention_transcript_s: int = 30 * 24 * 3600
@@ -61,14 +69,22 @@ class Settings(BaseSettings):
     crispasr_model: Path | None = None
     crispasr_threads: int = 4
 
-    @field_validator("max_upload_bytes", "max_pending_jobs", "max_concurrent_jobs")
+    @field_validator(
+        "max_upload_bytes",
+        "max_multipart_overhead_bytes",
+        "max_pending_jobs",
+        "max_concurrent_jobs",
+        "auth_max_concurrent_ops",
+    )
     @classmethod
     def _positive_int(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("must be positive")
         return value
 
-    @field_validator("max_duration_s", "inference_timeout_s", "request_timeout_s")
+    @field_validator(
+        "max_duration_s", "inference_timeout_s", "request_timeout_s", "shutdown_timeout_s"
+    )
     @classmethod
     def _positive_float(cls, value: float) -> float:
         if value <= 0:
@@ -100,6 +116,11 @@ class Settings(BaseSettings):
     @property
     def database_url(self) -> str:
         return f"sqlite+aiosqlite:///{self.data_dir / 'voxmancer.db'}"
+
+    @property
+    def max_body_bytes(self) -> int:
+        """Multipart body budget: file limit plus framing overhead."""
+        return self.max_upload_bytes + self.max_multipart_overhead_bytes
 
     @property
     def sync_database_url(self) -> str:

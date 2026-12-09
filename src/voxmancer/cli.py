@@ -192,7 +192,7 @@ def _keys_create(name: str, scopes_raw: str) -> int:
     async def _run() -> str:
         engine = create_engine(settings)
         try:
-            await require_schema(engine)
+            await require_schema(engine, settings)
             sessionmaker = create_sessionmaker(engine)
             full_key, prefix = generate_key()
             async with sessionmaker() as session:

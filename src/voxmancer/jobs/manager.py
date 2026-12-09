@@ -15,12 +15,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 import time
-from collections import defaultdict
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event as ThreadEvent
-from typing import Any
+from typing import Any, TypeVar, cast
 
 from sqlalchemy import CursorResult, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -56,6 +57,9 @@ from voxmancer.transcripts.validate import validate_result
 
 log = logging.getLogger(__name__)
 
+T = TypeVar("T")
+_TERMINAL = {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}
+
 
 class JobManager:
     def __init__(
@@ -67,17 +71,26 @@ class JobManager:
         self.settings = settings
         self.sessionmaker = sessionmaker
         self.registry = registry
-        self.queue: asyncio.Queue[str] = asyncio.Queue()
+        self.queue: asyncio.Queue[str | None] = asyncio.Queue()
         self.admission_lock = asyncio.Lock()
         self._workers: list[asyncio.Task[None]] = []
         self._stopping = False
         self._running_ids: set[str] = set()
         self._cancellation_tokens: dict[str, ThreadEvent] = {}
-        self._terminal_events: dict[str, asyncio.Event] = defaultdict(asyncio.Event)
+        self._terminal_events: dict[str, asyncio.Event] = {}
+        self._terminal_waiters: dict[str, int] = {}
+        self._threads: set[threading.Thread] = set()
+        self._threads_lock = threading.Lock()
         self._engine_limits = {
             caps.id: asyncio.Semaphore(max(1, caps.max_concurrency))
             for caps in registry.capabilities()
         }
+
+    @property
+    def active_processes(self) -> int:
+        """Number of blocking engine/extraction threads still running."""
+        with self._threads_lock:
+            return len(self._threads)
 
     async def start(self) -> None:
         await self._recover_interrupted()
@@ -95,75 +108,128 @@ class JobManager:
 
     async def stop(self) -> None:
         self._stopping = True
-        for token in self._cancellation_tokens.values():
+        for token in list(self._cancellation_tokens.values()):
             token.set()
+
+        # Wake idle workers; active ones finish their current job because the
+        # cancellation token makes the engine/extractor return.
+        for _ in self._workers:
+            self.queue.put_nowait(None)
+
+        loop = asyncio.get_running_loop()
         if self._workers:
             try:
                 await asyncio.wait_for(
-                    asyncio.gather(*self._workers, return_exceptions=True), timeout=10
+                    asyncio.gather(*self._workers, return_exceptions=True),
+                    timeout=self.settings.shutdown_timeout_s,
                 )
             except TimeoutError:
+                log.error(
+                    "worker shutdown exceeded %.1f s; cancelling tasks",
+                    self.settings.shutdown_timeout_s,
+                )
                 for worker in self._workers:
                     worker.cancel()
                 await asyncio.gather(*self._workers, return_exceptions=True)
-        self._workers.clear()
+            self._workers.clear()
+
+        # A cancelled asyncio task does not stop its thread. Wait for the
+        # tracked engine/extraction threads so the instance lock is only
+        # released once no child process is controlled by Voxmancer.
+        deadline = loop.time() + self.settings.shutdown_timeout_s
+        while self.active_processes and loop.time() < deadline:
+            await asyncio.sleep(0.05)
+        if self.active_processes:
+            log.error(
+                "shutdown timed out with %d blocking task(s) still running; "
+                "the instance lock will not be released",
+                self.active_processes,
+            )
 
     async def enqueue(self, job_id: str) -> None:
         await self.queue.put(job_id)
         QUEUE_DEPTH.set(self.queue.qsize())
 
     async def cancel(self, job_id: str) -> JobStatus:
-        async with self.sessionmaker() as session:
-            job = await session.get(Job, job_id)
-            if job is None:
-                raise LookupError(job_id)
-            current = JobStatus(job.status)
-            if current in {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}:
-                raise InvalidTransition(current, JobStatus.CANCELLING)
-
-            token = self._cancellation_tokens.get(job_id)
-            if token is not None:
-                token.set()
-
-            if current is JobStatus.QUEUED:
-                await self._transition_cas(
-                    session,
-                    job_id,
-                    {JobStatus.QUEUED},
-                    JobStatus.CANCELLING,
-                    event="cancel_requested",
-                    values={"cancel_requested": True},
-                )
-                await self._transition_cas(
-                    session,
-                    job_id,
-                    {JobStatus.CANCELLING},
-                    JobStatus.CANCELLED,
-                    event="cancelled",
-                )
-                self._set_terminal(job_id)
-            else:
-                ok = await self._transition_cas(
-                    session,
-                    job_id,
-                    {current},
-                    JobStatus.CANCELLING,
-                    event="cancel_requested",
-                    values={"cancel_requested": True},
-                )
-                if not ok:
+        for _ in range(5):
+            async with self.sessionmaker() as session:
+                job = await session.get(Job, job_id)
+                if job is None:
+                    raise LookupError(job_id)
+                current = JobStatus(job.status)
+                if current in _TERMINAL:
                     raise InvalidTransition(current, JobStatus.CANCELLING)
-            await session.commit()
-            refreshed = await session.get(Job, job_id)
-            return JobStatus(refreshed.status) if refreshed else JobStatus.CANCELLED
+
+                token = self._cancellation_tokens.get(job_id)
+                if token is not None:
+                    token.set()
+
+                if current is JobStatus.QUEUED:
+                    await self._transition_cas(
+                        session,
+                        job_id,
+                        {JobStatus.QUEUED},
+                        JobStatus.CANCELLING,
+                        event="cancel_requested",
+                        values={"cancel_requested": True},
+                    )
+                    await self._transition_cas(
+                        session,
+                        job_id,
+                        {JobStatus.CANCELLING},
+                        JobStatus.CANCELLED,
+                        event="cancelled",
+                    )
+                    self._set_terminal(job_id)
+                else:
+                    ok = await self._transition_cas(
+                        session,
+                        job_id,
+                        {current},
+                        JobStatus.CANCELLING,
+                        event="cancel_requested",
+                        values={"cancel_requested": True},
+                    )
+                    if not ok:
+                        # The worker advanced the state between the read and
+                        # the CAS; retry against the new state.
+                        continue
+                await session.commit()
+                refreshed = await session.get(Job, job_id)
+                return JobStatus(refreshed.status) if refreshed else JobStatus.CANCELLED
+        raise InvalidTransition(JobStatus.RUNNING, JobStatus.CANCELLING)
 
     async def wait_for_terminal(self, job_id: str, timeout_s: float) -> JobStatus | None:
-        event = self._terminal_events[job_id]
-        if not event.is_set():
-            try:
-                await asyncio.wait_for(event.wait(), timeout=timeout_s)
-            except TimeoutError:
-                pass
+        status = await self._read_status(job_id)
+        if status in _TERMINAL:
+            return status
+
+        event = self._terminal_events.get(job_id)
+        if event is None:
+            event = asyncio.Event()
+            self._terminal_events[job_id] = event
+        self._terminal_waiters[job_id] = self._terminal_waiters.get(job_id, 0) + 1
+        try:
+            # Close the race with a completion that happened between the first
+            # read and the registration above.
+            status = await self._read_status(job_id)
+            if status in _TERMINAL:
+                self._set_terminal(job_id)
+            elif not event.is_set():
+                try:
+                    await asyncio.wait_for(event.wait(), timeout=timeout_s)
+                except TimeoutError:
+                    pass
+            return await self._read_status(job_id)
+        finally:
+            remaining = self._terminal_waiters.get(job_id, 1) - 1
+            if remaining <= 0:
+                self._terminal_waiters.pop(job_id, None)
+                self._terminal_events.pop(job_id, None)
+            else:
+                self._terminal_waiters[job_id] = remaining
+
+    async def _read_status(self, job_id: str) -> JobStatus | None:
         async with self.sessionmaker() as session:
             job = await session.get(Job, job_id)
             return JobStatus(job.status) if job else None
@@ -174,6 +240,9 @@ class JobManager:
         while not self._stopping:
             job_id = await self.queue.get()
             QUEUE_DEPTH.set(self.queue.qsize())
+            if job_id is None:
+                self.queue.task_done()
+                return
             try:
                 await self._process(job_id)
             except asyncio.CancelledError:
@@ -244,13 +313,15 @@ class JobManager:
                 return
             work_path = self.settings.work_dir / f"{job.id}.wav"
             try:
-                await asyncio.to_thread(extract_pcm, Path(audio.path), work_path)
+                await self._run_blocking(
+                    extract_pcm, Path(audio.path), work_path, cancel_event=token
+                )
                 artifact = Artifact(
                     job_id=job.id,
                     kind="normalized_wav",
                     path=str(work_path),
                     size_bytes=work_path.stat().st_size,
-                    sha256=await asyncio.to_thread(sha256_file, work_path),
+                    sha256=await self._run_blocking(sha256_file, work_path),
                     expires_at=_expires(
                         min(self.settings.retention_artifact_s, self.settings.retention_audio_s)
                     ),
@@ -259,7 +330,10 @@ class JobManager:
                 await session.commit()
             except Exception as exc:
                 work_path.unlink(missing_ok=True)
-                await self._fail_in_session(session, job_id, _error_code(exc), str(exc))
+                if token.is_set() or self._stopping:
+                    await self._stop_or_cancel(session, job_id)
+                else:
+                    await self._fail_in_session(session, job_id, _error_code(exc), str(exc))
                 return
 
             if token.is_set():
@@ -295,7 +369,7 @@ class JobManager:
             )
             engine_started = time.perf_counter()
             try:
-                result = await asyncio.to_thread(
+                result = await self._run_blocking(
                     engine.transcribe_controlled,
                     request,
                     cancel_event=token,
@@ -385,6 +459,46 @@ class JobManager:
             AUDIO_SECONDS_TOTAL.labels(engine=engine_id, model=job.model_id).inc(result.duration_s)
             wait_s = (datetime.now(UTC) - requested_at).total_seconds()
             QUEUE_WAIT.labels(engine=engine_id).observe(max(0.0, wait_s - engine_elapsed))
+
+    async def _run_blocking(self, fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
+        """Run ``fn`` in a tracked thread and await its result.
+
+        Tracking the thread is what makes shutdown honest: cancelling the
+        awaiting coroutine would otherwise leave an engine process running.
+        """
+        loop = asyncio.get_running_loop()
+        future: asyncio.Future[T] = loop.create_future()
+
+        def deliver(value: T | None = None, error: BaseException | None = None) -> None:
+            if future.done():
+                return
+            if error is not None:
+                future.set_exception(error)
+            else:
+                future.set_result(cast(T, value))
+
+        def runner() -> None:
+            try:
+                value = fn(*args, **kwargs)
+            except BaseException as exc:
+                try:
+                    loop.call_soon_threadsafe(deliver, None, exc)
+                except RuntimeError:
+                    pass
+            else:
+                try:
+                    loop.call_soon_threadsafe(deliver, value, None)
+                except RuntimeError:
+                    pass
+            finally:
+                with self._threads_lock:
+                    self._threads.discard(threading.current_thread())
+
+        thread = threading.Thread(target=runner, daemon=True, name="voxmancer-worker")
+        with self._threads_lock:
+            self._threads.add(thread)
+        thread.start()
+        return await future
 
     async def _stop_or_cancel(self, session: AsyncSession, job_id: str) -> None:
         if self._stopping:
@@ -562,8 +676,11 @@ class JobManager:
 
     def _set_terminal(self, job_id: str) -> None:
         event = self._terminal_events.get(job_id)
-        if event is not None:
-            event.set()
+        if event is None:
+            return
+        event.set()
+        if self._terminal_waiters.get(job_id, 0) == 0:
+            self._terminal_events.pop(job_id, None)
 
 
 def _expires(seconds: int) -> datetime:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import wait_for_status, wav_bytes
@@ -384,3 +385,101 @@ def test_auth_concurrent_requests_do_not_deadlock(tmp_path: Path) -> None:
                 )
             )
         assert codes == [200] * 10
+
+
+def test_argon2_verifications_are_bounded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    import voxmancer.api.deps as deps_module
+    from tests.helpers import seed_key
+
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+        auth_required=True,
+        auth_max_concurrent_ops=1,
+    )
+    key = seed_key(settings, scopes="read")
+    headers = {"Authorization": f"Bearer {key}"}
+    lock = threading.Lock()
+    state = {"active": 0, "max": 0}
+
+    def slow_verify(full_key: str, stored_hash: str) -> bool:
+        with lock:
+            state["active"] += 1
+            state["max"] = max(state["max"], state["active"])
+        try:
+            time.sleep(0.05)
+            return True
+        finally:
+            with lock:
+                state["active"] -= 1
+
+    monkeypatch.setattr(deps_module, "verify_key", slow_verify)
+    with TestClient(create_app(settings)) as client:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            codes = list(
+                pool.map(
+                    lambda _: client.get("/api/v1/engines", headers=headers).status_code,
+                    range(6),
+                )
+            )
+    assert codes == [200] * 6
+    assert state["max"] == 1
+
+
+def test_terminal_events_do_not_grow(tmp_path: Path) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+        fake_delay_s=0.01,
+    )
+    with TestClient(create_app(settings)) as client:
+        for _ in range(5):
+            response = client.post(
+                "/v1/audio/transcriptions",
+                files={"file": ("clip.wav", wav_bytes(), "audio/wav")},
+                data={"model": "fake-model"},
+            )
+            assert response.status_code == 200, response.text
+        manager = client.app.state.manager
+        assert manager._terminal_events == {}
+        assert manager._terminal_waiters == {}
+
+
+def test_terminal_events_are_cleaned_after_a_timeout(tmp_path: Path) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+        fake_delay_s=0.5,
+        request_timeout_s=0.05,
+    )
+    with TestClient(create_app(settings)) as client:
+        response = client.post(
+            "/v1/audio/transcriptions",
+            files={"file": ("clip.wav", wav_bytes(), "audio/wav")},
+            data={"model": "fake-model"},
+        )
+        assert response.status_code == 504, response.text
+        manager = client.app.state.manager
+        assert manager._terminal_events == {}
+        assert manager._terminal_waiters == {}
+
+        job = client.get("/api/v1/jobs").json()["items"][0]
+        if job["status"] not in {"completed", "failed", "cancelled"}:
+            cancelled = client.post(f"/api/v1/jobs/{job['id']}/cancel")
+            assert cancelled.status_code in {202, 409}, cancelled.text
+            wait_for_status(client, job["id"], {"completed", "failed", "cancelled"}, timeout_s=3)
+        assert manager._terminal_events == {}
+        assert manager._terminal_waiters == {}

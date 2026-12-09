@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 
 from tests.helpers import seed_key, wait_for_status, wav_bytes
 from voxmancer.api.app import create_app
-from voxmancer.db import create_engine, create_sessionmaker
-from voxmancer.retention import sweep
+from voxmancer.db import create_engine, create_sessionmaker, init_db
+from voxmancer.retention import cleanup_orphans, sweep
 from voxmancer.settings import Settings
 
 
@@ -409,3 +409,168 @@ def test_retention_does_not_delete_active_artifact(tmp_path: Path) -> None:
                 "SELECT COUNT(*) FROM artifacts WHERE job_id=?", (job_id,)
             ).fetchone()[0]
         assert count == 1
+
+
+def test_shutdown_with_active_job_fails_it_and_leaves_no_thread(tmp_path: Path) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+        fake_delay_s=5,
+        max_concurrent_jobs=1,
+        shutdown_timeout_s=10,
+    )
+    started = time.monotonic()
+    with TestClient(create_app(settings)) as client:
+        manager = client.app.state.manager
+        job_id = client.post(
+            "/api/v1/jobs", files={"file": ("a.wav", wav_bytes(), "audio/wav")}
+        ).json()["id"]
+        wait_for_status(client, job_id, {"running"}, timeout_s=3)
+    assert time.monotonic() - started < 5
+    assert manager.active_processes == 0
+
+    with sqlite3.connect(settings.data_dir / "voxmancer.db") as db:
+        status, code = db.execute(
+            "SELECT status, error_code FROM jobs WHERE id=?", (job_id,)
+        ).fetchone()
+    assert status == "failed"
+    assert code == "worker_restart"
+
+
+def test_startup_removes_orphan_audio_and_temp(tmp_path: Path) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+    )
+    settings.ensure_dirs()
+    orphan_audio = settings.audio_dir / "crashed.bin"
+    orphan_tmp = settings.tmp_dir / "crashed.part"
+    orphan_audio.write_bytes(b"orphan")
+    orphan_tmp.write_bytes(b"orphan")
+
+    with TestClient(create_app(settings)):
+        pass
+
+    assert not orphan_audio.exists()
+    assert not orphan_tmp.exists()
+
+
+def test_cleanup_keeps_referenced_audio(tmp_path: Path) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+    )
+    with TestClient(create_app(settings)) as client:
+        _create_completed(client)
+        audio_file = next(settings.audio_dir.glob("*.bin"))
+        assert audio_file.exists()
+
+        async def run() -> None:
+            engine = create_engine(settings)
+            try:
+                await cleanup_orphans(create_sessionmaker(engine), settings)
+            finally:
+                await engine.dispose()
+
+        asyncio.run(run())
+        assert audio_file.exists()
+
+
+def test_cleanup_removes_audio_with_an_empty_reference(tmp_path: Path) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+    )
+    with TestClient(create_app(settings)) as client:
+        _create_completed(client)
+        audio_file = next(settings.audio_dir.glob("*.bin"))
+    with sqlite3.connect(settings.data_dir / "voxmancer.db") as db:
+        db.execute("UPDATE audio_assets SET path=''")
+        db.commit()
+
+    async def run() -> None:
+        engine = create_engine(settings)
+        try:
+            await cleanup_orphans(create_sessionmaker(engine), settings)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
+    assert not audio_file.exists()
+
+
+def test_cleanup_retries_a_failed_orphan_unlink(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+    )
+    settings.ensure_dirs()
+    orphan = settings.audio_dir / "retry.bin"
+    orphan.write_bytes(b"orphan")
+    original = Path.unlink
+
+    def failing_unlink(self: Path, missing_ok: bool = False) -> None:
+        if self == orphan:
+            raise OSError("simulated failure")
+        original(self, missing_ok=missing_ok)
+
+    async def run() -> None:
+        engine = create_engine(settings)
+        try:
+            await init_db(engine)
+            await cleanup_orphans(create_sessionmaker(engine), settings)
+        finally:
+            await engine.dispose()
+
+    monkeypatch.setattr(Path, "unlink", failing_unlink)
+    asyncio.run(run())
+    assert orphan.exists()
+
+    monkeypatch.setattr(Path, "unlink", original)
+    asyncio.run(run())
+    assert not orphan.exists()
+
+
+def test_sweep_removes_old_orphan_audio(tmp_path: Path) -> None:
+    import os
+
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        engine="fake",
+        allow_fake_engine=True,
+        test_mode=True,
+        host="127.0.0.1",
+    )
+    settings.ensure_dirs()
+    orphan = settings.audio_dir / "old.bin"
+    orphan.write_bytes(b"orphan")
+    old = time.time() - 3600
+    os.utime(orphan, (old, old))
+
+    async def run() -> None:
+        engine = create_engine(settings)
+        try:
+            await init_db(engine)
+            await sweep(create_sessionmaker(engine), settings)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
+    assert not orphan.exists()

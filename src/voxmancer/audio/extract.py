@@ -6,13 +6,18 @@ is done by an ffmpeg subprocess with an argument list, never through a shell.
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
+from threading import Event
 
 from voxmancer.audio.probe import AudioInfo
 from voxmancer.models import InvalidAudioError
+from voxmancer.proc import ProcessCancelled, ProcessTimeout, run_controlled
 
 _WAV_HEADER_BYTES = 44
+
+
+class ExtractionCancelled(InvalidAudioError):
+    code = "engine_cancelled"
 
 
 def extract_pcm(
@@ -22,12 +27,14 @@ def extract_pcm(
     sample_rate: int = 16000,
     channels: int = 1,
     timeout_s: float = 600.0,
+    cancel_event: Event | None = None,
 ) -> Path:
     """Decode ``src`` to a PCM WAV at ``dst`` and return ``dst``.
 
-    Raises ``InvalidAudioError`` when ffmpeg fails or times out, or when the
-    resulting file is missing or too small to be a WAV. A failed extraction
-    removes a partial ``dst``; callers must treat ``dst`` as a scratch path.
+    Raises ``InvalidAudioError`` when ffmpeg fails or times out, and
+    ``ExtractionCancelled`` when the caller set ``cancel_event``. A failed or
+    cancelled extraction removes a partial ``dst``; callers must treat ``dst``
+    as a scratch path.
     """
     if sample_rate <= 0 or channels <= 0:
         raise InvalidAudioError("sample rate and channel count must be positive")
@@ -54,19 +61,19 @@ def extract_pcm(
     ]
     try:
         try:
-            completed = subprocess.run(
+            returncode = run_controlled(
                 command,
-                capture_output=True,
-                text=True,
-                timeout=timeout_s,
-                check=False,
+                cancel_event=cancel_event,
+                timeout_s=timeout_s,
             )
-        except subprocess.TimeoutExpired as exc:
+        except ProcessCancelled as exc:
+            raise ExtractionCancelled("audio extraction cancelled") from exc
+        except ProcessTimeout as exc:
             raise InvalidAudioError("audio extraction timed out") from exc
         except OSError as exc:
             raise InvalidAudioError("audio extraction could not run") from exc
 
-        if completed.returncode != 0:
+        if returncode != 0:
             raise InvalidAudioError("audio could not be decoded")
         if not dst.exists():
             raise InvalidAudioError("audio extraction produced no output")

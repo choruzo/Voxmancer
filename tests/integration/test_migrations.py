@@ -6,6 +6,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+from fastapi.testclient import TestClient
+
+from voxmancer.api.app import create_app
+from voxmancer.settings import Settings
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -60,3 +66,45 @@ def test_upgrade_preserves_duplicate_recovery_events(tmp_path: Path) -> None:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)")}
     assert [row[0] for row in rows] == [1, 2]
     assert {"engine_version", "device", "language_detected", "word_resolution_ms"} <= columns
+
+
+def _settings(data: Path) -> Settings:
+    return Settings(
+        data_dir=data,
+        engine="fake",
+        allow_fake_engine=True,
+        host="127.0.0.1",
+        test_mode=False,
+    )
+
+
+def test_startup_accepts_the_expected_head(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    upgraded = _alembic(data, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+
+    with TestClient(create_app(_settings(data))) as client:
+        assert client.get("/health").status_code == 200
+
+
+def test_startup_rejects_an_outdated_schema(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    old = _alembic(data, "upgrade", "d91037c3549a")
+    assert old.returncode == 0, old.stderr
+
+    with pytest.raises(RuntimeError, match="not supported"):
+        with TestClient(create_app(_settings(data))):
+            pass
+
+
+def test_startup_rejects_an_unknown_revision(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    upgraded = _alembic(data, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+    with sqlite3.connect(data / "voxmancer.db") as conn:
+        conn.execute("UPDATE alembic_version SET version_num='deadbeef'")
+        conn.commit()
+
+    with pytest.raises(RuntimeError, match="deadbeef"):
+        with TestClient(create_app(_settings(data))):
+            pass

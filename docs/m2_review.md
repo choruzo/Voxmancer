@@ -1,10 +1,11 @@
 # M2.13 — Backend hardening and validation
 
-**Fecha:** 2026-12-09
+**Fecha:** 2026-12-10
 **Base revisada:** `55ef99a`, `e6a9268`, `c9ccf37`
-**Commits M2.13:** `03b421c` y `6eb0408` (locales; **no publicados**)
-**Estado:** correcciones bloqueantes resueltas, adicionales implementadas o
-justificadas; pendiente de revisión final del propietario.
+**Commits M2.13:** `03b421c`, `6eb0408` (publicados) y `255c4a1`.
+**Commits M2.13b (R17–R22):** locales, pendientes del push autorizado.
+**Estado:** bloqueantes R01–R05 y adicionales R06–R22 resueltos; M2 cerrado a
+falta del push.
 
 ## 1. Entorno de validación
 
@@ -93,10 +94,10 @@ justificadas; pendiente de revisión final del propietario.
 | ID | Estado | Resolución / evidencia |
 |---|---|---|
 | M2-R06 | ✅ | Admisión bajo `asyncio.Lock`; `test_admission_is_atomic` (1×202, 4×429). |
-| M2-R07 | ✅ | Middleware ASGI rechaza `Content-Length` excesivo antes del multipart; `store_upload` cuenta bytes reales sin cabecera (`test_upload_without_content_length_is_limited_and_cleaned`). |
+| M2-R07 | ✅ | R17: middleware ASGI cuenta bytes reales y corta cuerpos fragmentados sin `Content-Length`; `store_upload` mantiene el límite del fichero separado del overhead multipart. |
 | M2-R08 | ✅ | `store_upload` y `extract_pcm` limpian parciales en error; el alta limpia el fichero si falla el commit; los jobs cancelados eliminan el WAV de trabajo. |
-| M2-R09 | ✅ | Fuera de `test_mode` la app exige `alembic_version`; no hay `create_all` en producción. Test `test_app_requires_migrations_outside_test_mode`. |
-| M2-R10 | ✅ | `verify_key`/`hash_key` se ejecutan con `asyncio.to_thread`. Sin test de carga; validado por inspección y por la suite concurrente. |
+| M2-R09 | ✅ | R18: fuera de `test_mode` la app compara la revisión con los heads de Alembic y rechaza esquemas antiguos o desconocidos. |
+| M2-R10 | ✅ | R20: `verify_key`/`hash_key` se ejecutan con `asyncio.to_thread` bajo un semáforo configurable; `test_argon2_verifications_are_bounded`. |
 | M2-R11 | ✅ | El motor fake exige `VOXMANCER_ALLOW_FAKE_ENGINE=true`; test `test_fake_engine_must_be_explicit`. |
 | M2-R12 | ✅ | Columnas `engine_version`, `device`, `language_detected`, `word_resolution_ms`, `warnings_json`; migración y test `test_metadata_roundtrip`. |
 | M2-R13 | ✅ | `temperature` debe ser finita y exactamente 0; test con `-1`, `nan`, `inf`. |
@@ -194,13 +195,128 @@ SIGTERM/SIGKILL; no hay cancelación instantánea dentro de una operación de gg
 |---|---|
 | Bloqueantes resueltos | ✅ R01–R05 |
 | Adicionales implementadas | ✅ R06–R16 |
-| Suite automatizada | ✅ 90 tests recogidos; 84 pasan + 6 integración omitidos |
+| Suite automatizada | ✅ 109 tests recogidos; 103 pasan + 6 integración omitidos por defecto; los 109 pasan con los artefactos reales configurados |
 | E2E con motor real | ✅ |
 | Migraciones verificadas | ✅ |
 | AC-09 con evidencias | ✅ |
 | OpenAPI versionado | ✅ `docs/openapi.json` |
 | Documentación | ✅ ADRs y estado |
 | Matriz requisito → implementación → prueba | ✅ este documento |
-| Revisión final del diff | 🔄 pendiente del propietario |
+| Revisión final del diff | ✅ segunda revisión estática aceptada; R17–R22 resueltos |
+| Push de M2 | ✅ autorizado por el propietario tras R17–R22 |
 
-**No se publica M2.13 ni se inicia M3 hasta la revisión.**
+**M2 queda cerrado. El push se realiza tras actualizar este documento.**
+
+## 10. Segunda revisión — hallazgos R17–R22
+
+La segunda revisión aceptó la arquitectura de M2.13 y pidió seis correcciones
+residuales antes del cierre y del push.
+
+### M2-R17 — Límite efectivo del cuerpo HTTP — ✅
+
+- `BodyLimitMiddleware` cuenta los bytes reales de `receive`, no solo
+  `Content-Length`; un cuerpo fragmentado sin cabecera se corta al superar
+  `max_upload_bytes + max_multipart_overhead_bytes`.
+- El límite del fichero lo sigue aplicando `store_upload` sobre el tamaño real
+  del contenido, de modo que el framing multipart no consume el presupuesto del
+  audio.
+- FastAPI convierte un fallo del parser en 400; el middleware sustituye esa
+  respuesta por un 413 `payload_too_large` cuando el corte fue por límite.
+- Evidencia: `test_declared_length_over_body_budget_is_rejected_early`,
+  `test_chunked_body_without_content_length_is_cut_off`,
+  `test_multipart_overhead_does_not_count_against_the_file_limit`,
+  `test_upload_without_content_length_is_limited_and_cleaned`.
+- Limpieza: los directorios `tmp/` y `audio/` quedan vacíos tras el rechazo; los
+  ficheros espooleados por Starlette se cierran al fallar el parser.
+
+### M2-R18 — Validación de la revisión Alembic — ✅
+
+- `require_schema` compara `alembic_version.version_num` con los heads reales de
+  `migrations/` (`ScriptDirectory.get_heads()`), no solo con la existencia de la
+  tabla.
+- Un esquema ausente, antiguo o con una revisión desconocida se rechaza con un
+  error que muestra la revisión actual y la esperada y la acción (`alembic upgrade
+  head`). La aplicación nunca modifica el esquema automáticamente.
+- Evidencia: `test_startup_accepts_the_expected_head`,
+  `test_startup_rejects_an_outdated_schema`,
+  `test_startup_rejects_an_unknown_revision`,
+  `test_app_requires_migrations_outside_test_mode`.
+
+### M2-R19 — Apagado y procesos activos — ✅
+
+- El scheduler ejecuta extracción e inferencia en hilos registrados
+  (`_run_blocking`); cancelar una tarea asyncio no detiene el hilo, así que
+  `stop()` espera a que los hilos terminen antes de devolver.
+- Los workers inactivos se despiertan con un centinela; los activos reciben el
+  token de cancelación. Un job activo termina como `failed` con
+  `error_code=worker_restart`.
+- La extracción FFmpeg pasa a `Popen` con grupo de proceso propio y atiende
+  `cancel_event`; cancelar durante el preprocesamiento termina ffmpeg y elimina el
+  WAV parcial.
+- El lock de instancia solo se libera cuando `manager.active_processes == 0`. Si
+  un hilo siguiera vivo, se registra el error y el lock queda retenido hasta que
+  el proceso muera (el sistema lo libera al salir).
+- Limitación: SIGKILL/reinicio abrupto no ejecuta el apagado ordenado; el
+  siguiente arranque marca los jobs activos como `worker_restart` y limpia
+  huérfanos. La cancelación dentro de una operación de ggml no es instantánea.
+- Evidencia: `test_shutdown_with_active_job_fails_it_and_leaves_no_thread`,
+  `test_run_controlled_cancels_the_whole_process_group`,
+  `test_run_controlled_enforces_the_deadline`,
+  `test_run_controlled_honours_an_already_set_cancel`.
+
+### M2-R20 — Concurrencia de autenticación — ✅
+
+- `auth_max_concurrent_ops` (4 por defecto) limita las verificaciones y los
+  hashes Argon2 con un `asyncio.Semaphore` compartido; siguen ejecutándose en
+  `asyncio.to_thread`, fuera del event loop.
+- No hay caché de verificaciones: cada petición consulta la clave y respeta la
+  revocación inmediata.
+- Evidencia: `test_argon2_verifications_are_bounded` (6 peticiones concurrentes,
+  máximo observado 1 con límite 1) y
+  `test_auth_concurrent_requests_do_not_deadlock`.
+
+### M2-R21 — Ciclo de vida de eventos terminales — ✅
+
+- `_terminal_events` ya no es un `defaultdict` sin límite: cada espera registra
+  un contador, cierra la carrera leyendo el estado persistido, y elimina la
+  entrada en `finally` (éxito, timeout o desconexión).
+- Un timeout devuelve 504 si el job no es terminal, en lugar de un 409 engañoso;
+  el job continúa y puede consultarse.
+- Evidencia: `test_terminal_events_do_not_grow`,
+  `test_terminal_events_are_cleaned_after_a_timeout`.
+
+### M2-R22 — Archivos de audio huérfanos — ✅
+
+- `cleanup_orphans` se ejecuta en el arranque, antes de que el servidor acepte
+  peticiones, y elimina temporales, WAV de trabajo sin artefacto y `.bin` de
+  audio sin `AudioAsset` válido.
+- Un fichero asociado a un job válido no se toca; un `unlink` fallido se registra
+  y se reintenta en el siguiente arranque o barrido.
+- `sweep` reintenta huérfanos con una ventana de gracia (`>= 60 s`) para no
+  confundir una subida en curso con un huérfano.
+- Evidencia: `test_startup_removes_orphan_audio_and_temp`,
+  `test_cleanup_keeps_referenced_audio`,
+  `test_cleanup_removes_audio_with_an_empty_reference`,
+  `test_cleanup_retries_a_failed_orphan_unlink`,
+  `test_sweep_removes_old_orphan_audio`.
+
+### Pruebas de integración reales
+
+Los seis tests marcados `integration` se ejecutaron con:
+
+- CrispASR v0.8.57 (`/tmp/opencode/voxmancer-m1/bin/crispasr-linux-x86_64/crispasr`).
+- Nano Q8_0 (`/tmp/opencode/voxmancer-m1/models/cohere-transcribe-2-nano-q8_0.gguf`).
+- Audio español de FLEURS (`es_419-1664__row_000265.wav`).
+
+Resultado: **10 tests de integración, 10 superados** (3 de CrispASR, 3 de
+CLI/formatos y 4 de migraciones). Sin esos artefactos, los 6 que dependen de
+CrispASR se omiten y quedan documentados como tales.
+
+### Cierre
+
+- `ruff check` y `ruff format --check`: limpios.
+- `mypy --strict`: limpio (35 ficheros).
+- `pytest`: 109 recogidos; 103 pasan + 6 integración omitidos por defecto; 109/109
+  con artefactos reales.
+- `alembic check`: sin operaciones nuevas.
+- OpenAPI regenerado tras los cambios de contrato.

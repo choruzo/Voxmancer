@@ -464,10 +464,11 @@ pueden ejecutar como procesos locales o como contenedores accesibles por HTTP.
 - Admisión: si la cola supera `max_queue_depth`, se devuelve 429 con `Retry-After`.
 - Presupuesto de VRAM: `VOXMANCER_ENGINE_GPU_MEMORY_FRACTION` documenta y verifica el
   límite; no se cambia la configuración del motor en caliente.
-- Cancelación: se cierra la conexión HTTP (CrispASR detiene la transcripción al
-  desconectar); si el motor no reacciona en 5 s, el job se marca `cancelled` y el
-  worker se libera. El proceso del motor no se mata salvo que sea gestionado por
-  Voxmancer y el operador lo permita.
+- Cancelación: el scheduler activa un `threading.Event`; el adaptador termina el
+  grupo de proceso (SIGTERM, 2 s de gracia, SIGKILL) y espera su reaping antes de
+  devolver. El semáforo del motor no se libera hasta que el proceso ha terminado.
+  Cancelar una tarea asyncio no detiene el hilo: por eso el scheduler registra los
+  hilos y `stop()` espera a que terminen.
 
 ### 14.1. Garantías del scheduler en M2.13
 
@@ -477,6 +478,16 @@ pueden ejecutar como procesos locales o como contenedores accesibles por HTTP.
 - Estado y evento se escriben en la misma transacción; `UNIQUE(job_id, seq)`.
 - El contrato de motor exige `transcribe_controlled(cancel_event, timeout_s)`: no se
   libera el semáforo hasta que el proceso hijo termina.
+- La extracción FFmpeg usa el mismo contrato de cancelación y grupo de proceso.
+- `stop()` espera a los hilos registrados; el lock de instancia solo se libera si
+  no queda ningún proceso controlado por Voxmancer. Un SIGKILL no ejecuta este
+  apagado: el siguiente arranque recupera los jobs como `worker_restart`.
+- El cuerpo HTTP se limita contando bytes reales en ASGI, con presupuesto separado
+  para el overhead multipart; el límite del fichero se valida sobre el contenido.
+- La revisión Alembic se compara con los heads del código; nunca se migra sola.
+- Las verificaciones Argon2 se acotan con un semáforo y siguen fuera del event loop.
+- Los eventos terminales de espera se eliminan al terminar; no crecen sin límite.
+- El arranque elimina audio y temporales huérfanos antes de aceptar peticiones.
 - SQLite serializa escritores; es suficiente para este MVP de una instancia.
 
 ## 15. Modos de fallo y degradación
