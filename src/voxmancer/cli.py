@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
-        engine = _engine(settings, settings.binary, settings.model_path, None)
+        engine = _engine(settings, settings.binary, settings.model_path, None, settings.threads)
         print(json.dumps({"engines": [_capabilities(engine)]}, ensure_ascii=False, indent=2))
         return 0
 
@@ -78,7 +78,13 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    engine = _engine(env_settings, binary, model, args.model_id)
+    engine = _engine(
+        env_settings,
+        binary,
+        model,
+        args.model_id,
+        args.threads if args.threads is not None else (env_settings.threads if env_settings else 4),
+    )
     request = TranscriptionRequest(
         audio_path=args.audio,
         model=engine.model_id,
@@ -121,12 +127,13 @@ def _engine(
     binary: Path,
     model: Path,
     model_id: str | None,
+    threads: int,
 ) -> CrispAsrEngine:
     return CrispAsrEngine(
         binary=binary,
         model_path=model,
         model_id=model_id or (settings.model_id if settings else "cohere-transcribe-2.0-nano"),
-        threads=settings.threads if settings else 4,
+        threads=threads,
         timeout_s=settings.timeout_s if settings else 3600.0,
     )
 

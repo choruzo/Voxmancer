@@ -6,10 +6,11 @@ Self-hosted, privacy-first speech-to-text engine. Voxmancer runs open-weight ASR
 models entirely on your own hardware: no cloud API, no telemetry, no audio leaving
 the machine.
 
-> **Status: M0 complete, M1 in progress (CPU proof of concept).** A CLI can
-> transcribe local files with CrispASR + Cohere Transcribe 2.0 Nano (GGUF Q8_0) on
+> **Status: M1 complete (CPU proof of concept), M2 in progress.** The M1 CLI
+> transcribes local files with CrispASR + Cohere Transcribe 2.0 Nano (GGUF Q8_0) on
 > CPU, with word-level timestamps and TXT/JSON/SRT/VTT/Markdown exports. The HTTP
-> API, job queue and web UI arrive in M2/M3. See
+> API, job queue and web UI are being built in M2/M3. See
+> [`docs/m1_closure.md`](docs/m1_closure.md) and
 > [`docs/project_status.md`](docs/project_status.md).
 
 ## What it is meant to be
@@ -57,9 +58,9 @@ metadata. `--format` accepts `json`, `txt`, `srt`, `vtt` and `md`. The engine ru
 out of process; the application never imports torch or ggml.
 
 First measured result on the current CPU host (not the target hardware): 11.5–13.0×
-real time, ~1.0 GB RSS, aggregate WER 2.33 % on three FLEURS Spanish clips, with text
-and timestamps identical to the Transformers reference. Details and limitations:
-[`docs/benchmarks/m1.md`](docs/benchmarks/m1.md).
+real time, ~1.0 GB RSS, aggregate WER 4.62 % on five FLEURS Spanish clips, with text
+and timestamps identical to the Transformers reference on the three clips compared.
+Details and limitations: [`docs/benchmarks/m1.md`](docs/benchmarks/m1.md).
 
 
 ## Reference hardware
@@ -91,9 +92,13 @@ see [Q-01](docs/open_questions.md).
 | [docs/open_questions.md](docs/open_questions.md) | Decisions pending approval |
 | [docs/risks.md](docs/risks.md) | Risk register |
 | [docs/project_status.md](docs/project_status.md) | Current milestone, evidence, gates |
+| [docs/m1_closure.md](docs/m1_closure.md) | M1 audit, acceptance criteria status and evidence |
+| [docs/m2_plan.md](docs/m2_plan.md) | M2 subtasks and acceptance criteria |
+| [docs/experimental_debt.md](docs/experimental_debt.md) | Deferred experiments with exit criteria |
+| [docs/licenses.md](docs/licenses.md) | Dependency, model and dataset licence inventory |
 | [docs/benchmarks/m1.md](docs/benchmarks/m1.md) | First CPU benchmark results and limitations |
 | [docs/adr/0001-project-scope.md](docs/adr/0001-project-scope.md) | Scope decision record |
-| [docs/adr/](docs/adr/) | ADRs 0001–0006 (scope, approvals, stack, inference, API, hardware) |
+| [docs/adr/](docs/adr/) | ADRs 0001–0010 (scope, approvals, stack, inference, API, hardware, retention, auth, limits, closure) |
 | [AGENTS.md](AGENTS.md) | Working rules for development agents |
 
 ## Requirements (M1)

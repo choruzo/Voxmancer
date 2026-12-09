@@ -17,7 +17,7 @@ está aprobado.
 | M6 | Funcionalidades avanzadas | Diarización, lotes, LLM local (opcional) |
 | M7 | Distribución | Docker/Compose, despliegue nativo, CI/CD, releases |
 
-## M0 — Investigación y diseño (actual)
+## M0 — Investigación y diseño (cerrado)
 
 ### Objetivo
 
@@ -57,10 +57,9 @@ bloqueantes están en `docs/open_questions.md` (Q-01..Q-05).
 
 ## M1 — Proof of Concept
 
-**Estado: en ejecución (CPU-only).** La R9700 es hardware futuro; la evaluación GPU se
-pospone a la Fase B. Primer resultado disponible: Nano Q8_0 transcribe 3 clips FLEURS
-es a 11,5–13,0× tiempo real en el host actual, con 1 GB de RSS y WER agregado 2,33 %.
-Ver [docs/benchmarks/m1.md](benchmarks/m1.md).
+**Estado: cerrado (2026-12-09).** Auditoría en [docs/m1_closure.md](m1_closure.md).
+Nano Q8_0 transcribió 5 clips FLEURS es a ~11,5–13× tiempo real en el host actual, con
+1 GB de RSS y WER agregado 4,62 %. AC-09 se trasladó a M2; GPU y 2B a Fase B/M4.
 
 ### Objetivo
 
@@ -153,6 +152,8 @@ cumplen, deben justificarse.
 ---
 
 ## M2 — Backend y abstracción de inferencia
+
+**Estado: en ejecución (2026-12-09).** Plan: [docs/m2_plan.md](m2_plan.md).
 
 **Objetivo:** convertir el PoC en un servicio con API, cola persistente y exports.
 

@@ -1,25 +1,25 @@
 # Estado del proyecto
 
-**Última actualización:** 2026-12-08
-**Hito actual:** M1 — Proof of Concept (en ejecución, CPU-only)
+**Última actualización:** 2026-12-09
+**Hito actual:** M2 — Backend, API y trabajos (en ejecución)
 **M0:** cerrado y aprobado (2026-12-08)
-**M2:** bloqueado hasta la revisión de los resultados de M1
+**M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
+**M2:** en ejecución; no se publica sin revisión
 
 ## 1. Resumen
 
-M0 está cerrado. El propietario aprobó Q-01 a Q-06 y autorizó el inicio de M1 con las
+M0 y M1 están cerrados. El propietario aprobó Q-01 a Q-10 y autorizó M2 con las
 siguientes prioridades:
 
-- CrispASR + Nano Q8_0 como candidato principal en CPU.
-- Transformers como implementación de referencia.
-- vLLM con esfuerzo limitado; **la R9700 es hardware futuro** y su evaluación se
-  difiere a la Fase B.
-- Intel Arc fuera del soporte obligatorio del MVP.
+- CrispASR + Nano Q8_0 como motor CPU; Transformers como referencia.
+- vLLM y ROCm **diferidos**: la R9700 es hardware futuro (Fase B).
+- Intel Arc fuera del soporte obligatorio.
 - Contrato OpenAI estricto: no se simulan capacidades que el modelo no posee.
+- API FastAPI, cola persistente SQLite, auth por API keys, retención y métricas.
 
-El host donde se ejecuta M1 no es el host objetivo: es un Ryzen 7 7730U con 11 GiB de
-RAM, GPU integrada y sin ROCm. Por tanto, M1 es **CPU-only** y sus cifras se etiquetan
-como cotas de este equipo, no como rendimiento del 9900X/R9700.
+El host donde se ejecutó M1 no es el host objetivo: Ryzen 7 7730U, 11 GiB, GPU
+integrada y sin ROCm. M1 es **CPU-only** y sus cifras se etiquetan como cotas de este
+equipo, no como rendimiento del 9900X/R9700.
 
 ## 2. Cierre de M0 — checklist
 
@@ -93,7 +93,9 @@ investigación y diseño; la validación experimental corresponde a M1 y a la Fa
 Consecuencia: no se pueden validar RTF/RSS del host objetivo desde aquí. Se registra
 como riesgo R-23 y se repetirá en Fase B.
 
-## 6. Estado de M1
+## 6. M1 — cerrado
+
+Ver auditoría completa y criterios: [docs/m1_closure.md](m1_closure.md).
 
 | Tarea | Estado |
 |---|---|
@@ -105,8 +107,8 @@ como riesgo R-23 y se repetirá en Fase B.
 | Normalización/validación | ✅ (`transcripts/validate.py` + tests) |
 | CLI | ✅ (`voxmancer transcribe`, formatos json/txt/srt/vtt/md) |
 | Arnés de benchmark | ✅ (`tools/bench/run.py`, fingerprint, WER/CER) |
-| Benchmark CPU | ✅ 3 clips, 5 repeticiones (`docs/benchmarks/m1.md`) |
-| Contraste y WER | ✅ texto idéntico 3/3, WER agregado 2,33 % |
+| Benchmark CPU | ✅ 5 clips, 3–5 repeticiones (`docs/benchmarks/m1.md`) |
+| Contraste y WER | ✅ texto idéntico 3/3, WER agregado 4,62 % |
 | Informe M1 | ✅ preliminar (`docs/benchmarks/m1.md`) |
 | GPU (vLLM/ROCm) | ⏸️ Diferido a Fase B (R9700 futura) |
 
@@ -117,23 +119,42 @@ como riesgo R-23 y se repetirá en Fase B.
 | Inferencia Nano Q8_0 (CPU, 4 hilos) | 11,5–13,0× tiempo real (RTF 0,077–0,087) |
 | Tiempo de pared por clip (incluye carga) | 1,34 s / 1,47 s / 2,56 s |
 | RSS pico | ~1,0 GB |
-| WER agregado (3 clips FLEURS es) | 2,33 % (2 errores / 86 tokens) |
+| WER agregado (5 clips FLEURS es) | 4,62 % (6 errores / 130 tokens) |
 | Paridad con Transformers | texto 3/3 idéntico; 100 % de palabras ≤ 20 ms |
 | Transformers fp32 (referencia) | ~1,0× tiempo real, ~3,18 GB RSS |
 | Q4_K vs Q8_0 | mismo WER, 585 MB vs 1 007 MB, RTFx equivalente |
 
 Detalle, limitaciones y crítica: [docs/benchmarks/m1.md](benchmarks/m1.md).
 
-### 6.2. Pendiente para cerrar M1
+### 6.2. Traslados y deuda
 
-- AC-09 (cancelación ≤ 5 s): pertenece al gestor de jobs; se implementa en M2. En M1
-  no hay servicio que cancelar.
-- Ampliar la muestra de clips y calcular IC bootstrap (AC-03 estricto).
-- Repetir en el host objetivo cuando exista (Fase B).
-- Validación de red AC-08: cubierta por test del proceso de la app; los adaptadores
-  HTTP de M2 tendrán su propio test contra un servidor local.
+- AC-09 (cancelación ≤ 5 s): trasladado a M2 (ADR 0010); no superado ni eliminado.
+- AC-12/AC-13 y la evaluación GPU: diferidos a Fase B / M4.
+- Bootstrap, set técnico, 2B y energía: [docs/experimental_debt.md](experimental_debt.md).
+- Repetir benchmarks en el host objetivo cuando exista.
 
-## 7. Bloqueos
+## 7. M2 — en ejecución
+
+Plan y criterios: [docs/m2_plan.md](m2_plan.md).
+
+| Subtarea | Estado |
+|---|---|
+| M2.1 App/config/errores/health | Pendiente |
+| M2.2 SQLAlchemy + Alembic + SQLite WAL | Pendiente |
+| M2.3 Máquina de estados | Pendiente |
+| M2.4 Ingesta y límites | Pendiente |
+| M2.5 Registro de motores | Pendiente |
+| M2.6 Gestor de trabajos | Pendiente |
+| M2.7 Auth API keys | Pendiente |
+| M2.8 API de jobs | Pendiente |
+| M2.9 Endpoint OpenAI | Pendiente |
+| M2.10 Retención | Pendiente |
+| M2.11 Métricas | Pendiente |
+| M2.12 Pruebas y docs | Pendiente |
+
+M2 no se publica sin revisión del propietario. No se inicia M3.
+
+## 8. Bloqueos
 
 | Bloqueo | Impacto | Responsable |
 |---|---|---|
@@ -141,7 +162,7 @@ Detalle, limitaciones y crítica: [docs/benchmarks/m1.md](benchmarks/m1.md).
 | Host de 11 GiB / sin AVX-512 | Cifras no representativas | M1/Fase B |
 | Dataset técnico en español | Calidad real desconocida | M4 (preparar en M1) |
 
-## 8. Evidencias consultadas
+## 9. Evidencias consultadas
 
 | Tema | Fuente |
 |---|---|
@@ -156,7 +177,7 @@ Detalle, limitaciones y crítica: [docs/benchmarks/m1.md](benchmarks/m1.md).
 | B50 | `intel.com` (ARK y datasheet) |
 | LiteLLM | `docs.litellm.ai/docs/audio_transcription` |
 
-## 9. Historial
+## 10. Historial
 
 | Fecha | Cambio |
 |---|---|
@@ -164,3 +185,4 @@ Detalle, limitaciones y crítica: [docs/benchmarks/m1.md](benchmarks/m1.md).
 | 2026-12-08 | Q-01..Q-06 aprobadas; ADR 0002–0005; M0 cerrado; M1 iniciado. |
 | 2026-12-08 | Confirmado que la R9700 es hardware futuro; M1 pasa a CPU-only. |
 | 2026-12-08 | M1 core: audio, adaptador CrispASR, exportadores, CLI y benchmark; primer resultado CPU. |
+| 2026-12-09 | Q-08..Q-10 aprobadas; auditoría de M1 superada; M1 cerrado y M2 iniciado. |

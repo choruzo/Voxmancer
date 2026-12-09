@@ -1,0 +1,91 @@
+# Deuda experimental
+
+**Fecha:** 2026-12-09. Tareas que no bloquean M2 pero sí cualquier afirmación que
+dependa de ellas. Se revisan al cerrar cada hito.
+
+Regla: no se extrapolan resultados de Nano a 2B ni de CPU a GPU. Una tarea de esta
+lista no se considera resuelta sin su criterio de aceptación y su evidencia.
+
+## Resumen
+
+| ID | Tarea | Hito de resolución | Bloquea |
+|---|---|---|---|
+| D-01 | Ampliar clips y calcular IC bootstrap | M4 | Conclusiones de calidad estables |
+| D-02 | Set técnico en español (Q-14) | M4 | Afirmaciones sobre jerga IT |
+| D-03 | Evaluar Cohere Transcribe 2.0 (2B) | M4 / Fase B | Afirmaciones sobre 2B |
+| D-04 | ROCm, Vulkan e Intel Arc | Fase B / M4 | Afirmaciones sobre GPU |
+| D-05 | Medición de energía | M4 | Afirmaciones de eficiencia energética |
+
+## D-01 — Muestra de evaluación e intervalos de confianza
+
+**Estado:** abierta. M1 usó 5 clips FLEURS es; el WER por clip varió entre 0 % y
+13,04 %, así que la media no es estable.
+
+**Criterio de aceptación:**
+
+- ≥ 30 clips de español, con mezcla de duración y hablantes.
+- Bootstrap de 1 000 remuestreos, IC 95 % reportado por sistema.
+- Comparaciones A/B pareadas por clip.
+- Comando reproducible y JSONL con fingerprint.
+- Informe con IC, no solo medias.
+
+**Hito:** M4, antes del informe comparativo.
+
+## D-02 — Conjunto técnico en español (Q-14)
+
+**Estado:** abierta. No existe un benchmark público adecuado de jerga IT en español.
+
+**Criterio de aceptación:**
+
+- 30–60 clips de 20–60 s con terminología IT, fuente con licencia compatible.
+- Transcripción humana revisada por una segunda persona; diff conservado.
+- Glosario de 50–100 términos y métrica `term_recall`.
+- Audio no público referenciado por hash; nada de datos personales.
+- Informe de WER y term_recall por subgrupo.
+
+**Hito:** M4. Puede empezar la recolección en M2/M3 sin bloquear.
+
+## D-03 — Cohere Transcribe 2.0 (2B)
+
+**Estado:** abierta. M1 solo midió Nano.
+
+**Criterio de aceptación:**
+
+- Mismo protocolo y clips que Nano (D-01).
+- WER/CER, RTF/RTFx, RSS/VRAM y timestamps.
+- Comparación explícita Nano vs 2B, sin extrapolar.
+- En CPU y, cuando exista hardware, en GPU.
+
+**Hito:** M4 / Fase B.
+
+## D-04 — ROCm, Vulkan e Intel Arc
+
+**Estado:** abierta. La R9700 es hardware futuro (ADR 0006).
+
+**Criterio de aceptación:**
+
+- Versiones exactas de driver/ROCm/Vulkan/oneAPI y del motor.
+- Paridad de texto/tiempos con CPU en ≥ 3 clips.
+- RTF/RTFx, VRAM y estabilidad en una ejecución de 10 min.
+- Documentar fallos y bloqueos estructurales, no ocultarlos.
+- Intel Arc solo exploratorio, sin soporte obligatorio.
+
+**Hito:** Fase B (cuando exista hardware) / M4.
+
+## D-05 — Energía
+
+**Estado:** abierta. `turbostat` existe; no se instrumentó en M1.
+
+**Criterio de aceptación:**
+
+- Muestreo de `PkgWatt` (CPU) y potencia GPU (`rocm-smi`/`xpu-smi`) a ≥ 1 Hz.
+- Julios por minuto de audio y por job; metodología documentada.
+- Si una fuente no está disponible, `null` con motivo (nunca 0).
+
+**Hito:** M4. No bloqueante.
+
+## Revisión
+
+- Al cerrar M2 se revisa si alguna tarea se ha adelantado o ha cambiado de prioridad.
+- Un resultado de M1 no se reutiliza para M4 si cambia el motor, la cuantización o el
+  host; se repite.

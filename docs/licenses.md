@@ -1,0 +1,73 @@
+# Inventario de licencias
+
+**Fecha:** 2026-12-09. Revisión de M1; se actualiza en cada hito que añada
+dependencias, modelos o datasets.
+
+Regla: ninguna dependencia GPL/AGPL entra en el runtime del backend sin aprobación
+explícita. Las licencias se revisan antes de empaquetar (M7).
+
+## 1. Runtime del MVP (M1)
+
+| Componente | Versión | Licencia | Uso | Obligaciones |
+|---|---|---|---|---|
+| Python | 3.11/3.12 | PSF-2.0 | Runtime | Ninguna relevante |
+| CrispASR | v0.8.57 | MIT | Motor CPU/GGUF | Conservar copyright/licencia al redistribuir binario |
+| Cohere Transcribe 2.0 / Nano | 2026-12-07 | Apache-2.0 | Pesos | Aviso de licencia; sin endoso |
+| FFmpeg / ffprobe | 8.0.1 (Ubuntu) | **GPL-2.0+** en este build | Preprocesado | **No redistribuir** este binario en un producto propietario; usar build LGPL o cumplir GPL en M7 |
+
+Nota: el build de Ubuntu tiene `--enable-gpl`. Voxmancer lo invoca como proceso del
+sistema, no lo redistribuye en M1. Para Docker/releases hay que elegir un build LGPL o
+asumir las obligaciones GPL.
+
+## 2. Desarrollo (no runtime)
+
+| Componente | Licencia | Uso |
+|---|---|---|
+| pytest | MIT | Tests |
+| ruff | MIT | Lint/format |
+| mypy | MIT | Tipado |
+| hatchling | MIT | Build del paquete |
+| pyarrow | Apache-2.0 | Extracción puntual de FLEURS; no runtime |
+
+## 3. Referencia de calidad (entorno separado, no runtime)
+
+| Componente | Licencia | Uso |
+|---|---|---|
+| PyTorch | BSD-3-Clause | Referencia/inferencia |
+| transformers | Apache-2.0 | Referencia |
+| soundfile | BSD-3-Clause | Carga de audio en referencia |
+| libsndfile | LGPL-2.1 | Dependencia de soundfile |
+| soxr / libsoxr | LGPL-2.1 | Resampling de referencia |
+
+Este entorno no se distribuye en M1; si se empaqueta, revisar LGPL (enlace dinámico,
+atribución y posibilidad de sustituir la biblioteca).
+
+## 4. Datos
+
+| Dataset | Licencia | Uso | Obligaciones |
+|---|---|---|---|
+| FLEURS (`google/fleurs`, `es_419`) | CC-BY-4.0 | Evaluación WER | Atribución a Google/FLEURS |
+| Audio del repo del modelo | Apache-2.0 | Clips de prueba | Aviso de licencia |
+| MUSAN (previsto M4) | CC-BY-4.0 | Ruido | Atribución |
+| Common Voice (previsto M4) | CC0 | Acentos | Ninguna |
+| AMI (previsto M4) | CC-BY-4.0 | Conversaciones | Atribución |
+
+No se publican audios privados. Los clips de M1 son públicos y se referencian por hash
+y nombre; no se copian al repositorio.
+
+## 5. Riesgos abiertos
+
+1. **FFmpeg GPL** en el build del host: decide el modelo de distribución de M7.
+2. **CrispASR MIT** permite uso comercial; conservar avisos.
+3. **Modelos Apache-2.0**: permiten uso comercial; no implican endoso de Cohere.
+4. **Datasets**: FLEURS/AMI/MUSAN requieren atribución; no redistribuir audio sin
+   revisar.
+5. **Diarización futura**: pyannote y modelos asociados tienen condiciones propias;
+   revisar antes de M6.
+
+## 6. Verificación
+
+- `pyproject.toml` no declara dependencias de runtime.
+- `pip list` del entorno de la app solo contiene el proyecto y herramientas de
+  desarrollo.
+- Antes de M7: inventario generado automáticamente y revisión de FFmpeg LGPL/GPL.

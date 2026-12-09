@@ -13,6 +13,9 @@ registradas en ADR. Q-07 a Q-15 se resuelven durante M1–M4 con evidencia exper
 | Q-04 | ROCm/vLLM primero; Vulkan como alternativa; GPU no bloqueante | ADR 0002, ADR 0004 |
 | Q-05 | Intel Arc fuera del soporte obligatorio; pruebas exploratorias permitidas | ADR 0002 |
 | Q-06 | Contrato OpenAI estricto: 422 para capacidades no soportadas | ADR 0002, ADR 0005 |
+| Q-08 | Retención: audio 24 h, transcripciones 30 d, artefactos 7 d, temporales al terminar | ADR 0007 |
+| Q-09 | API keys Argon2id con scopes; sin auth solo en loopback | ADR 0008 |
+| Q-10 | Límites: 1 GB / 4 h, streaming, limpieza y admisión | ADR 0009 |
 
 Cada sección conserva el contexto y las opciones originales para trazabilidad; la
 decisión está al final de cada una.
@@ -159,11 +162,12 @@ consigue simulando capacidades que el modelo no posee.
 de M1 demuestre que Q4_K no degrada el WER en español técnico. La decisión se registra
 con datos, no por intuición.
 
-**Evidencia M1 (2026-12-08, 3 clips FLEURS es):** Q4_K obtuvo el mismo WER agregado
-(2,33 %), ~42 % menos RSS (585 MB frente a 1 007 MB) y RTFx equivalente dentro del
-ruido. La muestra es demasiado pequeña y no cubre jerga IT; se mantiene Q8_0 como
-default y Q4_K como candidato para el servicio permanente si M4 lo confirma.
-Ver [docs/benchmarks/m1.md](benchmarks/m1.md).
+**Evidencia M1 (2026-12-08, 3 clips FLEURS es para Q4_K; 5 para Q8_0):** Q4_K obtuvo el
+mismo WER que Q8_0 en los 3 clips comparados (2,33 %), ~42 % menos RSS (585 MB frente
+a 1 007 MB) y RTFx equivalente dentro del ruido. Q8_0, sobre 5 clips, da 4,62 %. La
+muestra es pequeña, Q4_K no se extendió a los clips 4–5 y no cubre jerga IT; se
+mantiene Q8_0 como default y Q4_K como candidato para el servicio permanente si M4 lo
+confirma. Ver [docs/benchmarks/m1.md](benchmarks/m1.md).
 
 **Bloquea:** valores por defecto de M2 (se resuelve con evidencia de M1).
 
@@ -177,7 +181,11 @@ Ver [docs/benchmarks/m1.md](benchmarks/m1.md).
 **Recomendación.** A, configurable. Es un equilibrio entre privacidad (audio es lo más
 sensible) e historial útil. El usuario debe poder cambiarlo y verlo en la UI.
 
-**Bloquea:** M2 (modelo de datos y limpieza).
+**Resuelta (2026-12-09).** Se aprueba A con los plazos y reglas de ADR 0007:
+audio 24 h, transcripciones 30 días, artefactos 7 días, temporales al terminar,
+todo configurable, borrado manual, activos exentos y persistencia tras reinicios.
+
+**Bloquea:** M2 (resuelta).
 
 ### Q-09 — Autenticación
 
@@ -189,7 +197,11 @@ sensible) e historial útil. El usuario debe poder cambiarlo y verlo en la UI.
 
 **Recomendación.** A. B es aceptable solo en local; C es M6+.
 
-**Bloquea:** M2.
+**Resuelta (2026-12-09).** Se aprueba A: API keys con scopes `read`/`write`/`admin`,
+Argon2id, clave visible una vez, revocación y rotación, sin auth solo en loopback.
+Sin OIDC ni RBAC complejo en M2. Ver ADR 0008.
+
+**Bloquea:** M2 (resuelta).
 
 ### Q-10 — Límites por defecto de subida
 
@@ -201,7 +213,11 @@ sensible) e historial útil. El usuario debe poder cambiarlo y verlo en la UI.
 **Recomendación.** A, con rechazo temprano por `Content-Length` y comprobación real con
 `ffprobe`. Ajustar tras medir el disco y la RAM.
 
-**Bloquea:** M2.
+**Resuelta (2026-12-09).** Se aprueba A: 1 GB y 4 h configurables, validación temprana
+y durante la recepción, streaming sin cargar en RAM, limpieza de parciales y límites
+de concurrencia/cola. Ver ADR 0009.
+
+**Bloquea:** M2 (resuelta).
 
 ### Q-11 — Precisión de timestamps exigida
 
@@ -284,18 +300,18 @@ etiquetado (dominio sintético). Nunca publicar audio privado.
 
 ## Estado de aprobación
 
-**M0 cerrado el 2026-12-08.** Q-01 a Q-06 resueltas y registradas en ADR 0002–0005.
-M1 autorizado con alcance CPU-only; M2 queda bloqueado hasta revisar los resultados de
-M1.
+**M0 cerrado (2026-12-08); M1 cerrado (2026-12-09).** Q-01 a Q-10 resueltas y
+registradas en ADR 0002–0010. M2 autorizado y en ejecución; no se publica sin revisión.
 
-Pendiente con evidencia:
+Pendiente:
 
-- **Q-07** (cuantización por defecto): se decide con el benchmark de M1.
+- **Q-07** (cuantización por defecto): Q8_0 provisional; Q4_K con evidencia en 3 clips.
+  Se decide con M4 y el set técnico.
 - **Q-11** (precisión de timestamps): provisional 10 ms donde esté disponible; se
   confirma en M2/M3.
 - **Q-12** (gestión de procesos): provisional A (solo conexión) en M1/M2.
-- **Q-08, Q-09, Q-10** (retención, auth, límites): requieren aprobación antes de M2.
-- **Q-13, Q-14, Q-15**: se trabajan en M4 con datasets y alineaciones propias.
+- **Q-13, Q-14, Q-15**: M4, con datasets y alineaciones propias
+  (`docs/experimental_debt.md`).
 
-Las decisiones con impacto significativo en producto (retención, auth, límites)
-requieren aprobación explícita del propietario.
+Las decisiones con impacto significativo en producto se registran como ADR y requieren
+aprobación explícita.

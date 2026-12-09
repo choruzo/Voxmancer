@@ -26,7 +26,8 @@ def extract_pcm(
     """Decode ``src`` to a PCM WAV at ``dst`` and return ``dst``.
 
     Raises ``InvalidAudioError`` when ffmpeg fails or times out, or when the
-    resulting file is missing or too small to be a WAV.
+    resulting file is missing or too small to be a WAV. A failed extraction
+    removes a partial ``dst``; callers must treat ``dst`` as a scratch path.
     """
     if sample_rate <= 0 or channels <= 0:
         raise InvalidAudioError("sample rate and channel count must be positive")
@@ -52,25 +53,29 @@ def extract_pcm(
         str(dst),
     ]
     try:
-        completed = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise InvalidAudioError("audio extraction timed out") from exc
-    except OSError as exc:
-        raise InvalidAudioError("audio extraction could not run") from exc
+        try:
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise InvalidAudioError("audio extraction timed out") from exc
+        except OSError as exc:
+            raise InvalidAudioError("audio extraction could not run") from exc
 
-    if completed.returncode != 0:
-        raise InvalidAudioError("audio could not be decoded")
-    if not dst.exists():
-        raise InvalidAudioError("audio extraction produced no output")
-    if dst.stat().st_size <= _WAV_HEADER_BYTES:
-        raise InvalidAudioError("audio extraction produced an empty stream")
-    return dst
+        if completed.returncode != 0:
+            raise InvalidAudioError("audio could not be decoded")
+        if not dst.exists():
+            raise InvalidAudioError("audio extraction produced no output")
+        if dst.stat().st_size <= _WAV_HEADER_BYTES:
+            raise InvalidAudioError("audio extraction produced an empty stream")
+        return dst
+    except InvalidAudioError:
+        dst.unlink(missing_ok=True)
+        raise
 
 
 def enforce_limits(
