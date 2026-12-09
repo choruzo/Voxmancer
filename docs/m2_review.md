@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-12-09
 **Base revisada:** `55ef99a`, `e6a9268`, `c9ccf37`
-**Commit M2.13:** `03b421c` (local; **no publicado**)
+**Commits M2.13:** `03b421c` y `6eb0408` (locales; **no publicados**)
 **Estado:** correcciones bloqueantes resueltas, adicionales implementadas o
 justificadas; pendiente de revisión final del propietario.
 
