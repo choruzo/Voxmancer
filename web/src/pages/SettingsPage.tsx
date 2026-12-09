@@ -18,7 +18,7 @@ export function SettingsPage() {
   const api = useApi();
   const { baseUrl, setBaseUrl } = useConnection();
   const { apiKey, setApiKey, clearApiKey } = useAuth();
-  const { system, refresh, error } = useBackend();
+  const { system, error } = useBackend();
   const { theme, setTheme } = useTheme();
   const [backend, setBackend] = useState(baseUrl);
   const [key, setKey] = useState("");
@@ -101,14 +101,12 @@ export function SettingsPage() {
     setBaseUrl(backend);
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2500);
-    void refresh();
   };
 
   const saveKey = (event: FormEvent) => {
     event.preventDefault();
     setApiKey(key);
     setKey("");
-    void refresh();
   };
 
   return (

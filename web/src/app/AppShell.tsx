@@ -64,7 +64,7 @@ function ThemeToggle() {
 function KeyGate() {
   const { setApiKey } = useAuth();
   const { baseUrl, setBaseUrl } = useConnection();
-  const { refresh, status } = useBackend();
+  const { status } = useBackend();
   const [value, setValue] = useState("");
   const [backend, setBackend] = useState(baseUrl);
   const [attempted, setAttempted] = useState(false);
@@ -74,7 +74,9 @@ function KeyGate() {
     setAttempted(true);
     setBaseUrl(backend);
     setApiKey(value);
-    void refresh();
+    // The API provider recreates the client with the new key; its effect
+    // performs the revalidation. Calling refresh() here would use the stale,
+    // key-less client and its 401 would clear the key we just stored.
   };
 
   return (
