@@ -6,13 +6,14 @@ Self-hosted, privacy-first speech-to-text engine. Voxmancer runs open-weight ASR
 models entirely on your own hardware: no cloud API, no telemetry, no audio leaving
 the machine.
 
-> **Status: M1 complete; M2 hardened and pending final review.** The CLI and the
-> HTTP API run Cohere Transcribe 2.0 Nano (GGUF Q8_0) through CrispASR on CPU, with
-> word-level timestamps, a persistent scheduler, API keys, retention and exports.
-> M2.13 resolved the review findings R01–R22; M2 is closed and authorized for
-> publication. The web interface (M3) is developed locally and not published
-> without review. The web UI is M3. See [`docs/m1_closure.md`](docs/m1_closure.md),
-> [`docs/m2_review.md`](docs/m2_review.md) and
+> **Status: M1 complete, M2 closed, M3 web interface in local development.** The
+> CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF Q8_0) through CrispASR
+> on CPU, with word-level timestamps, a persistent scheduler, API keys, retention
+> and exports. M2.13 resolved the review findings R01–R22. The React web interface
+> is M3 and is not published without review. See
+> [`docs/m1_closure.md`](docs/m1_closure.md),
+> [`docs/m2_review.md`](docs/m2_review.md),
+> [`docs/m3_plan.md`](docs/m3_plan.md) and
 > [`docs/project_status.md`](docs/project_status.md).
 
 ## What it is meant to be
@@ -85,6 +86,27 @@ curl -F "file=@speech.wav" -F "language=es" \
   http://127.0.0.1:8080/api/v1/jobs
 ```
 
+### Web interface (M3, local)
+
+The React app lives in `web/`. It uses the OpenAPI contract, keeps the API key in
+`sessionStorage` and loads no external resources.
+
+```bash
+cd web
+npm ci
+npm run dev        # http://127.0.0.1:5173 with a proxy to 127.0.0.1:8080
+```
+
+For a single-process, same-origin deployment:
+
+```bash
+cd web && npm run build
+cd ..
+VOXMANCER_WEB_DIR="$PWD/web/dist" .venv/bin/python -m voxmancer serve
+```
+
+Details: [`web/README.md`](web/README.md).
+
 Loopback needs no key by default. For a network bind, configure auth and create a key:
 
 ```bash
@@ -130,12 +152,13 @@ see [Q-01](docs/open_questions.md).
 | [docs/m1_closure.md](docs/m1_closure.md) | M1 audit, acceptance criteria status and evidence |
 | [docs/m2_plan.md](docs/m2_plan.md) | M2 subtasks and acceptance criteria |
 | [docs/m2_review.md](docs/m2_review.md) | M2.13 hardening findings and evidence |
+| [docs/m3_plan.md](docs/m3_plan.md) | M3 web subtasks and acceptance criteria |
 | [docs/openapi.json](docs/openapi.json) | Versioned OpenAPI 3.1 document |
 | [docs/experimental_debt.md](docs/experimental_debt.md) | Deferred experiments with exit criteria |
 | [docs/licenses.md](docs/licenses.md) | Dependency, model and dataset licence inventory |
 | [docs/benchmarks/m1.md](docs/benchmarks/m1.md) | First CPU benchmark results and limitations |
 | [docs/adr/0001-project-scope.md](docs/adr/0001-project-scope.md) | Scope decision record |
-| [docs/adr/](docs/adr/) | ADRs 0001–0010 (scope, approvals, stack, inference, API, hardware, retention, auth, limits, closure) |
+| [docs/adr/](docs/adr/) | ADRs 0001–0011 (scope, approvals, stack, inference, API, hardware, retention, auth, limits, closure, web API) |
 | [AGENTS.md](AGENTS.md) | Working rules for development agents |
 
 ## Requirements (M2)
@@ -146,6 +169,7 @@ see [Q-01](docs/open_questions.md).
 - Python API dependencies from `pyproject.toml` (`pip install -e ".[dev]"`).
 - CrispASR v0.8.57 CPU binary (MIT), from its GitHub releases.
 - Cohere Transcribe 2.0 Nano GGUF (Apache-2.0); Q8_0 is the current default.
+- Node LTS and npm for the M3 web build (not needed for the API or CLI).
 
 The M1 CLI has no third-party runtime dependency. M2 adds FastAPI, SQLAlchemy,
 Alembic, Argon2id and Prometheus client. `pytest`, `ruff` and `mypy` are development
