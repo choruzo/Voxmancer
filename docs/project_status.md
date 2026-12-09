@@ -133,26 +133,30 @@ Detalle, limitaciones y crítica: [docs/benchmarks/m1.md](benchmarks/m1.md).
 - Bootstrap, set técnico, 2B y energía: [docs/experimental_debt.md](experimental_debt.md).
 - Repetir benchmarks en el host objetivo cuando exista.
 
-## 7. M2 — en ejecución
+## 7. M2 — implementado, pendiente de revisión
 
 Plan y criterios: [docs/m2_plan.md](m2_plan.md).
 
-| Subtarea | Estado |
-|---|---|
-| M2.1 App/config/errores/health | Pendiente |
-| M2.2 SQLAlchemy + Alembic + SQLite WAL | Pendiente |
-| M2.3 Máquina de estados | Pendiente |
-| M2.4 Ingesta y límites | Pendiente |
-| M2.5 Registro de motores | Pendiente |
-| M2.6 Gestor de trabajos | Pendiente |
-| M2.7 Auth API keys | Pendiente |
-| M2.8 API de jobs | Pendiente |
-| M2.9 Endpoint OpenAI | Pendiente |
-| M2.10 Retención | Pendiente |
-| M2.11 Métricas | Pendiente |
-| M2.12 Pruebas y docs | Pendiente |
+| Subtarea | Estado | Evidencia |
+|---|---|---|
+| M2.1 App/config/errores/health | ✅ | `api/app.py`, `/health`, `/ready`, tests |
+| M2.2 SQLAlchemy + Alembic + SQLite WAL | ✅ | `models_db.py`, `migrations/`, `alembic check` limpio |
+| M2.3 Máquina de estados | ✅ | `jobs/state.py` + tests de transiciones |
+| M2.4 Ingesta y límites | ✅ | `storage.py`, streaming, 413/422, limpieza de parciales |
+| M2.5 Registro de motores | ✅ | `engines/registry.py`, `FakeEngine`, capacidades |
+| M2.6 Gestor de trabajos | ✅ | cola persistente, backpressure, recuperación, cancelación |
+| M2.7 Auth API keys | ✅ | Argon2id, scopes, revocación/rotación, loopback/red |
+| M2.8 API de jobs | ✅ | crear/listar/consultar/cancelar/borrar/exportar |
+| M2.9 Endpoint OpenAI | ✅ | reglas ADR 0005 + formatos + 422 |
+| M2.10 Retención | ✅ | barrido TTL, activos exentos, borrado manual |
+| M2.11 Métricas | ✅ básicas | `/metrics` Prometheus |
+| M2.12 Pruebas y docs | 🔄 | 68 tests; OpenAPI; revisión pendiente |
 
-M2 no se publica sin revisión del propietario. No se inicia M3.
+**Estado:** implementación local terminada; **no publicada**. Queda la revisión del
+propietario, la prueba manual de `voxmancer serve` y las limitaciones documentadas
+(cancelación de un CLI en vuelo, idempotencia de subidas, progreso intermedio).
+
+M2 no se publica sin revisión. No se inicia M3.
 
 ## 8. Bloqueos
 
@@ -186,3 +190,4 @@ M2 no se publica sin revisión del propietario. No se inicia M3.
 | 2026-12-08 | Confirmado que la R9700 es hardware futuro; M1 pasa a CPU-only. |
 | 2026-12-08 | M1 core: audio, adaptador CrispASR, exportadores, CLI y benchmark; primer resultado CPU. |
 | 2026-12-09 | Q-08..Q-10 aprobadas; auditoría de M1 superada; M1 cerrado y M2 iniciado. |
+| 2026-12-09 | M2 implementado: API, SQLite/Alembic, cola, auth, retención y métricas (68 tests). |

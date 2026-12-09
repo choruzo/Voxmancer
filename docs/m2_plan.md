@@ -1,7 +1,34 @@
 # Plan de M2 — Backend, API y trabajos
 
-**Estado:** aprobado por el propietario; en ejecución tras el cierre de M1.
+**Estado:** implementado localmente el 2026-12-09; **pendiente de revisión**.
 **Restricción:** M2 no se publica sin revisión. Nada de M3 hasta autorización.
+
+## 0. Estado de implementación
+
+| Subtarea | Estado |
+|---|---|
+| M2.1 App/config/health | ✅ |
+| M2.2 SQLAlchemy + Alembic (migración inicial, `alembic check` limpio) | ✅ |
+| M2.3 Máquina de estados (8 estados, transiciones persistidas) | ✅ |
+| M2.4 Ingesta streaming, límites, ffprobe, limpieza | ✅ |
+| M2.5 Registro de motores + motor falso | ✅ |
+| M2.6 Cola persistente, workers, backpressure, recuperación, cancelación | ✅ |
+| M2.7 API keys Argon2id, scopes, revocación/rotación, loopback/red | ✅ |
+| M2.8 API de jobs (crear/listar/ver/cancelar/borrar/exportar) | ✅ |
+| M2.9 Endpoint OpenAI + reglas ADR 0005 | ✅ |
+| M2.10 Retención y borrado manual | ✅ |
+| M2.11 `/metrics` Prometheus básico | ✅ |
+| M2.12 Tests (68) y OpenAPI | 🔄 revisión pendiente |
+
+Limitaciones conocidas de M2:
+
+- La cancelación de un motor CLI en vuelo espera a que termine la inferencia; no se
+  afirma liberación inmediata (AC-09 sigue abierto).
+- No hay idempotencia de subidas ni progreso intermedio; se valoran en M3/M4.
+- El endpoint OpenAI ejecuta el job de forma síncrona (sin cola) para responder en la
+  misma petición; los ficheros largos deben usar `/api/v1/jobs`.
+- No hay SSE de progreso; el estado se consulta por polling.
+- Las métricas de VRAM/energía quedan para M4.
 
 ## 1. Objetivo
 

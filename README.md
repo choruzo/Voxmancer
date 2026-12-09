@@ -6,11 +6,12 @@ Self-hosted, privacy-first speech-to-text engine. Voxmancer runs open-weight ASR
 models entirely on your own hardware: no cloud API, no telemetry, no audio leaving
 the machine.
 
-> **Status: M1 complete (CPU proof of concept), M2 in progress.** The M1 CLI
-> transcribes local files with CrispASR + Cohere Transcribe 2.0 Nano (GGUF Q8_0) on
-> CPU, with word-level timestamps and TXT/JSON/SRT/VTT/Markdown exports. The HTTP
-> API, job queue and web UI are being built in M2/M3. See
-> [`docs/m1_closure.md`](docs/m1_closure.md) and
+> **Status: M1 complete, M2 implemented locally and pending review.** The CLI and
+> the HTTP API run Cohere Transcribe 2.0 Nano (GGUF Q8_0) through CrispASR on CPU,
+> with word-level timestamps, persistent jobs, API keys, retention and exports. The
+> public M2 release waits for owner review; the web UI is M3. See
+> [`docs/m1_closure.md`](docs/m1_closure.md),
+> [`docs/m2_plan.md`](docs/m2_plan.md) and
 > [`docs/project_status.md`](docs/project_status.md).
 
 ## What it is meant to be
@@ -57,6 +58,36 @@ It returns a normalized result with segments, 10 ms word timestamps and engine
 metadata. `--format` accepts `json`, `txt`, `srt`, `vtt` and `md`. The engine runs
 out of process; the application never imports torch or ggml.
 
+### HTTP API (M2, local)
+
+```bash
+# Fake engine, no model needed (development/tests)
+VOXMANCER_ENGINE=fake voxmancer serve
+
+# Real CPU engine
+VOXMANCER_ENGINE=crispasr-cli \
+VOXMANCER_CRISPASR_BIN=/path/to/crispasr \
+VOXMANCER_CRISPASR_MODEL=/path/to/cohere-transcribe-2-nano-q8_0.gguf \
+voxmancer serve
+```
+
+Then:
+
+```bash
+curl -F "file=@speech.wav" -F "language=es" \
+  http://127.0.0.1:8080/v1/audio/transcriptions -F "model=cohere-transcribe-2.0-nano"
+
+curl -F "file=@speech.wav" -F "language=es" \
+  http://127.0.0.1:8080/api/v1/jobs
+```
+
+Loopback needs no key by default. For a network bind, configure auth and create a key:
+
+```bash
+VOXMANCER_HOST=0.0.0.0 VOXMANCER_AUTH_REQUIRED=true voxmancer keys create \
+  --name admin --scopes read,write,admin
+```
+
 First measured result on the current CPU host (not the target hardware): 11.5–13.0×
 real time, ~1.0 GB RSS, aggregate WER 4.62 % on five FLEURS Spanish clips, with text
 and timestamps identical to the Transformers reference on the three clips compared.
@@ -101,16 +132,18 @@ see [Q-01](docs/open_questions.md).
 | [docs/adr/](docs/adr/) | ADRs 0001–0010 (scope, approvals, stack, inference, API, hardware, retention, auth, limits, closure) |
 | [AGENTS.md](AGENTS.md) | Working rules for development agents |
 
-## Requirements (M1)
+## Requirements (M2)
 
 - Linux x86_64.
 - Python 3.11+ (target 3.12).
 - `ffmpeg` / `ffprobe` 6.1 or newer.
+- Python API dependencies from `pyproject.toml` (`pip install -e ".[dev]"`).
 - CrispASR v0.8.57 CPU binary (MIT), from its GitHub releases.
 - Cohere Transcribe 2.0 Nano GGUF (Apache-2.0); Q8_0 is the current default.
 
-The runtime CLI has no third-party Python dependency. `pytest`, `ruff` and `mypy` are
-development extras.
+The M1 CLI has no third-party runtime dependency. M2 adds FastAPI, SQLAlchemy,
+Alembic, Argon2id and Prometheus client. `pytest`, `ruff` and `mypy` are development
+extras.
 
 ## Licence
 

@@ -1,0 +1,130 @@
+"""M2 application settings.
+
+All values are configurable through ``VOXMANCER_*`` environment variables and
+validated at startup. No secrets belong here.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from pathlib import Path
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+
+def is_loopback(host: str) -> bool:
+    if host in LOOPBACK_HOSTS:
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="VOXMANCER_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    data_dir: Path = Path("data")
+    host: str = "127.0.0.1"
+    port: int = 8080
+    log_level: str = "info"
+
+    # None means "required unless bound to loopback".
+    auth_required: bool | None = None
+
+    max_upload_bytes: int = 1_000_000_000
+    max_duration_s: float = 4 * 3600
+    max_pending_jobs: int = 32
+    max_concurrent_jobs: int = 1
+    inference_timeout_s: float = 3600
+
+    retention_audio_s: int = 24 * 3600
+    retention_transcript_s: int = 30 * 24 * 3600
+    retention_artifact_s: int = 7 * 24 * 3600
+    retention_sweep_s: int = 300
+
+    engine: str = "fake"
+    fake_delay_s: float = 0.0
+    fake_fail: bool = False
+    crispasr_bin: Path | None = None
+    crispasr_model: Path | None = None
+    crispasr_threads: int = 4
+
+    @field_validator("max_upload_bytes", "max_pending_jobs", "max_concurrent_jobs")
+    @classmethod
+    def _positive_int(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("must be positive")
+        return value
+
+    @field_validator("max_duration_s", "inference_timeout_s")
+    @classmethod
+    def _positive_float(cls, value: float) -> float:
+        if value <= 0:
+            raise ValueError("must be positive")
+        return value
+
+    @field_validator("retention_audio_s", "retention_transcript_s", "retention_artifact_s")
+    @classmethod
+    def _non_negative(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("must be zero or positive")
+        return value
+
+    @model_validator(mode="after")
+    def _auth_policy(self) -> Settings:
+        if not is_loopback(self.host) and self.auth_required is False:
+            raise ValueError(
+                "auth_required=false is only allowed when bound to loopback; "
+                "refusing to start an unauthenticated network service"
+            )
+        return self
+
+    @property
+    def auth_is_required(self) -> bool:
+        if self.auth_required is not None:
+            return self.auth_required
+        return not is_loopback(self.host)
+
+    @property
+    def database_url(self) -> str:
+        return f"sqlite+aiosqlite:///{self.data_dir / 'voxmancer.db'}"
+
+    @property
+    def sync_database_url(self) -> str:
+        return f"sqlite:///{self.data_dir / 'voxmancer.db'}"
+
+    @property
+    def audio_dir(self) -> Path:
+        return self.data_dir / "audio"
+
+    @property
+    def work_dir(self) -> Path:
+        return self.data_dir / "work"
+
+    @property
+    def artifact_dir(self) -> Path:
+        return self.data_dir / "artifacts"
+
+    @property
+    def tmp_dir(self) -> Path:
+        return self.data_dir / "tmp"
+
+    def ensure_dirs(self) -> None:
+        for path in (self.data_dir, self.audio_dir, self.work_dir, self.artifact_dir, self.tmp_dir):
+            path.mkdir(parents=True, exist_ok=True)
+
+
+def get_settings() -> Settings:
+    return Settings()
+
+
+__all__ = ["Settings", "get_settings", "is_loopback", "LOOPBACK_HOSTS", "Field"]

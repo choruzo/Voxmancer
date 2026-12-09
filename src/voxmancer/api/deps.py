@@ -1,0 +1,91 @@
+"""FastAPI dependencies: sessions, engines, auth."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import cast
+
+from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from voxmancer.engines.registry import EngineRegistry
+from voxmancer.jobs.manager import JobManager
+from voxmancer.models_db import ApiKey
+from voxmancer.security import SCOPES, scopes_satisfy, verify_key
+from voxmancer.settings import Settings
+
+
+@dataclass(frozen=True)
+class Principal:
+    id: str
+    scopes: frozenset[str]
+
+
+async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+    async with request.app.state.sessionmaker() as session:
+        yield session
+
+
+def get_settings(request: Request) -> Settings:
+    return cast(Settings, request.app.state.settings)
+
+
+def get_registry(request: Request) -> EngineRegistry:
+    return cast(EngineRegistry, request.app.state.registry)
+
+
+def get_manager(request: Request) -> JobManager:
+    return cast(JobManager, request.app.state.manager)
+
+
+def _extract_key(request: Request) -> str | None:
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return request.headers.get("x-api-key")
+
+
+async def _authenticate(request: Request, session: AsyncSession, settings: Settings) -> Principal:
+    if not settings.auth_is_required:
+        return Principal("local", frozenset(SCOPES))
+
+    full_key = _extract_key(request)
+    if not full_key:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="missing API key",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    prefix = full_key[:12]
+    key = await session.scalar(select(ApiKey).where(ApiKey.prefix == prefix))
+    if key is None or key.revoked_at is not None or not verify_key(full_key, key.key_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="invalid or revoked API key",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    key.last_used_at = datetime.now(UTC)
+    await session.commit()
+    scopes = frozenset(part for part in key.scopes.split(",") if part)
+    return Principal(key.id, scopes)
+
+
+def require_scope(scope: str) -> Callable[..., Awaitable[Principal]]:
+    async def dependency(
+        request: Request,
+        session: AsyncSession = Depends(get_session),
+        settings: Settings = Depends(get_settings),
+    ) -> Principal:
+        principal = await _authenticate(request, session, settings)
+        if not scopes_satisfy(principal.scopes, scope):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"scope '{scope}' required",
+            )
+        return principal
+
+    return dependency

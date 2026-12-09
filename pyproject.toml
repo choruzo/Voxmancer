@@ -10,19 +10,31 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Voxmancer contributors" }]
-dependencies = []
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "sqlalchemy[asyncio]>=2.0.36",
+  "alembic>=1.14",
+  "aiosqlite>=0.20",
+  "pydantic-settings>=2.6",
+  "python-multipart>=0.0.12",
+  "argon2-cffi>=23.1",
+  "prometheus-client>=0.21",
+  "httpx>=0.27",
+]
 
 [project.scripts]
 voxmancer = "voxmancer.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.24"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/voxmancer"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "-q"
 markers = [
@@ -36,6 +48,9 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/voxmancer/api/*.py" = ["B008"]
 
 [tool.mypy]
 python_version = "3.11"

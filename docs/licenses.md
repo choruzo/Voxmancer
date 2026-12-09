@@ -19,6 +19,22 @@ Nota: el build de Ubuntu tiene `--enable-gpl`. Voxmancer lo invoca como proceso 
 sistema, no lo redistribuye en M1. Para Docker/releases hay que elegir un build LGPL o
 asumir las obligaciones GPL.
 
+## 1.1. Dependencias Python de M2 (runtime de la API)
+
+| Componente | Licencia | Uso |
+|---|---|---|
+| FastAPI | MIT | API HTTP |
+| Uvicorn | BSD-3-Clause | Servidor ASGI |
+| SQLAlchemy | MIT | ORM y SQLite async |
+| Alembic | MIT | Migraciones |
+| aiosqlite | MIT | Driver SQLite async |
+| greenlet | MIT | Requisito de SQLAlchemy async |
+| pydantic / pydantic-settings | MIT | Esquemas y configuración |
+| python-multipart | Apache-2.0 | Subidas multipart |
+| argon2-cffi | MIT | Hash Argon2id |
+| prometheus-client | Apache-2.0 | Métricas |
+| httpx | BSD-3-Clause | Cliente HTTP y tests |
+
 ## 2. Desarrollo (no runtime)
 
 | Componente | Licencia | Uso |

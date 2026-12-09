@@ -1,0 +1,776 @@
+"""FastAPI application for M2."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Query,
+    Request,
+    UploadFile,
+)
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from voxmancer import __version__
+from voxmancer.api.deps import (
+    Principal,
+    get_manager,
+    get_registry,
+    get_session,
+    get_settings,
+    require_scope,
+)
+from voxmancer.api.errors import APIError, install_error_handlers
+from voxmancer.api.schemas import (
+    CapabilitiesOut,
+    JobCreated,
+    JobList,
+    JobOut,
+    KeyCreate,
+    KeyCreated,
+    KeyOut,
+    ResultOut,
+    SegmentOut,
+    WordOut,
+)
+from voxmancer.db import create_engine, create_sessionmaker, init_db
+from voxmancer.engines.registry import EngineNotFound, EngineRegistry, build_registry
+from voxmancer.export.writers import to_json, to_markdown, to_srt, to_txt, to_vtt
+from voxmancer.jobs.manager import JobManager
+from voxmancer.jobs.state import ACTIVE_STATUSES, InvalidTransition, JobStatus
+from voxmancer.models import (
+    EngineInfo,
+    Segment,
+    TranscriptionResult,
+    UnsupportedLanguageError,
+    Word,
+    WordTimestampsInfo,
+)
+from voxmancer.models_db import ApiKey, Artifact, AudioAsset, Job
+from voxmancer.models_db import Segment as DbSegment
+from voxmancer.models_db import Word as DbWord
+from voxmancer.retention import run_sweeper
+from voxmancer.security import generate_key, hash_key, parse_scopes
+from voxmancer.settings import Settings
+from voxmancer.storage import PayloadTooLarge, StoredUpload, store_upload
+
+log = logging.getLogger(__name__)
+
+WRITE = require_scope("write")
+READ = require_scope("read")
+ADMIN = require_scope("admin")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    app = FastAPI(title="Voxmancer", version=__version__, docs_url="/docs", redoc_url=None)
+    app.state.settings = settings or Settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        cfg: Settings = app.state.settings
+        cfg.ensure_dirs()
+        engine = create_engine(cfg)
+        sessionmaker = create_sessionmaker(engine)
+        await init_db(engine)
+        registry = build_registry(cfg)
+        manager = JobManager(cfg, sessionmaker, registry)
+        app.state.db_engine = engine
+        app.state.sessionmaker = sessionmaker
+        app.state.registry = registry
+        app.state.manager = manager
+
+        if cfg.auth_is_required:
+            async with sessionmaker() as session:
+                count = await session.scalar(select(func.count()).select_from(ApiKey))
+            if not count:
+                raise RuntimeError(
+                    "authentication is required but no API keys exist; "
+                    "create one with: voxmancer keys create --name admin --scopes read,write,admin"
+                )
+
+        await manager.start()
+        sweeper = asyncio.create_task(run_sweeper(sessionmaker, cfg), name="retention-sweeper")
+        app.state.sweeper = sweeper
+        try:
+            yield
+        finally:
+            sweeper.cancel()
+            await asyncio.gather(sweeper, return_exceptions=True)
+            await manager.stop()
+            await engine.dispose()
+
+    app.router.lifespan_context = lifespan
+    install_error_handlers(app)
+    _register_routes(app)
+    return app
+
+
+def _register_routes(app: FastAPI) -> None:
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/ready")
+    async def ready(
+        request: Request,
+        registry: EngineRegistry = Depends(get_registry),
+    ) -> JSONResponse:
+        engines: list[dict[str, Any]] = []
+        ok = True
+        for engine in registry.capabilities():
+            health: dict[str, Any] = {"ok": True}
+            implementation = registry.get(engine.id)
+            checker = getattr(implementation, "health", None)
+            if callable(checker):
+                health = dict(checker())
+            ok = ok and bool(health.get("ok", True))
+            engines.append({"id": engine.id, "health": health})
+        return JSONResponse(
+            status_code=200 if ok else 503,
+            content={"ready": ok, "engines": engines},
+        )
+
+    @app.get("/metrics")
+    async def metrics() -> Response:
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+    @app.get("/api/v1/engines", response_model=list[CapabilitiesOut])
+    async def list_engines(
+        registry: EngineRegistry = Depends(get_registry),
+        _: Principal = Depends(READ),
+    ) -> list[CapabilitiesOut]:
+        return [
+            CapabilitiesOut(
+                id=c.id,
+                models=list(c.models),
+                languages=list(c.languages),
+                transcript_modes=list(c.transcript_modes),
+                segment_timestamps=c.segment_timestamps,
+                word_timestamps=c.word_timestamps,
+                word_resolution_ms=c.word_resolution_ms,
+                native_streaming=c.native_streaming,
+                max_concurrency=c.max_concurrency,
+                device=c.device,
+            )
+            for c in registry.capabilities()
+        ]
+
+    @app.post("/api/v1/jobs", status_code=202, response_model=JobCreated)
+    async def create_job(
+        request: Request,
+        file: Annotated[UploadFile, File(...)],
+        engine_id: Annotated[str | None, Form()] = None,
+        model: Annotated[str | None, Form()] = None,
+        language: Annotated[str | None, Form()] = None,
+        transcript_mode: Annotated[str, Form()] = "verbatim",
+        word_timestamps: Annotated[bool, Form()] = True,
+        session: AsyncSession = Depends(get_session),
+        settings: Settings = Depends(get_settings),
+        registry: EngineRegistry = Depends(get_registry),
+        manager: JobManager = Depends(get_manager),
+        _: Principal = Depends(WRITE),
+    ) -> JobCreated:
+        await _ensure_capacity(session, settings)
+        job = await _create_job(
+            request=request,
+            file=file,
+            session=session,
+            settings=settings,
+            registry=registry,
+            engine_id=engine_id,
+            model=model,
+            language=language,
+            transcript_mode=transcript_mode,
+            word_timestamps=word_timestamps,
+        )
+        await session.commit()
+        await manager.enqueue(job.id)
+        return JobCreated(id=job.id, status=job.status)
+
+    @app.get("/api/v1/jobs", response_model=JobList)
+    async def list_jobs(
+        status_filter: Annotated[str | None, Query(alias="status")] = None,
+        limit: int = 50,
+        offset: int = 0,
+        session: AsyncSession = Depends(get_session),
+        _: Principal = Depends(READ),
+    ) -> JobList:
+        limit = max(1, min(limit, 200))
+        query = select(Job)
+        count_query = select(func.count()).select_from(Job)
+        if status_filter:
+            query = query.where(Job.status == status_filter)
+            count_query = count_query.where(Job.status == status_filter)
+        total = await session.scalar(count_query) or 0
+        rows = await session.scalars(
+            query.order_by(Job.created_at.desc()).offset(offset).limit(limit)
+        )
+        return JobList(items=[_job_out(job) for job in rows], total=int(total))
+
+    @app.get("/api/v1/jobs/{job_id}", response_model=JobOut)
+    async def get_job(
+        job_id: str,
+        session: AsyncSession = Depends(get_session),
+        _: Principal = Depends(READ),
+    ) -> JobOut:
+        return _job_out(await _get_job(session, job_id))
+
+    @app.get("/api/v1/jobs/{job_id}/result", response_model=ResultOut)
+    async def get_result(
+        job_id: str,
+        session: AsyncSession = Depends(get_session),
+        _: Principal = Depends(READ),
+    ) -> ResultOut:
+        job = await _get_job(session, job_id)
+        if JobStatus(job.status) is not JobStatus.COMPLETED:
+            raise APIError(409, "job_not_completed", "the job has not completed")
+        if job.result_expired:
+            raise APIError(410, "result_expired", "the transcript has expired")
+        return await _result_out(session, job)
+
+    @app.post("/api/v1/jobs/{job_id}/cancel", status_code=202, response_model=JobOut)
+    async def cancel_job(
+        job_id: str,
+        session: AsyncSession = Depends(get_session),
+        manager: JobManager = Depends(get_manager),
+        _: Principal = Depends(WRITE),
+    ) -> JobOut:
+        try:
+            await manager.cancel(job_id)
+        except LookupError as exc:
+            raise APIError(404, "job_not_found", "job not found") from exc
+        except InvalidTransition as exc:
+            raise APIError(409, "job_terminal", str(exc)) from exc
+        session.expire_all()
+        return _job_out(await _get_job(session, job_id))
+
+    @app.delete("/api/v1/jobs/{job_id}", status_code=204)
+    async def delete_job(
+        job_id: str,
+        session: AsyncSession = Depends(get_session),
+        _: Principal = Depends(WRITE),
+    ) -> Response:
+        job = await _get_job(session, job_id)
+        if JobStatus(job.status) in ACTIVE_STATUSES:
+            raise APIError(409, "job_active", "cannot delete an active job")
+        audio = await session.get(AudioAsset, job.audio_id)
+        artifacts = await session.scalars(select(Artifact).where(Artifact.job_id == job_id))
+        for artifact in artifacts:
+            Path(artifact.path).unlink(missing_ok=True)
+        if audio is not None and audio.path:
+            Path(audio.path).unlink(missing_ok=True)
+        await session.delete(job)
+        await session.flush()
+        if audio is not None:
+            await session.delete(audio)
+        await session.commit()
+        return Response(status_code=204)
+
+    @app.get("/api/v1/jobs/{job_id}/export/{fmt}")
+    async def export_job(
+        job_id: str,
+        fmt: str,
+        session: AsyncSession = Depends(get_session),
+        _: Principal = Depends(READ),
+    ) -> Response:
+        job = await _get_job(session, job_id)
+        if JobStatus(job.status) is not JobStatus.COMPLETED:
+            raise APIError(409, "job_not_completed", "the job has not completed")
+        result = await _build_result(session, job)
+        writers = {
+            "txt": (to_txt, "text/plain; charset=utf-8", "txt"),
+            "json": (to_json, "application/json", "json"),
+            "srt": (to_srt, "application/x-subrip; charset=utf-8", "srt"),
+            "vtt": (to_vtt, "text/vtt; charset=utf-8", "vtt"),
+            "md": (to_markdown, "text/markdown; charset=utf-8", "md"),
+        }
+        if fmt not in writers:
+            raise APIError(422, "unsupported_format", f"unknown export format '{fmt}'")
+        writer, media_type, extension = writers[fmt]
+        return Response(
+            writer(result),
+            media_type=media_type,
+            headers={"Content-Disposition": f'attachment; filename="{job.id}.{extension}"'},
+        )
+
+    @app.get("/api/v1/system")
+    async def system(
+        request: Request,
+        settings: Settings = Depends(get_settings),
+        registry: EngineRegistry = Depends(get_registry),
+        manager: JobManager = Depends(get_manager),
+        _: Principal = Depends(READ),
+    ) -> dict[str, Any]:
+        return {
+            "version": __version__,
+            "host": settings.host,
+            "auth_required": settings.auth_is_required,
+            "engines": registry.ids(),
+            "queue_depth": manager.queue.qsize(),
+            "limits": {
+                "max_upload_bytes": settings.max_upload_bytes,
+                "max_duration_s": settings.max_duration_s,
+                "max_pending_jobs": settings.max_pending_jobs,
+            },
+        }
+
+    # -- API keys -----------------------------------------------------
+
+    @app.post("/api/v1/keys", status_code=201, response_model=KeyCreated)
+    async def create_key(
+        payload: KeyCreate,
+        session: AsyncSession = Depends(get_session),
+        _: Principal = Depends(ADMIN),
+    ) -> KeyCreated:
+        scopes = parse_scopes(",".join(payload.scopes))
+        full_key, prefix = generate_key()
+        record = ApiKey(
+            id=uuid.uuid4().hex,
+            name=payload.name,
+            prefix=prefix,
+            key_hash=hash_key(full_key),
+            scopes=",".join(sorted(scopes)),
+        )
+        session.add(record)
+        await session.commit()
+        return KeyCreated(
+            id=record.id,
+            name=record.name,
+            key=full_key,
+            scopes=sorted(scopes),
+            created_at=record.created_at,
+        )
+
+    @app.get("/api/v1/keys", response_model=list[KeyOut])
+    async def list_keys(
+        session: AsyncSession = Depends(get_session),
+        _: Principal = Depends(ADMIN),
+    ) -> list[KeyOut]:
+        rows = await session.scalars(select(ApiKey).order_by(ApiKey.created_at.desc()))
+        return [
+            KeyOut(
+                id=key.id,
+                name=key.name,
+                scopes=sorted(part for part in key.scopes.split(",") if part),
+                created_at=key.created_at,
+                last_used_at=key.last_used_at,
+                revoked_at=key.revoked_at,
+            )
+            for key in rows
+        ]
+
+    @app.delete("/api/v1/keys/{key_id}", status_code=204)
+    async def revoke_key(
+        key_id: str,
+        session: AsyncSession = Depends(get_session),
+        _: Principal = Depends(ADMIN),
+    ) -> Response:
+        key = await session.get(ApiKey, key_id)
+        if key is None:
+            raise APIError(404, "key_not_found", "key not found")
+        key.revoked_at = datetime.now(UTC)
+        await session.commit()
+        return Response(status_code=204)
+
+    @app.post("/api/v1/keys/{key_id}/rotate", response_model=KeyCreated)
+    async def rotate_key(
+        key_id: str,
+        session: AsyncSession = Depends(get_session),
+        _: Principal = Depends(ADMIN),
+    ) -> KeyCreated:
+        old = await session.get(ApiKey, key_id)
+        if old is None:
+            raise APIError(404, "key_not_found", "key not found")
+        scopes = parse_scopes(old.scopes)
+        full_key, prefix = generate_key()
+        new = ApiKey(
+            id=uuid.uuid4().hex,
+            name=old.name,
+            prefix=prefix,
+            key_hash=hash_key(full_key),
+            scopes=old.scopes,
+        )
+        old.revoked_at = datetime.now(UTC)
+        session.add(new)
+        await session.commit()
+        return KeyCreated(
+            id=new.id,
+            name=new.name,
+            key=full_key,
+            scopes=sorted(scopes),
+            created_at=new.created_at,
+        )
+
+    # -- OpenAI-compatible transcription ------------------------------
+
+    @app.post("/v1/audio/transcriptions")
+    async def openai_transcriptions(
+        request: Request,
+        file: Annotated[UploadFile, File(...)],
+        model: Annotated[str, Form()],
+        language: Annotated[str | None, Form()] = None,
+        prompt: Annotated[str | None, Form()] = None,
+        hotwords: Annotated[str | None, Form()] = None,
+        temperature: Annotated[float, Form()] = 0.0,
+        response_format: Annotated[str, Form()] = "json",
+        stream: Annotated[bool, Form()] = False,
+        timestamp_granularities: Annotated[
+            list[str] | None, Form(alias="timestamp_granularities[]")
+        ] = None,
+        session: AsyncSession = Depends(get_session),
+        settings: Settings = Depends(get_settings),
+        registry: EngineRegistry = Depends(get_registry),
+        manager: JobManager = Depends(get_manager),
+        _: Principal = Depends(WRITE),
+    ) -> Response:
+        granularities = timestamp_granularities or []
+        engine, resolved_model = _resolve_engine(registry, None, model, language)
+        _validate_openai_params(
+            engine_id=engine.id,
+            prompt=prompt,
+            hotwords=hotwords,
+            temperature=temperature,
+            stream=stream,
+            response_format=response_format,
+            granularities=granularities,
+            supports_words=engine.capabilities.word_timestamps,
+        )
+        await _ensure_capacity(session, settings)
+        job = await _create_job(
+            request=request,
+            file=file,
+            session=session,
+            settings=settings,
+            registry=registry,
+            engine_id=engine.id,
+            model=resolved_model,
+            language=language,
+            transcript_mode="verbatim",
+            word_timestamps="word" in granularities,
+        )
+        await session.commit()
+        await manager.process_now(job.id)
+        await session.refresh(job)
+        if JobStatus(job.status) is JobStatus.FAILED:
+            code = job.error_code or "inference_error"
+            status_code = 504 if code == "engine_timeout" else 422
+            raise APIError(status_code, code, job.error_message or "inference failed")
+        if JobStatus(job.status) is not JobStatus.COMPLETED:
+            raise APIError(500, "job_not_completed", "transcription did not complete")
+        result = await _build_result(session, job)
+        return _format_openai(result, response_format, "word" in granularities)
+
+
+# -- helpers ----------------------------------------------------------
+
+
+async def _get_job(session: AsyncSession, job_id: str) -> Job:
+    job = await session.get(Job, job_id)
+    if job is None:
+        raise APIError(404, "job_not_found", "job not found")
+    return job
+
+
+async def _ensure_capacity(session: AsyncSession, settings: Settings) -> None:
+    count = await session.scalar(
+        select(func.count())
+        .select_from(Job)
+        .where(Job.status.in_([s.value for s in ACTIVE_STATUSES]))
+    )
+    if int(count or 0) >= settings.max_pending_jobs:
+        raise APIError(429, "queue_full", "the job queue is full; retry later")
+
+
+def _job_out(job: Job) -> JobOut:
+    return JobOut(
+        id=job.id,
+        status=job.status,
+        engine=job.engine_id,
+        model=job.model_id,
+        language=job.language,
+        transcript_mode=job.transcript_mode,
+        word_timestamps=job.word_timestamps,
+        progress=job.progress,
+        error_code=job.error_code,
+        error_message=job.error_message,
+        audio_duration_s=job.audio_duration_s,
+        rtf=job.rtf,
+        result_expired=job.result_expired,
+        created_at=job.created_at,
+        queued_at=job.queued_at,
+        started_at=job.started_at,
+        finished_at=job.finished_at,
+    )
+
+
+def _resolve_engine(
+    registry: EngineRegistry,
+    engine_id: str | None,
+    model: str | None,
+    language: str | None,
+) -> tuple[Any, str]:
+    try:
+        engine = registry.get(engine_id)
+    except EngineNotFound as exc:
+        raise APIError(422, "engine_unavailable", str(exc), "engine") from exc
+    caps = engine.capabilities
+    resolved = model or caps.models[0]
+    if resolved not in caps.models:
+        raise APIError(
+            422,
+            "unsupported_model",
+            f"model '{resolved}' is not available on engine '{caps.id}'",
+            "model",
+        )
+    if language is not None and language not in caps.languages:
+        raise UnsupportedLanguageError(f"language '{language}' is not supported", param="language")
+    return engine, resolved
+
+
+async def _create_job(
+    *,
+    request: Request,
+    file: UploadFile,
+    session: AsyncSession,
+    settings: Settings,
+    registry: EngineRegistry,
+    engine_id: str | None,
+    model: str | None,
+    language: str | None,
+    transcript_mode: str,
+    word_timestamps: bool,
+) -> Job:
+    engine, resolved_model = _resolve_engine(registry, engine_id, model, language)
+    if transcript_mode not in engine.capabilities.transcript_modes:
+        raise APIError(
+            422,
+            "unsupported_transcript_mode",
+            f"transcript mode '{transcript_mode}' is not supported",
+            "transcript_mode",
+        )
+    if word_timestamps and not engine.capabilities.word_timestamps:
+        raise APIError(
+            422,
+            "unsupported_timestamp_granularity",
+            "word timestamps are not supported by this engine",
+            "timestamp_granularities",
+        )
+
+    job_id = uuid.uuid4().hex
+    content_length = request.headers.get("content-length")
+    try:
+        stored: StoredUpload = await store_upload(
+            file,
+            asset_id=job_id,
+            settings=settings,
+            content_length=int(content_length) if content_length else None,
+        )
+    except PayloadTooLarge as exc:
+        raise APIError(413, exc.code, exc.message) from exc
+
+    audio = AudioAsset(
+        id=job_id,
+        sha256=stored.sha256,
+        path=str(stored.path),
+        display_name=stored.display_name,
+        mime=stored.mime,
+        size_bytes=stored.size_bytes,
+        duration_s=stored.duration_s,
+        sample_rate=stored.sample_rate,
+        channels=stored.channels,
+        expires_at=_expires(settings.retention_audio_s),
+    )
+    job = Job(
+        id=job_id,
+        audio_id=job_id,
+        status=JobStatus.QUEUED.value,
+        engine_id=engine.id,
+        model_id=resolved_model,
+        language=language,
+        transcript_mode=transcript_mode,
+        word_timestamps=word_timestamps,
+    )
+    session.add(audio)
+    session.add(job)
+    return job
+
+
+def _validate_openai_params(
+    *,
+    engine_id: str,
+    prompt: str | None,
+    hotwords: str | None,
+    temperature: float,
+    stream: bool,
+    response_format: str,
+    granularities: list[str],
+    supports_words: bool,
+) -> None:
+    if prompt and prompt.strip():
+        raise APIError(
+            422,
+            "unsupported_parameter",
+            f"engine '{engine_id}' does not support prompts",
+            "prompt",
+        )
+    if hotwords and hotwords.strip():
+        raise APIError(
+            422,
+            "unsupported_parameter",
+            f"engine '{engine_id}' does not support hotwords",
+            "hotwords",
+        )
+    if temperature and temperature > 0:
+        raise APIError(
+            422,
+            "unsupported_parameter",
+            f"engine '{engine_id}' only supports greedy decoding (temperature=0)",
+            "temperature",
+        )
+    if stream:
+        raise APIError(
+            422,
+            "unsupported_parameter",
+            "native streaming is not available for this model",
+            "stream",
+        )
+    if response_format == "diarized_json":
+        raise APIError(
+            422,
+            "unsupported_response_format",
+            "speaker diarization is not available",
+            "response_format",
+        )
+    if response_format not in {"json", "text", "verbose_json", "srt", "vtt"}:
+        raise APIError(
+            422,
+            "unsupported_response_format",
+            f"response format '{response_format}' is not supported",
+            "response_format",
+        )
+    if granularities and granularities != ["word"]:
+        raise APIError(
+            422,
+            "unsupported_timestamp_granularity",
+            "only timestamp_granularities[]=word is supported",
+            "timestamp_granularities",
+        )
+    if granularities == ["word"] and (response_format != "verbose_json" or not supports_words):
+        raise APIError(
+            422,
+            "unsupported_timestamp_granularity",
+            "word timestamps require verbose_json and an engine that supports them",
+            "timestamp_granularities",
+        )
+
+
+async def _build_result(session: AsyncSession, job: Job) -> TranscriptionResult:
+    rows = await session.scalars(
+        select(DbSegment).where(DbSegment.job_id == job.id).order_by(DbSegment.idx)
+    )
+    segments: list[Segment] = []
+    for row in rows:
+        words_rows = await session.scalars(
+            select(DbWord)
+            .where(DbWord.job_id == job.id, DbWord.segment_idx == row.idx)
+            .order_by(DbWord.idx)
+        )
+        segments.append(
+            Segment(
+                index=row.idx,
+                start=row.start_s,
+                end=row.end_s,
+                text=row.text_edited or row.text_raw,
+                words=[Word(w.text, w.start_s, w.end_s) for w in words_rows],
+            )
+        )
+    audio = await session.get(AudioAsset, job.audio_id)
+    return TranscriptionResult(
+        text=" ".join(segment.text for segment in segments).strip(),
+        language_requested=job.language or "auto",
+        language_detected=None,
+        duration_s=job.audio_duration_s or (audio.duration_s if audio else 0.0),
+        segments=segments,
+        engine=EngineInfo(job.engine_id, "unknown", job.model_id, "cpu"),
+        word_timestamps=WordTimestampsInfo(
+            job.word_timestamps, 10 if job.word_timestamps else None, "engine"
+        ),
+    )
+
+
+async def _result_out(session: AsyncSession, job: Job) -> ResultOut:
+    result = await _build_result(session, job)
+    return ResultOut(
+        job_id=job.id,
+        text=result.text,
+        language=result.language_requested,
+        duration_s=result.duration_s,
+        segments=[
+            SegmentOut(
+                index=segment.index,
+                start=segment.start,
+                end=segment.end,
+                text=segment.text,
+                words=[WordOut(text=w.text, start=w.start, end=w.end) for w in segment.words],
+            )
+            for segment in result.segments
+        ],
+        word_timestamps=result.word_timestamps.to_dict(),
+        engine=result.engine.to_dict(),
+    )
+
+
+def _format_openai(
+    result: TranscriptionResult, response_format: str, include_words: bool
+) -> Response:
+    if response_format == "text":
+        return PlainTextResponse(result.text)
+    if response_format == "srt":
+        return Response(to_srt(result), media_type="application/x-subrip; charset=utf-8")
+    if response_format == "vtt":
+        return Response(to_vtt(result), media_type="text/vtt; charset=utf-8")
+    if response_format == "verbose_json":
+        payload: dict[str, Any] = {
+            "task": "transcribe",
+            "language": result.language_requested,
+            "duration": result.duration_s,
+            "text": result.text,
+            "segments": [
+                {
+                    "id": segment.index,
+                    "start": segment.start,
+                    "end": segment.end,
+                    "text": segment.text,
+                    "words": [
+                        {"word": word.text, "start": word.start, "end": word.end}
+                        for word in segment.words
+                    ]
+                    if include_words
+                    else [],
+                }
+                for segment in result.segments
+            ],
+            "warnings": result.warnings,
+        }
+        return JSONResponse(payload)
+    return JSONResponse({"text": result.text})
+
+
+def _expires(seconds: int) -> datetime | None:
+    if seconds <= 0:
+        return None
+    return datetime.fromtimestamp(datetime.now(UTC).timestamp() + seconds, tz=UTC)

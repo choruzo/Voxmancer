@@ -167,7 +167,7 @@ Regla: **no** se usa tokens/s como métrica principal de transcripción.
 | Hito | Requisitos |
 |---|---|
 | M1 | FR-01..FR-05 (mínimo), FR-10..FR-12, FR-20..FR-22, NFR-01, NFR-04, NFR-06, NFR-09 |
-| M2 | FR-30..FR-34, FR-50..FR-53, FR-58, FR-59, FR-60, FR-63, NFR-05, NFR-07 |
+| M2 | FR-04, FR-30..FR-34, FR-50..FR-53, FR-55, FR-58, FR-59, FR-60, FR-63, NFR-03, NFR-05, NFR-07 |
 | M3 | FR-01, FR-31, FR-40..FR-41, FR-62, NFR-11, NFR-12 |
 | M4 | NFR-05, NFR-08..NFR-10, benchmark completo |
 | M5 | FR-70..FR-73 |

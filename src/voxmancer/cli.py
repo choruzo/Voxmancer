@@ -46,11 +46,27 @@ def build_parser() -> argparse.ArgumentParser:
     transcribe.add_argument("--no-word-timestamps", action="store_true")
 
     sub.add_parser("engines", help="print engine capabilities as JSON")
+
+    keys = sub.add_parser("keys", help="manage API keys")
+    keys_sub = keys.add_subparsers(dest="keys_command", required=True)
+    key_create = keys_sub.add_parser("create", help="create an API key (shown once)")
+    key_create.add_argument("--name", required=True)
+    key_create.add_argument("--scopes", default="read,write")
+
+    serve = sub.add_parser("serve", help="run the HTTP API")
+    serve.add_argument("--host", default=None)
+    serve.add_argument("--port", type=int, default=None)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+
+    if args.command == "keys":
+        return _keys_create(args.name, args.scopes)
+
+    if args.command == "serve":
+        return _serve(args.host, args.port)
 
     if args.command == "engines":
         try:
@@ -153,6 +169,70 @@ def _capabilities(engine: CrispAsrEngine) -> dict[str, object]:
         "device": caps.device,
         "version": engine.version(),
     }
+
+
+def _keys_create(name: str, scopes_raw: str) -> int:
+    import asyncio
+    import uuid
+
+    from voxmancer.db import create_engine, create_sessionmaker, init_db
+    from voxmancer.models_db import ApiKey
+    from voxmancer.security import generate_key, hash_key, parse_scopes
+    from voxmancer.settings import Settings
+
+    try:
+        scopes = parse_scopes(scopes_raw)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    settings = Settings()
+    settings.ensure_dirs()
+
+    async def _run() -> str:
+        engine = create_engine(settings)
+        try:
+            await init_db(engine)
+            sessionmaker = create_sessionmaker(engine)
+            full_key, prefix = generate_key()
+            async with sessionmaker() as session:
+                session.add(
+                    ApiKey(
+                        id=uuid.uuid4().hex,
+                        name=name,
+                        prefix=prefix,
+                        key_hash=hash_key(full_key),
+                        scopes=",".join(sorted(scopes)),
+                    )
+                )
+                await session.commit()
+            return full_key
+        finally:
+            await engine.dispose()
+
+    full_key = asyncio.run(_run())
+    print(full_key)
+    print("Store this key now; it will not be shown again.", file=sys.stderr)
+    return 0
+
+
+def _serve(host: str | None, port: int | None) -> int:
+    import uvicorn
+
+    from voxmancer.api.app import create_app
+    from voxmancer.settings import Settings
+
+    settings = Settings()
+    if host is not None:
+        settings = settings.model_copy(update={"host": host})
+    if port is not None:
+        settings = settings.model_copy(update={"port": port})
+    if not settings.auth_is_required:
+        print("warning: authentication disabled (bound to loopback)", file=sys.stderr)
+    uvicorn.run(
+        create_app(settings), host=settings.host, port=settings.port, log_level=settings.log_level
+    )
+    return 0
 
 
 if __name__ == "__main__":

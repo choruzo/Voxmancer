@@ -1,0 +1,65 @@
+"""Engine registry.
+
+The API depends on this registry, never on a concrete engine module. Engines are
+built from settings and expose declared capabilities.
+"""
+
+from __future__ import annotations
+
+from typing import Protocol
+
+from voxmancer.engines.base import Transcriber
+from voxmancer.engines.crispasr import CrispAsrEngine
+from voxmancer.engines.fake import FakeEngine
+from voxmancer.models import Capabilities
+from voxmancer.settings import Settings
+
+
+class EngineNotFound(LookupError):
+    pass
+
+
+class EngineRegistry:
+    def __init__(self, engines: dict[str, Transcriber]) -> None:
+        if not engines:
+            raise ValueError("at least one engine is required")
+        self._engines = engines
+        self.default_id = next(iter(engines))
+
+    def get(self, engine_id: str | None = None) -> Transcriber:
+        key = engine_id or self.default_id
+        try:
+            return self._engines[key]
+        except KeyError as exc:
+            raise EngineNotFound(f"unknown engine '{key}'") from exc
+
+    def capabilities(self) -> list[Capabilities]:
+        return [engine.capabilities for engine in self._engines.values()]
+
+    def ids(self) -> list[str]:
+        return list(self._engines)
+
+
+def build_registry(settings: Settings) -> EngineRegistry:
+    engines: dict[str, Transcriber] = {}
+    if settings.engine == "fake":
+        engines["fake"] = FakeEngine(delay_s=settings.fake_delay_s, fail=settings.fake_fail)
+    elif settings.engine == "crispasr-cli":
+        if settings.crispasr_bin is None or settings.crispasr_model is None:
+            raise ValueError(
+                "crispasr-cli requires VOXMANCER_CRISPASR_BIN and VOXMANCER_CRISPASR_MODEL"
+            )
+        engine = CrispAsrEngine(
+            binary=settings.crispasr_bin,
+            model_path=settings.crispasr_model,
+            threads=settings.crispasr_threads,
+            timeout_s=settings.inference_timeout_s,
+        )
+        engines[engine.id] = engine
+    else:
+        raise ValueError(f"unknown engine '{settings.engine}'")
+    return EngineRegistry(engines)
+
+
+class SupportsHealth(Protocol):
+    def health(self) -> dict[str, object]: ...
