@@ -235,6 +235,30 @@ export function createApi(client: ApiClient, baseUrl: string, apiKey: string | n
       options: { onProgress?: (fraction: number | null) => void; signal?: AbortSignal } = {},
     ): Promise<JobCreated> => uploadJob(baseUrl, apiKey, file, fields, options),
 
+    listKeys: () => unwrap(client.GET("/api/v1/keys")),
+
+    createKey: (name: string, scopes: string[]) =>
+      unwrap(client.POST("/api/v1/keys", { body: { name, scopes } })),
+
+    rotateKey: (keyId: string) =>
+      unwrap(
+        client.POST("/api/v1/keys/{key_id}/rotate", {
+          params: { path: { key_id: keyId } },
+        }),
+      ),
+
+    async revokeKey(keyId: string): Promise<void> {
+      const { error, response } = await client.DELETE("/api/v1/keys/{key_id}", {
+        params: { path: { key_id: keyId } },
+      });
+      if (!response.ok || error !== undefined) {
+        if (response.status === 401) {
+          window.dispatchEvent(new CustomEvent("voxmancer:unauthorized"));
+        }
+        throw errorFromPayload(response.status, error);
+      }
+    },
+
     getAudioBlob: async (jobId: string): Promise<Blob> => {
       const response = await raw(baseUrl, apiKey, `/api/v1/jobs/${jobId}/audio`);
       return response.blob();

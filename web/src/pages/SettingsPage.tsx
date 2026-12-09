@@ -1,10 +1,21 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-import { Button, Card, Field, PageHeader, TextInput } from "../components/ui";
-import { useAuth, useBackend, useConnection, useTheme } from "../app/context";
-import { formatBytes, formatDuration } from "../lib/format";
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  ErrorBanner,
+  Field,
+  PageHeader,
+  TextInput,
+} from "../components/ui";
+import { CopyIcon } from "../components/icons";
+import { useApi, useAuth, useBackend, useConnection, useTheme } from "../app/context";
+import type { KeyCreated, KeyInfo } from "../api/client";
+import { formatBytes, formatDuration, formatRelative } from "../lib/format";
 
 export function SettingsPage() {
+  const api = useApi();
   const { baseUrl, setBaseUrl } = useConnection();
   const { apiKey, setApiKey, clearApiKey } = useAuth();
   const { system, refresh, error } = useBackend();
@@ -12,6 +23,78 @@ export function SettingsPage() {
   const [backend, setBackend] = useState(baseUrl);
   const [key, setKey] = useState("");
   const [saved, setSaved] = useState(false);
+  const [keys, setKeys] = useState<KeyInfo[]>([]);
+  const [keysError, setKeysError] = useState<unknown>(null);
+  const [keyName, setKeyName] = useState("");
+  const [scopes, setScopes] = useState<string[]>(["read", "write"]);
+  const [created, setCreated] = useState<KeyCreated | null>(null);
+  const [pending, setPending] = useState<{ type: "revoke" | "rotate"; key: KeyInfo } | null>(
+    null,
+  );
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const loadKeys = useCallback(async () => {
+    try {
+      setKeysError(null);
+      setKeys(await api.listKeys());
+    } catch (loadError) {
+      setKeysError(loadError);
+    }
+  }, [api]);
+
+  useEffect(() => {
+    void loadKeys();
+  }, [loadKeys]);
+
+  const toggleScope = (scope: string) => {
+    setScopes((current) =>
+      current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope],
+    );
+  };
+
+  const createKey = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!keyName.trim() || scopes.length === 0) return;
+    setBusy(true);
+    setKeysError(null);
+    try {
+      const response = await api.createKey(keyName.trim(), scopes);
+      setCreated(response);
+      setKeyName("");
+      await loadKeys();
+    } catch (createError) {
+      setKeysError(createError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const performPending = async () => {
+    if (!pending) return;
+    setBusy(true);
+    setKeysError(null);
+    try {
+      if (pending.type === "revoke") {
+        await api.revokeKey(pending.key.id);
+      } else {
+        setCreated(await api.rotateKey(pending.key.id));
+      }
+      setPending(null);
+      await loadKeys();
+    } catch (actionError) {
+      setKeysError(actionError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyCreated = async () => {
+    if (!created) return;
+    await navigator.clipboard.writeText(created.key);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
 
   const saveBackend = (event: FormEvent) => {
     event.preventDefault();
@@ -117,6 +200,130 @@ export function SettingsPage() {
           </div>
         </Card>
 
+        <Card
+          title="Claves API"
+          hint="Requiere scope admin. La clave completa se muestra una sola vez."
+        >
+          <div className="stack">
+            {keysError ? (
+              <ErrorBanner
+                error={keysError}
+                title="No se pudieron gestionar las claves"
+                onRetry={() => void loadKeys()}
+              />
+            ) : null}
+            {created ? (
+              <div className="banner banner-success" role="status">
+                <div className="grow">
+                  <div className="banner-title">Clave creada; guárdala ahora</div>
+                  <div className="mono small" style={{ overflowWrap: "anywhere" }}>
+                    {created.key}
+                  </div>
+                  <div className="small muted">
+                    No se volverá a mostrar. Scopes: {created.scopes.join(", ")}.
+                  </div>
+                </div>
+                <div className="stack-sm">
+                  <Button size="sm" onClick={() => void copyCreated()}>
+                    <CopyIcon /> {copied ? "Copiada" : "Copiar"}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setCreated(null)}>
+                    Ocultar
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            <form className="stack" onSubmit={(event) => void createKey(event)}>
+              <Field label="Nombre" htmlFor="key-name">
+                <TextInput
+                  id="key-name"
+                  value={keyName}
+                  onChange={(event) => setKeyName(event.target.value)}
+                  placeholder="integracion-litellm"
+                />
+              </Field>
+              <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+                <legend className="field-label">Permisos</legend>
+                <div className="row">
+                  {["read", "write", "admin"].map((scope) => (
+                    <label className="checkbox" key={scope}>
+                      <input
+                        type="checkbox"
+                        checked={scopes.includes(scope)}
+                        onChange={() => toggleScope(scope)}
+                      />
+                      {scope}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!keyName.trim() || scopes.length === 0}
+                loading={busy}
+              >
+                Crear clave
+              </Button>
+            </form>
+
+            {keys.length ? (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Nombre</th>
+                      <th>Scopes</th>
+                      <th>Creada</th>
+                      <th>Último uso</th>
+                      <th>Estado</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {keys.map((item) => (
+                      <tr key={item.id}>
+                        <td>{item.name}</td>
+                        <td className="mono small">{item.scopes.join(", ")}</td>
+                        <td className="small">{formatRelative(item.created_at)}</td>
+                        <td className="small">{formatRelative(item.last_used_at)}</td>
+                        <td>
+                          {item.revoked_at ? (
+                            <span className="badge badge-cancelled">Revocada</span>
+                          ) : (
+                            <span className="badge badge-completed">Activa</span>
+                          )}
+                        </td>
+                        <td>
+                          <div className="row">
+                            <Button
+                              size="sm"
+                              disabled={Boolean(item.revoked_at)}
+                              onClick={() => setPending({ type: "rotate", key: item })}
+                            >
+                              Rotar
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              disabled={Boolean(item.revoked_at)}
+                              onClick={() => setPending({ type: "revoke", key: item })}
+                            >
+                              Revocar
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="small muted">No hay claves visibles. Crea una arriba.</p>
+            )}
+          </div>
+        </Card>
+
         <Card title="Tema" hint="Oscuro por defecto; la preferencia se guarda solo en este navegador.">
           <div className="row" role="radiogroup" aria-label="Tema">
             <Button
@@ -184,6 +391,21 @@ export function SettingsPage() {
           </dl>
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={pending !== null}
+        title={pending?.type === "rotate" ? "Rotar clave" : "Revocar clave"}
+        description={
+          pending?.type === "rotate"
+            ? `Se revocará «${pending?.key.name}» y se creará una clave nueva. La anterior dejará de funcionar de inmediato.`
+            : `La clave «${pending?.key.name}» dejará de funcionar de inmediato.`
+        }
+        confirmLabel={pending?.type === "rotate" ? "Rotar" : "Revocar"}
+        danger={pending?.type === "revoke"}
+        busy={busy}
+        onConfirm={() => void performPending()}
+        onCancel={() => setPending(null)}
+      />
 
       <p className="small muted" style={{ marginTop: "1rem" }}>
         Documentación del contrato:{" "}

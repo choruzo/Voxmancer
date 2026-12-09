@@ -8,6 +8,7 @@ import {
   ThemeProvider,
 } from "./app/context";
 import { AppShell } from "./app/AppShell";
+import { ErrorBoundary } from "./app/ErrorBoundary";
 import { DashboardPage } from "./pages/DashboardPage";
 import { JobsPage } from "./pages/JobsPage";
 import { NewTranscriptionPage } from "./pages/NewTranscriptionPage";
@@ -22,8 +23,9 @@ export function App() {
         <AuthProvider>
           <ApiProvider>
             <BackendProvider>
-              <BrowserRouter>
-                <Routes>
+              <ErrorBoundary>
+                <BrowserRouter>
+                  <Routes>
                   <Route element={<AppShell />}>
                     <Route index element={<DashboardPage />} />
                     <Route path="new" element={<NewTranscriptionPage />} />
@@ -32,8 +34,9 @@ export function App() {
                     <Route path="settings" element={<SettingsPage />} />
                     <Route path="*" element={<NotFoundPage />} />
                   </Route>
-                </Routes>
-              </BrowserRouter>
+                  </Routes>
+                </BrowserRouter>
+              </ErrorBoundary>
             </BackendProvider>
           </ApiProvider>
         </AuthProvider>
