@@ -706,6 +706,16 @@ tbody tr:hover {
   display: inline;
 }
 
+button.word {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
 .word[data-start] {
   border-radius: 3px;
 }
