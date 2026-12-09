@@ -290,6 +290,8 @@ def _register_routes(app: FastAPI) -> None:
         job = await _get_job(session, job_id)
         if JobStatus(job.status) is not JobStatus.COMPLETED:
             raise APIError(409, "job_not_completed", "the job has not completed")
+        if job.result_expired:
+            raise APIError(410, "result_expired", "the transcript has expired")
         result = await _build_result(session, job)
         writers = {
             "txt": (to_txt, "text/plain; charset=utf-8", "txt"),
