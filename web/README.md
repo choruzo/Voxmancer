@@ -1,0 +1,88 @@
+# Voxmancer web
+
+Interfaz web de Voxmancer: React + TypeScript + Vite sobre la API de M2/M3.
+No hay telemetría, CDNs, fuentes externas ni servicios adicionales.
+
+## Requisitos
+
+- Node LTS (probado con Node 22).
+- Backend Voxmancer arrancado en `127.0.0.1:8080` (o la URL que configures).
+
+## Desarrollo
+
+```bash
+cd web
+npm ci
+npm run dev
+```
+
+Vite escucha en `http://127.0.0.1:5173` y hace proxy de `/api`, `/v1`, `/health`,
+`/ready` y `/metrics` a `http://127.0.0.1:8080`. Para otro backend:
+
+```bash
+VOXMANCER_WEB_PROXY=http://127.0.0.1:9000 npm run dev
+```
+
+El backend con motor falso para desarrollo:
+
+```bash
+VOXMANCER_ENGINE=fake VOXMANCER_ALLOW_FAKE_ENGINE=true \
+VOXMANCER_AUTH_REQUIRED=false \
+.venv/bin/python -m voxmancer serve --host 127.0.0.1 --port 8080
+```
+
+Crea una clave si activas auth:
+
+```bash
+.venv/bin/python -m voxmancer keys create --name ui --scopes read,write
+```
+
+## Build y despliegue same-origin
+
+```bash
+npm run build
+VOXMANCER_WEB_DIR="$PWD/web/dist" .venv/bin/python -m voxmancer serve
+```
+
+La API sirve `index.html` para las rutas SPA y no tapa `/api`, `/v1`, `/health`,
+`/ready`, `/metrics`, `/docs` ni `/openapi.json`. También puedes servir `dist/`
+con un proxy inverso; en ese caso configura la URL del backend en Ajustes.
+
+## Tipos desde OpenAPI
+
+```bash
+npm run generate:api
+```
+
+Genera `src/api/schema.d.ts` desde `../docs/openapi.json`. Si cambia el contrato
+del backend, regenera y ejecuta `npm run typecheck`.
+
+## Pruebas
+
+```bash
+npm run typecheck
+npm test
+npm run e2e   # requiere backend y navegador Playwright
+```
+
+## Seguridad
+
+- La clave API se guarda en `sessionStorage` (se borra al cerrar la pestaña) y
+  nunca se incluye en el bundle.
+- Las transcripciones se renderizan como texto, no como HTML.
+- El audio se descarga con la cabecera `Authorization`; no se generan URLs
+  públicas.
+- El tema se guarda en `localStorage`; no es un secreto.
+- No se cargan recursos de terceros.
+
+## Estructura
+
+```text
+src/api/        cliente tipado y tipos generados
+src/app/        providers, layout y estado de conexión/auth
+src/components/ piezas accesibles reutilizables
+src/pages/      vistas
+src/lib/        formato, errores y polling
+src/styles/     tokens y CSS
+e2e/            Playwright
+```

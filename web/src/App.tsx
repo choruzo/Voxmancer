@@ -1,0 +1,43 @@
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+
+import {
+  ApiProvider,
+  AuthProvider,
+  BackendProvider,
+  ConnectionProvider,
+  ThemeProvider,
+} from "./app/context";
+import { AppShell } from "./app/AppShell";
+import { DashboardPage } from "./pages/DashboardPage";
+import { JobsPage } from "./pages/JobsPage";
+import { NewTranscriptionPage } from "./pages/NewTranscriptionPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { TranscriptPage } from "./pages/TranscriptPage";
+
+export function App() {
+  return (
+    <ThemeProvider>
+      <ConnectionProvider>
+        <AuthProvider>
+          <ApiProvider>
+            <BackendProvider>
+              <BrowserRouter>
+                <Routes>
+                  <Route element={<AppShell />}>
+                    <Route index element={<DashboardPage />} />
+                    <Route path="new" element={<NewTranscriptionPage />} />
+                    <Route path="jobs" element={<JobsPage />} />
+                    <Route path="jobs/:jobId" element={<TranscriptPage />} />
+                    <Route path="settings" element={<SettingsPage />} />
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Route>
+                </Routes>
+              </BrowserRouter>
+            </BackendProvider>
+          </ApiProvider>
+        </AuthProvider>
+      </ConnectionProvider>
+    </ThemeProvider>
+  );
+}
