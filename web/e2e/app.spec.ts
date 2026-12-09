@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
 
-import { apiKey, connect, wavBuffer } from "./helpers";
+import { apiKey, connect, uploadClip, wavBuffer } from "./helpers";
 
 test("rejects an invalid key and accepts the seeded one", async ({ page }) => {
   await page.goto("/");
@@ -59,4 +59,20 @@ test("uploads, views, edits, exports and deletes a transcription", async ({ page
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Eliminar" }).click();
   await expect(page.getByRole("row", { name: new RegExp(jobId.slice(0, 8)) })).toHaveCount(0);
+});
+
+test("cancels a queued job", async ({ page }) => {
+  await connect(page);
+  const first = await uploadClip(page);
+  await expect(page.getByText("hola mundo").first()).toBeVisible({ timeout: 30_000 });
+  expect(first).not.toBe("");
+
+  const second = await uploadClip(page);
+  await page.getByRole("link", { name: "Trabajos", exact: true }).click();
+  const row = page.getByRole("row", { name: new RegExp(second.slice(0, 8)) });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: /Cancelar/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Solicitar cancelación" }).click();
+  await expect(row.getByText("Cancelado")).toBeVisible({ timeout: 10_000 });
 });

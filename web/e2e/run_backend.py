@@ -69,7 +69,7 @@ def main() -> int:
         host="127.0.0.1",
         port=PORT,
         auth_required=True,
-        fake_delay_s=0.15,
+        fake_delay_s=2.0,
         max_upload_bytes=20 * 1024 * 1024,
         web_dir=WEB / "dist",
     )
