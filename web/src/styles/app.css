@@ -629,6 +629,15 @@ tbody tr:hover {
   background: var(--surface-2);
 }
 
+.table-wrap table.table-compact {
+  min-width: 0;
+}
+
+.table-compact th,
+.table-compact td {
+  padding: 0.55rem 0.5rem;
+}
+
 /* Tabs */
 
 .tabs {

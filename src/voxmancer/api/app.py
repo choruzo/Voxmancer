@@ -527,7 +527,7 @@ def _register_routes(app: FastAPI) -> None:
             name=record.name,
             key=full_key,
             scopes=sorted(scopes),
-            created_at=record.created_at,
+            created_at=_utc(record.created_at),
         )
 
     @app.get("/api/v1/keys", response_model=list[KeyOut])
@@ -541,9 +541,9 @@ def _register_routes(app: FastAPI) -> None:
                 id=key.id,
                 name=key.name,
                 scopes=sorted(part for part in key.scopes.split(",") if part),
-                created_at=key.created_at,
-                last_used_at=key.last_used_at,
-                revoked_at=key.revoked_at,
+                created_at=_utc(key.created_at),
+                last_used_at=_utc_opt(key.last_used_at),
+                revoked_at=_utc_opt(key.revoked_at),
             )
             for key in rows
         ]
@@ -590,7 +590,7 @@ def _register_routes(app: FastAPI) -> None:
             name=new.name,
             key=full_key,
             scopes=sorted(scopes),
-            created_at=new.created_at,
+            created_at=_utc(new.created_at),
         )
 
     # -- OpenAI-compatible transcription ------------------------------
@@ -693,6 +693,16 @@ async def _ensure_capacity(session: AsyncSession, settings: Settings) -> None:
         raise APIError(429, "queue_full", "the job queue is full; retry later")
 
 
+def _utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def _utc_opt(value: datetime | None) -> datetime | None:
+    return _utc(value) if value is not None else None
+
+
 def _job_out(job: Job) -> JobOut:
     return JobOut(
         id=job.id,
@@ -712,10 +722,10 @@ def _job_out(job: Job) -> JobOut:
         audio_duration_s=job.audio_duration_s,
         rtf=job.rtf,
         result_expired=job.result_expired,
-        created_at=job.created_at,
-        queued_at=job.queued_at,
-        started_at=job.started_at,
-        finished_at=job.finished_at,
+        created_at=_utc(job.created_at),
+        queued_at=_utc(job.queued_at),
+        started_at=_utc_opt(job.started_at),
+        finished_at=_utc_opt(job.finished_at),
     )
 
 

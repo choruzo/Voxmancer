@@ -267,13 +267,11 @@ export function SettingsPage() {
 
             {keys.length ? (
               <div className="table-wrap">
-                <table>
+                <table className="table-compact">
                   <thead>
                     <tr>
                       <th>Nombre</th>
                       <th>Scopes</th>
-                      <th>Creada</th>
-                      <th>Último uso</th>
                       <th>Estado</th>
                       <th>Acciones</th>
                     </tr>
@@ -281,10 +279,14 @@ export function SettingsPage() {
                   <tbody>
                     {keys.map((item) => (
                       <tr key={item.id}>
-                        <td>{item.name}</td>
+                        <td>
+                          <div>{item.name}</div>
+                          <div className="small muted">
+                            Creada {formatRelative(item.created_at)} · uso{" "}
+                            {formatRelative(item.last_used_at)}
+                          </div>
+                        </td>
                         <td className="mono small">{item.scopes.join(", ")}</td>
-                        <td className="small">{formatRelative(item.created_at)}</td>
-                        <td className="small">{formatRelative(item.last_used_at)}</td>
                         <td>
                           {item.revoked_at ? (
                             <span className="badge badge-cancelled">Revocada</span>
@@ -410,8 +412,8 @@ export function SettingsPage() {
         <a href="/docs" target="_blank" rel="noreferrer">
           /docs
         </a>
-        . Las claves se gestionan con la CLI o la API de administración; esta interfaz no
-        incluye todavía un gestor de claves.
+        . Las claves se gestionan aquí o con la CLI; la clave completa se muestra una sola
+        vez.
       </p>
     </>
   );

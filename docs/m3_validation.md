@@ -27,6 +27,8 @@
   para la subida multipart, con progreso real.
 - Los errores se normalizan en `ApiError` y se traducen en
   `web/src/lib/errors.ts`; ningún stack trace llega a la UI.
+- Las fechas de la API se serializan en UTC con zona (`Z`/`+00:00`); así el
+  navegador no interpreta una hora UTC como local.
 
 ## 3. Pruebas de componentes y cliente
 
@@ -44,7 +46,8 @@ Ejecutadas con `npm test` (Vitest + Testing Library + jsdom):
 - Panel: métricas, motores, límites y trabajos recientes (se actualiza aquí cuando
   M3.6 cierre).
 
-Resultado de la última ejecución completa: ver §7.
+Resultado de la última ejecución completa: **34 tests en 9 ficheros**, todos en
+verde.
 
 ## 4. Recorrido E2E del navegador
 
@@ -101,16 +104,19 @@ Se guardan en `docs/screenshots/`:
 - `04-jobs.png`
 - `05-settings.png`
 
+Las capturas se tomaron con el motor falso y un trabajo completado; el motor se
+identifica como `fake` en la propia interfaz. No son evidencia de rendimiento.
+
 ## 7. Resultados finales
 
 | Comprobación | Resultado |
 |---|---|
 | `npm run typecheck` | ✅ |
-| `npm test` | ✅ (ver cifra en el cierre) |
+| `npm test` | ✅ 34 tests en 9 ficheros |
 | `npm run build` | ✅ |
-| `npm run e2e` | ✅ 5 tests (login, flujo completo, cancelación, 2 de accesibilidad) |
+| `npm run e2e` | ✅ 5 tests (login, flujo completo, cancelación, 2 de accesibilidad); captura de pantallas aparte |
 | CrispASR real | ✅ §5 |
-| `pytest` backend | ✅ 109 recogidos; 103 + 6 integración omitidos; 109/109 con artefactos reales |
+| `pytest` backend | ✅ 116 recogidos; 110 + 6 integración omitidos; 116/116 con artefactos reales |
 | `ruff` / `mypy --strict` | ✅ |
 
 ## 8. Limitaciones declaradas

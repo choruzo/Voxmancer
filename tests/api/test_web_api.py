@@ -197,3 +197,22 @@ def test_openapi_documents_the_web_endpoints(tmp_path: Path) -> None:
     assert "/api/v1/jobs/{job_id}/audio" in paths
     assert "/api/v1/jobs/{job_id}/result" in paths
     assert "/api/v1/stats" in paths
+
+
+def test_api_timestamps_are_timezone_aware(tmp_path: Path) -> None:
+    from datetime import datetime
+
+    settings = _settings(tmp_path)
+    with TestClient(create_app(settings)) as client:
+        job_id = _completed(client)
+        job = client.get(f"/api/v1/jobs/{job_id}").json()
+        for field in ("created_at", "queued_at", "started_at", "finished_at"):
+            parsed = datetime.fromisoformat(job[field].replace("Z", "+00:00"))
+            assert parsed.tzinfo is not None, field
+
+        created = client.post("/api/v1/keys", json={"name": "tz", "scopes": ["read"]}).json()
+        parsed = datetime.fromisoformat(created["created_at"].replace("Z", "+00:00"))
+        assert parsed.tzinfo is not None
+        listed = client.get("/api/v1/keys").json()[0]
+        parsed = datetime.fromisoformat(listed["created_at"].replace("Z", "+00:00"))
+        assert parsed.tzinfo is not None

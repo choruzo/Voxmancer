@@ -1,6 +1,6 @@
 # Plan de M3 — Interfaz web
 
-**Estado:** en ejecución (2026-12-10).
+**Estado:** implementado y validado localmente (2026-12-10); pendiente de revisión.
 **Base:** API de M2 cerrada en `90c7ebc`; contrato ampliado por ADR 0011.
 **Restricción:** M3 no se publica sin revisión. Se permiten commits locales.
 

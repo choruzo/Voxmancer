@@ -20,6 +20,7 @@ test("capture the main views", async ({ page }) => {
 
   await page.goto("/new");
   await expect(page.getByRole("heading", { name: "Nueva transcripción" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Iniciar transcripción" })).toBeVisible();
   await page.screenshot({ path: `${dir}/02-new-transcription.png`, fullPage: true });
 
   const jobId = await uploadClip(page);
@@ -36,6 +37,7 @@ test("capture the main views", async ({ page }) => {
 
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Ajustes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Claves API" })).toBeVisible();
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${dir}/05-settings.png`, fullPage: true });
 

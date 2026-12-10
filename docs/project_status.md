@@ -177,10 +177,11 @@ M3 se inicia tras el push de M2. Plan y criterios: [docs/m3_plan.md](m3_plan.md)
 | M3.3 Gestor de trabajos | ✅ | listado, filtro, polling condicionado, cancelar/borrar, errores |
 | M3.4 Visor de transcripciones | ✅ | texto, segmentos, palabras, metadatos, exportaciones, copia |
 | M3.5 Reproductor y edición | ✅ | audio autenticado, sincronización, edición y restauración |
-| M3.6 Dashboard operativo | 🔄 | `/stats` y `/system` listos; página en curso |
+| M3.6 Dashboard operativo | ✅ | métricas reales, motores, límites, retención y actividad |
 
-**Estado:** frontend en desarrollo local; validación en
-[docs/m3_validation.md](m3_validation.md). **No se publica sin revisión.**
+**Estado:** M3 implementado y validado localmente (34 tests unitarios, 5 E2E,
+axe A/AA y CrispASR real); **no se publica sin revisión**. Evidencia:
+[docs/m3_validation.md](m3_validation.md).
 
 ## 8. Bloqueos
 
@@ -218,3 +219,4 @@ M3 se inicia tras el push de M2. Plan y criterios: [docs/m3_plan.md](m3_plan.md)
 | 2026-12-09 | M2.13: hardening R01–R16, migración de eventos, E2E real con CrispASR, 90 tests recogidos. |
 | 2026-12-10 | Segunda revisión aceptada; R17–R22 resueltos; 109 tests (103 + 6 integración omitidos; 109/109 con artefactos reales). M2 cerrado y push autorizado. |
 | 2026-12-10 | M3 iniciado: ADR 0011, audio autenticado con Range, edición de transcripción, `/stats`, `/system` ampliado y servido SPA opcional. |
+| 2026-12-10 | M3 web completo: M3.1–M3.6, 34 tests unitarios, 5 E2E, axe A/AA, capturas y validación real con CrispASR. Timestamps de API normalizados a UTC. |
