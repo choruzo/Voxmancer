@@ -79,30 +79,6 @@ def test_process_registry_tracks_active_pids() -> None:
     assert 67890 not in active_pids()
 
 
-def test_run_controlled_registers_and_releases_the_child_pid(tmp_path: Path) -> None:
-    pid_file = tmp_path / "pid"
-    cancel = threading.Event()
-    observed: list[int] = []
-
-    def cancel_later() -> None:
-        deadline = time.monotonic() + 5
-        while not pid_file.exists() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        if pid_file.exists():
-            observed.append(int(pid_file.read_text().strip()))
-        cancel.set()
-
-    threading.Thread(target=cancel_later, daemon=True).start()
-    with pytest.raises(ProcessCancelled):
-        run_controlled(
-            ["sh", "-c", f"echo $$ > {pid_file}; sleep 30"],
-            cancel_event=cancel,
-            timeout_s=30,
-        )
-    assert observed
-    assert observed[0] not in active_pids()
-
-
 def test_registry_ignores_invalid_pids() -> None:
     register_process(-1)
     register_process(0)

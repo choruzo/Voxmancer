@@ -1,6 +1,6 @@
 # Inventario de licencias
 
-**Fecha:** 2026-12-09. Revisión de M1; se actualiza en cada hito que añada
+**Fecha:** 2026-12-10. Revisión de M4-A; se actualiza en cada hito que añada
 dependencias, modelos o datasets.
 
 Regla: ninguna dependencia GPL/AGPL entra en el runtime del backend sin aprobación
@@ -44,6 +44,7 @@ asumir las obligaciones GPL.
 | mypy | MIT | Tipado |
 | hatchling | MIT | Build del paquete |
 | pyarrow | Apache-2.0 | Extracción puntual de FLEURS; no runtime |
+| eSpeak NG | GPL-3.0 | Generación del set técnico **sintético** de M4; herramienta, no runtime; el audio no se redistribuye |
 | openai (cliente) | Apache-2.0 | Validación de contrato |
 | litellm | MIT | Validación de contrato; no runtime |
 
@@ -75,6 +76,9 @@ atribución y posibilidad de sustituir la biblioteca).
 | Playwright | Apache-2.0 | E2E de navegador |
 | axe-core / @axe-core/playwright | MPL-2.0 | Escaneo de accesibilidad en pruebas; no runtime |
 
+Grafana: el dashboard `deploy/grafana/voxmancer.json` es un artefacto de configuración
+opcional; Grafana no es dependencia de Voxmancer ni se distribuye con él.
+
 Ninguna se sirve desde una CDN. `package-lock.json` fija las versiones; antes de
 distribuir un bundle conviene regenerar el inventario con la herramienta del
 ecosistema y conservar los avisos de licencia.
@@ -85,6 +89,7 @@ ecosistema y conservar los avisos de licencia.
 |---|---|---|---|
 | FLEURS (`google/fleurs`, `es_419`) | CC-BY-4.0 | Evaluación WER | Atribución a Google/FLEURS |
 | Audio del repo del modelo | Apache-2.0 | Clips de prueba | Aviso de licencia |
+| Set técnico sintético (eSpeak NG) | Generado localmente; herramienta GPL-3.0 | Complemento M4-E05 | Audio no redistribuido; etiquetado sintético |
 | MUSAN (previsto M4) | CC-BY-4.0 | Ruido | Atribución |
 | Common Voice (previsto M4) | CC0 | Acentos | Ninguna |
 | AMI (previsto M4) | CC-BY-4.0 | Conversaciones | Atribución |

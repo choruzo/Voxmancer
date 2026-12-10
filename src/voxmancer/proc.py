@@ -88,7 +88,6 @@ def run_controlled(
         stderr=stderr,
         start_new_session=True,
     )
-    register_process(proc.pid)
     deadline = time.monotonic() + timeout_s
     try:
         while proc.poll() is None:
@@ -102,8 +101,5 @@ def run_controlled(
         assert proc.returncode is not None
         return proc.returncode
     finally:
-        try:
-            if proc.poll() is None:
-                terminate_group(proc)
-        finally:
-            unregister_process(proc.pid)
+        if proc.poll() is None:
+            terminate_group(proc)
