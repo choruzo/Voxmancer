@@ -188,7 +188,7 @@ residuales y su destino: [docs/m3_review.md](m3_review.md).
 ## 7.2. M4 — Observabilidad, benchmarking y optimización (en ejecución)
 
 Plan experimental y criterios: [docs/m4_plan.md](m4_plan.md). Método:
-[docs/benchmark_protocol.md](benchmark_protocol.md) v0.2. Informe (esqueleto):
+[docs/benchmark_protocol.md](benchmark_protocol.md) v0.2. Informe parcial:
 [docs/benchmarks/m4.md](benchmarks/m4.md). Observabilidad:
 [docs/observability.md](observability.md).
 
@@ -205,10 +205,12 @@ Plan experimental y criterios: [docs/m4_plan.md](m4_plan.md). Método:
 | M4.8 Validación prolongada | 🔄 | soak 10 min: 644 jobs, 0 fallos, 0 residuos; DB+WAL supera umbral, sin fuga confirmada; 2 h pendiente |
 | M4-B GPU/hardware objetivo | ⏸️ | bloqueado por hardware; ADR 0012 listo |
 
-**Estado:** M4-A en ejecución. M4.1 añade observabilidad de sistema e inferencia con
-semántica `null`/`NaN` + motivo, sin métricas simuladas; la GPU integrada actual no
-tiene colector ROCm validado y se reporta `not_configured`. M4 no se publica sin
-revisión.
+**Estado:** M4-A en ejecución, con evidencia real de M4.1, M4-E02, M4-E05
+(sintético), M4-E06, M4-E07, M4-E09 (10 min) y M4-E10. M4.1 añade observabilidad de
+sistema e inferencia con semántica `null`/`NaN` + motivo, sin métricas simuladas; la
+GPU integrada actual no tiene colector ROCm validado y se reporta `not_configured`.
+**M4-A no se cierra todavía:** faltan 2B/Whisper/F16, el set técnico natural, la
+ventana de soak de 2 h y la revisión del umbral DB/WAL. M4 no se publica sin revisión.
 
 ## 8. Bloqueos
 
@@ -217,6 +219,9 @@ revisión.
 | R9700 no disponible | Sin validación GPU | Propietario (cuando exista) |
 | Host de 11 GiB / sin AVX-512 | Cifras no representativas | M1/Fase B |
 | Dataset técnico en español | Calidad real desconocida | M4.3 (Q-14) |
+| 2B, Whisper y F16 no medidos | Comparación de modelos incompleta | M4-E03/E04, con autorización de descarga/espacio |
+| Soak de 2 h no ejecutado | Estabilidad a largo plazo no demostrada | M4-E09 |
+| Umbral DB+WAL del soak | `stable=False` por 6,26 MiB; sin fuga confirmada | Revisar umbral/ventana 2 h |
 
 ## 9. Evidencias consultadas
 
