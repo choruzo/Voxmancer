@@ -1,0 +1,56 @@
+{
+  "dataset": "fleurs-es-419-eval",
+  "generated_at": "2026-12-10T12:02:03+00:00",
+  "source": {
+    "name": "google/fleurs",
+    "config": "es_419",
+    "split": "test",
+    "language": "es",
+    "license": "CC-BY-4.0"
+  },
+  "selection": {
+    "requested_count": 40,
+    "seed": 20261210,
+    "algorithm": "stable sort by (source_id, source_row); balanced quotas over duration buckets (short <=8 s, medium 8-15 s, long >15 s) then genders; seeded shuffle per (bucket, gender) stratum",
+    "clip_id_order": "(bucket, source_id, source_row)"
+  },
+  "clips": 40,
+  "duration_buckets": {
+    "short": 14,
+    "medium": 13,
+    "long": 13
+  },
+  "genders": {
+    "male": 21,
+    "female": 19
+  },
+  "duration_s": {
+    "min": 5.58,
+    "median": 11.4,
+    "max": 26.64,
+    "total": 474.84
+  },
+  "audio_bytes_total": 30392080,
+  "license": "CC-BY-4.0",
+  "manifest": {
+    "file": "dataset_manifest.jsonl",
+    "sha256": "a150a7721cba13f469f8df34bd20840ad110862644bdda4285d1c4b4c09cec10",
+    "audio_path_root": "manifest parent directory"
+  },
+  "source_parquet": {
+    "file": "es_test.parquet",
+    "sha256": "f1e8b7f6eecb91d16b79d91bc1838d8b0e5ebc0b37b317e2b58eb8694c64d3c0",
+    "bytes": 703040007
+  },
+  "command": "python tools/datasets/build_fleurs_eval.py --parquet /tmp/opencode/voxmancer-m1/es_test.parquet --out /tmp/opencode/voxmancer-m4/dataset --manifest /tmp/opencode/voxmancer-m4/dataset/dataset_manifest.jsonl --summary /tmp/opencode/voxmancer-m4/dataset/dataset_summary.json --count 40 --seed 20261210",
+  "review": {
+    "status": "source-reference",
+    "reviewer": null,
+    "notes": "FLEURS transcription; not manually re-reviewed"
+  },
+  "notes": [
+    "FLEURS es_419 is read speech; it is not the Q-14 technical Spanish set.",
+    "References are FLEURS transcriptions, normalized for scoring, not re-reviewed.",
+    "Audio is not stored in the repository; only hashes and references are."
+  ]
+}
