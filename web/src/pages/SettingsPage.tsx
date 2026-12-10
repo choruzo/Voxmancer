@@ -22,7 +22,13 @@ export function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const [backend, setBackend] = useState(baseUrl);
   const [key, setKey] = useState("");
-  const [remember, setRemember] = useState(false);
+  const [remember, setRemember] = useState(() => {
+    try {
+      return sessionStorage.getItem("voxmancer.rememberKey") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [saved, setSaved] = useState(false);
   const [keys, setKeys] = useState<KeyInfo[]>([]);
   const [keysError, setKeysError] = useState<unknown>(null);
@@ -197,7 +203,13 @@ export function SettingsPage() {
                   Guardar clave
                 </Button>
                 {apiKey ? (
-                  <Button variant="ghost" onClick={clearApiKey}>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      clearApiKey();
+                      setRemember(false);
+                    }}
+                  >
                     Olvidar clave
                   </Button>
                 ) : null}
