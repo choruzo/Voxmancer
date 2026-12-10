@@ -3,6 +3,11 @@
 Runs the ``crispasr`` binary out of process and normalizes its ``-ojf`` JSON.
 The process boundary keeps ggml/C++ out of the application and lets the
 benchmark measure real wall time and child RSS.
+
+Concurrency is opt-in through ``max_concurrency`` (default 1). Every concurrent
+job is a separate ``crispasr`` CLI process with its own copy of the model
+weights, so RAM scales roughly linearly with the declared limit; no GPU is
+involved because the adapter always runs on CPU.
 """
 
 from __future__ import annotations
@@ -53,7 +58,10 @@ class CrispAsrEngine(Transcriber):
         model_id: str = "cohere-transcribe-2.0-nano",
         threads: int = 4,
         timeout_s: float = 3600.0,
+        max_concurrency: int = 1,
     ) -> None:
+        if max_concurrency < 1:
+            raise ValueError("max_concurrency must be >= 1")
         self.id = "crispasr-cli"
         self.binary = Path(binary)
         self.model_path = Path(model_path)
@@ -69,7 +77,7 @@ class CrispAsrEngine(Transcriber):
             word_timestamps=True,
             word_resolution_ms=10,
             native_streaming=False,
-            max_concurrency=1,
+            max_concurrency=max_concurrency,
             device="cpu",
             supports_sampling=False,
         )

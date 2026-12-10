@@ -55,3 +55,38 @@ def test_retention_must_not_be_negative() -> None:
 def test_zero_ttl_is_allowed_and_means_immediate() -> None:
     settings = Settings(retention_audio_s=0, retention_transcript_s=0)
     assert settings.retention_audio_s == 0
+
+
+def test_crispasr_max_concurrency_defaults_to_one() -> None:
+    assert Settings().crispasr_max_concurrency == 1
+
+
+@pytest.mark.parametrize("value", [0, -1, -4])
+def test_crispasr_max_concurrency_must_be_positive(value: int) -> None:
+    with pytest.raises(ValidationError):
+        Settings(crispasr_max_concurrency=value)
+
+
+def test_registry_reflects_configured_engine_concurrency(tmp_path) -> None:
+    from voxmancer.engines.registry import build_registry
+
+    settings = Settings(
+        engine="crispasr-cli",
+        crispasr_bin=tmp_path / "crispasr",
+        crispasr_model=tmp_path / "model.gguf",
+        crispasr_max_concurrency=3,
+    )
+    capabilities = build_registry(settings).capabilities()
+    assert [caps.max_concurrency for caps in capabilities] == [3]
+
+
+def test_registry_keeps_default_concurrency_of_one(tmp_path) -> None:
+    from voxmancer.engines.registry import build_registry
+
+    settings = Settings(
+        engine="crispasr-cli",
+        crispasr_bin=tmp_path / "crispasr",
+        crispasr_model=tmp_path / "model.gguf",
+    )
+    capabilities = build_registry(settings).capabilities()
+    assert [caps.max_concurrency for caps in capabilities] == [1]

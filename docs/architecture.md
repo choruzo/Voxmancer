@@ -458,6 +458,11 @@ pueden ejecutar como procesos locales o como contenedores accesibles por HTTP.
   RAM/VRAM y solo para peticiones con idioma explícito y sin posprocesado compartido;
   en CPU suele no aportar. Varios jobs CPU requieren réplicas con memoria dimensionada
   o un motor que soporte paralelismo real.
+- La concurrencia del adaptador CLI es explícita: `VOXMANCER_CRISPASR_MAX_CONCURRENCY`
+  (por defecto 1) declara cuántos jobs puede ejecutar el motor a la vez. Cada job
+  concurrente es un proceso `crispasr` independiente con su propia copia de los pesos,
+  así que la RAM escala con el nivel y no interviene GPU; solo se sube con un
+  presupuesto de memoria medido (M4.4, `tools/bench/concurrency.py`).
 - Motor GPU (cuando la R9700 esté disponible): concurrencia la que declare el
   operador; vLLM hace batching continuo, pero cada petición larga ocupa el encoder. Se
   limita por `max_num_seqs` y por presupuesto de VRAM.

@@ -198,9 +198,9 @@ Plan experimental y criterios: [docs/m4_plan.md](m4_plan.md). Método:
 | M4.1 Observabilidad avanzada | ✅ | sistema, fases, RTF ponderado, RTFx, GPU no disponible honesta, tests |
 | M4.2 Benchmark modelos/cuantizaciones | 🔄 | Nano Q8_0/Q4_K: 40 clips, 400 runs, IC bootstrap; 2B/Whisper pendientes |
 | M4.3 Dataset técnico español (Q-14) | 🔄 | FLEURS es_419: 40 clips con manifiesto y hashes; set técnico pendiente |
-| M4.4 Concurrencia y recursos | ⏳ | pendiente |
+| M4.4 Concurrencia y recursos | ✅ | 1/2/4 jobs reales: codo en 2, CPU al 100 % en 4; sin aborto |
 | M4.5 Motores persistentes | 🔄 | recarga CLI cuantificada (~0,56–0,69 s/job); sin modo servidor en CrispASR 0.8.57 |
-| M4.6 Perfiles de ejecución | ⏳ | pendiente |
+| M4.6 Perfiles de ejecución | 🔄 | Eco/Balanced/Performance preliminares con datos E02/E06 |
 | M4.7 Dashboard y frontend | 🔄 | RTF medio/ponderado, recursos y Grafana; R01/R03/R04 documentados |
 | M4.8 Validación prolongada | ⏳ | pendiente |
 | M4-B GPU/hardware objetivo | ⏸️ | bloqueado por hardware; ADR 0012 listo |
@@ -252,3 +252,4 @@ revisión.
 | 2026-12-10 | M4.1 implementado: métricas de sistema/inferencia, fases, RTF ponderado, RTFx, RSS de inferencia, disponibilidad GPU honesta y tests. |
 | 2026-12-10 | M4-E02 ejecutado: Nano Q8_0 vs Q4_K en 40 clips FLEURS; Q4_K ~9,6 % menos tiempo de motor y ~42 % menos RSS, sin diferencia de WER demostrable. |
 | 2026-12-10 | M4.7 UI: dashboard con RTF ponderado y recursos; Grafana opcional; capturas actualizadas. |
+| 2026-12-10 | M4-E06 real: 21/21 jobs, codo de concurrencia en 2; M4.6 con perfiles preliminares. |

@@ -59,6 +59,7 @@ def build_registry(settings: Settings) -> EngineRegistry:
             model_path=settings.crispasr_model,
             threads=settings.crispasr_threads,
             timeout_s=settings.inference_timeout_s,
+            max_concurrency=settings.crispasr_max_concurrency,
         )
         engines[engine.id] = engine
     else:

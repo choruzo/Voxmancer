@@ -68,6 +68,10 @@ class Settings(BaseSettings):
     crispasr_bin: Path | None = None
     crispasr_model: Path | None = None
     crispasr_threads: int = 4
+    # Each concurrent CrispASR job is a separate CLI process with its own copy
+    # of the model weights, so RAM scales with this value. Default 1 preserves
+    # the serialized behaviour; raise it only with a measured memory budget.
+    crispasr_max_concurrency: int = 1
 
     @field_validator(
         "max_upload_bytes",
@@ -75,6 +79,7 @@ class Settings(BaseSettings):
         "max_pending_jobs",
         "max_concurrent_jobs",
         "auth_max_concurrent_ops",
+        "crispasr_max_concurrency",
     )
     @classmethod
     def _positive_int(cls, value: int) -> int:

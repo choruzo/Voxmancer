@@ -531,12 +531,12 @@ M4-B queda **fuera** de esta puerta: no bloquea el cierre de M4-A.
 |---|---|
 | `docs/m4_plan.md` (este documento) | ✅ borrador de diseño |
 | `docs/benchmark_protocol.md` v0.2 | ✅ actualizado (método, sin resultados) |
-| `docs/benchmarks/m4.md` | ✅ esqueleto sin cifras |
+| `docs/benchmarks/m4.md` | 🔄 resultados parciales (M4-E02/E07/E10) |
 | `docs/adr/0012-gpu-observability.md` | ✅ Propuesto |
 | Dataset técnico + manifiesto (M4.3) | ⏳ pendiente (M4-E05) |
-| Resultados estructurados (`benchmarks/m4/`) | ⏳ pendiente |
-| Scripts reproducibles | ⏳ pendiente (extienden `tools/bench/run.py`) |
-| Dashboard Grafana importable | ⏳ pendiente (M4-E10) |
+| Resultados estructurados (`benchmarks/m4/`) | 🔄 M4-E02 Q8_0/Q4_K (fuera de Git); resto pendiente |
+| Scripts reproducibles | 🔄 `tools/bench/m4.py`, `tools/datasets/build_fleurs_eval.py` |
+| Dashboard Grafana importable | ✅ `deploy/grafana/voxmancer.json` (opcional) |
 | Matriz de compatibilidad actualizada | ⏳ pendiente |
 | Comparativa modelo/cuantización | ⏳ pendiente (M4-E02..E04) |
 | Recomendación de perfiles | ⏳ pendiente (M4-E08) |
