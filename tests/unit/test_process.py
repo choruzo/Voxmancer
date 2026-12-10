@@ -7,7 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from voxmancer.proc import ProcessCancelled, ProcessTimeout, run_controlled
+from voxmancer.proc import (
+    ProcessCancelled,
+    ProcessTimeout,
+    active_pids,
+    register_process,
+    run_controlled,
+    unregister_process,
+)
 
 
 def _wait_gone(pid: int, timeout_s: float = 5.0) -> bool:
@@ -59,3 +66,45 @@ def test_run_controlled_honours_an_already_set_cancel() -> None:
     cancel.set()
     with pytest.raises(ProcessCancelled):
         run_controlled(["sleep", "30"], cancel_event=cancel, timeout_s=30)
+
+
+def test_process_registry_tracks_active_pids() -> None:
+    register_process(12345)
+    register_process(67890)
+    assert {12345, 67890} <= active_pids()
+    unregister_process(12345)
+    assert 12345 not in active_pids()
+    assert 67890 in active_pids()
+    unregister_process(67890)
+    assert 67890 not in active_pids()
+
+
+def test_run_controlled_registers_and_releases_the_child_pid(tmp_path: Path) -> None:
+    pid_file = tmp_path / "pid"
+    cancel = threading.Event()
+    observed: list[int] = []
+
+    def cancel_later() -> None:
+        deadline = time.monotonic() + 5
+        while not pid_file.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        if pid_file.exists():
+            observed.append(int(pid_file.read_text().strip()))
+        cancel.set()
+
+    threading.Thread(target=cancel_later, daemon=True).start()
+    with pytest.raises(ProcessCancelled):
+        run_controlled(
+            ["sh", "-c", f"echo $$ > {pid_file}; sleep 30"],
+            cancel_event=cancel,
+            timeout_s=30,
+        )
+    assert observed
+    assert observed[0] not in active_pids()
+
+
+def test_registry_ignores_invalid_pids() -> None:
+    register_process(-1)
+    register_process(0)
+    assert -1 not in active_pids()
+    assert 0 not in active_pids()

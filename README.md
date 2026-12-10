@@ -154,12 +154,17 @@ see [Q-01](docs/open_questions.md).
 | [docs/m2_plan.md](docs/m2_plan.md) | M2 subtasks and acceptance criteria |
 | [docs/m2_review.md](docs/m2_review.md) | M2.13 hardening findings and evidence |
 | [docs/m3_plan.md](docs/m3_plan.md) | M3 web subtasks and acceptance criteria |
+| [docs/m3_validation.md](docs/m3_validation.md) | M3 evidence: unit, E2E, accessibility and real-engine validation |
+| [docs/m3_review.md](docs/m3_review.md) | M3 closure and residual findings (M3-R01..R07) |
+| [docs/m4_plan.md](docs/m4_plan.md) | M4 experimental design, experiments and acceptance criteria |
+| [docs/observability.md](docs/observability.md) | Prometheus metric families, availability semantics and PromQL |
+| [docs/benchmarks/m4.md](docs/benchmarks/m4.md) | M4 benchmark report (skeleton until results exist) |
 | [docs/openapi.json](docs/openapi.json) | Versioned OpenAPI 3.1 document |
 | [docs/experimental_debt.md](docs/experimental_debt.md) | Deferred experiments with exit criteria |
 | [docs/licenses.md](docs/licenses.md) | Dependency, model and dataset licence inventory |
 | [docs/benchmarks/m1.md](docs/benchmarks/m1.md) | First CPU benchmark results and limitations |
 | [docs/adr/0001-project-scope.md](docs/adr/0001-project-scope.md) | Scope decision record |
-| [docs/adr/](docs/adr/) | ADRs 0001–0011 (scope, approvals, stack, inference, API, hardware, retention, auth, limits, closure, web API) |
+| [docs/adr/](docs/adr/) | ADRs 0001–0012 (scope, approvals, stack, inference, API, hardware, retention, auth, limits, closure, web API, GPU observability) |
 | [AGENTS.md](AGENTS.md) | Working rules for development agents |
 
 ## Requirements (M2)

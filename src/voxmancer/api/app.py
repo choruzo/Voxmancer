@@ -57,9 +57,11 @@ from voxmancer.api.schemas import (
 from voxmancer.db import create_engine, create_sessionmaker, init_db, require_schema
 from voxmancer.engines.registry import EngineNotFound, EngineRegistry, build_registry
 from voxmancer.export.writers import to_json, to_markdown, to_srt, to_txt, to_vtt
+from voxmancer.gpu import GpuSnapshot, GpuUnavailable
 from voxmancer.instance_lock import InstanceLock
 from voxmancer.jobs.manager import JobManager
 from voxmancer.jobs.state import ACTIVE_STATUSES, InvalidTransition, JobStatus
+from voxmancer.metrics import mark_system_metrics_unavailable, update_system_metrics
 from voxmancer.models import (
     EngineInfo,
     Segment,
@@ -71,6 +73,12 @@ from voxmancer.models import (
 from voxmancer.models_db import ApiKey, Artifact, AudioAsset, Job
 from voxmancer.models_db import Segment as DbSegment
 from voxmancer.models_db import Word as DbWord
+from voxmancer.observability import (
+    DATA_DIR_KINDS,
+    SystemSampler,
+    SystemSnapshot,
+    unavailable_snapshot,
+)
 from voxmancer.retention import cleanup_orphans, run_sweeper
 from voxmancer.security import generate_key, hash_key, parse_scopes
 from voxmancer.settings import Settings
@@ -107,6 +115,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sessionmaker = sessionmaker
         app.state.registry = registry
         app.state.manager = manager
+        app.state.sampler = SystemSampler(data_dir=cfg.data_dir)
 
         if cfg.auth_is_required:
             async with sessionmaker() as session:
@@ -202,7 +211,18 @@ def _register_routes(app: FastAPI) -> None:
         )
 
     @app.get("/metrics")
-    async def metrics(_: Principal = Depends(READ)) -> Response:
+    async def metrics(request: Request, _: Principal = Depends(READ)) -> Response:
+        sampler = _sampler(request)
+        if sampler is None:
+            mark_system_metrics_unavailable("sampler_not_initialised")
+        else:
+            try:
+                update_system_metrics(sampler.sample())
+            except Exception:
+                # A scrape must never fail because a host metric could not be
+                # read; report the source as unavailable instead.
+                log.exception("system sampling failed; exporting unavailable metrics")
+                mark_system_metrics_unavailable("sampling_error")
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     @app.get("/api/v1/engines", response_model=list[CapabilitiesOut])
@@ -435,12 +455,19 @@ def _register_routes(app: FastAPI) -> None:
         manager: JobManager = Depends(get_manager),
         _: Principal = Depends(READ),
     ) -> dict[str, Any]:
+        sampler = _sampler(request)
+        snapshot = _safe_sample(sampler)
         return {
             "version": __version__,
             "host": settings.host,
             "auth_required": settings.auth_is_required,
             "engines": registry.ids(),
             "queue_depth": manager.queue.qsize(),
+            "resources": _resources_payload(snapshot),
+            "metrics": {
+                "prometheus": "/metrics",
+                "availability": dict(snapshot.availability),
+            },
             "limits": {
                 "max_upload_bytes": settings.max_upload_bytes,
                 "max_multipart_overhead_bytes": settings.max_multipart_overhead_bytes,
@@ -479,6 +506,25 @@ def _register_routes(app: FastAPI) -> None:
                 Job.rtf.is_not(None),
             )
         )
+        # rtf * audio_duration_s is exactly the inference time spent on that job,
+        # so the same sum gives both the duration-weighted RTF and total engine
+        # seconds. Only jobs with usable duration and rtf contribute.
+        weighted_numerator = await session.scalar(
+            select(func.sum(Job.rtf * Job.audio_duration_s)).where(
+                Job.status == JobStatus.COMPLETED.value,
+                Job.rtf.is_not(None),
+                Job.audio_duration_s.is_not(None),
+                Job.audio_duration_s > 0,
+            )
+        )
+        weighted_denominator = await session.scalar(
+            select(func.sum(Job.audio_duration_s)).where(
+                Job.status == JobStatus.COMPLETED.value,
+                Job.rtf.is_not(None),
+                Job.audio_duration_s.is_not(None),
+                Job.audio_duration_s > 0,
+            )
+        )
         cutoff = datetime.now(UTC) - timedelta(hours=24)
         completed_24h = await session.scalar(
             select(func.count())
@@ -490,11 +536,18 @@ def _register_routes(app: FastAPI) -> None:
             .select_from(Job)
             .where(Job.status == JobStatus.FAILED.value, Job.finished_at >= cutoff)
         )
+        weighted_rtf = (
+            float(weighted_numerator) / float(weighted_denominator)
+            if weighted_numerator is not None and weighted_denominator
+            else None
+        )
         return StatsOut(
             total_jobs=total,
             by_status=by_status,
             audio_seconds=float(audio_seconds or 0.0),
             average_rtf=float(average_rtf) if average_rtf is not None else None,
+            weighted_rtf=weighted_rtf,
+            inference_seconds=float(weighted_numerator or 0.0),
             queue_depth=manager.queue.qsize(),
             completed_last_24h=int(completed_24h or 0),
             failed_last_24h=int(failed_24h or 0),
@@ -674,6 +727,81 @@ def _register_routes(app: FastAPI) -> None:
 
 
 # -- helpers ----------------------------------------------------------
+
+
+def _sampler(request: Request) -> SystemSampler | None:
+    sampler = getattr(request.app.state, "sampler", None)
+    return sampler if isinstance(sampler, SystemSampler) else None
+
+
+def _safe_sample(sampler: SystemSampler | None) -> SystemSnapshot:
+    if sampler is None:
+        return unavailable_snapshot("sampler_not_initialised")
+    try:
+        return sampler.sample()
+    except Exception:
+        log.exception("system sampling failed; reporting unavailable resources")
+        return unavailable_snapshot("sampling_error")
+
+
+def _resources_payload(snapshot: SystemSnapshot) -> dict[str, Any]:
+    data = snapshot.data_dir_bytes
+    return {
+        "cpu_utilization": snapshot.cpu_utilization,
+        "process_rss_bytes": snapshot.process_rss_bytes,
+        "inference_rss_bytes": snapshot.inference_rss_bytes,
+        "memory": {
+            "total_bytes": snapshot.memory_total_bytes,
+            "available_bytes": snapshot.memory_available_bytes,
+        },
+        "disk": {
+            "utilization": snapshot.disk_utilization,
+            "data_dir_bytes": None
+            if data is None
+            else {kind: getattr(data, kind) for kind in DATA_DIR_KINDS},
+        },
+        "temperature_celsius": [
+            {"sensor": reading.sensor, "celsius": reading.celsius}
+            for reading in snapshot.temperatures
+        ],
+        "energy_joules": snapshot.energy_joules,
+        "gpu": _gpu_payload(snapshot.gpu),
+        "available": dict(snapshot.availability),
+        "unavailable_reason": dict(snapshot.unavailable_reasons),
+    }
+
+
+def _gpu_payload(gpu: GpuSnapshot | GpuUnavailable | None) -> list[dict[str, Any]]:
+    if gpu is None:
+        return []
+    if isinstance(gpu, GpuUnavailable):
+        return [
+            {
+                "vendor": gpu.vendor,
+                "device": gpu.device,
+                "available": False,
+                "reason": gpu.reason,
+                "detail": gpu.detail,
+                "metrics": None,
+            }
+        ]
+    return [
+        {
+            "vendor": gpu.vendor,
+            "device": gpu.device,
+            "available": True,
+            "reason": None,
+            "detail": None,
+            "metrics": {
+                "memory_used_bytes": gpu.memory_used_bytes,
+                "memory_total_bytes": gpu.memory_total_bytes,
+                "utilization_ratio": gpu.utilization_ratio,
+                "temperature_celsius": gpu.temperature_celsius,
+                "power_watts": gpu.power_watts,
+                "source": gpu.source,
+            },
+        }
+    ]
 
 
 async def _get_job(session: AsyncSession, job_id: str) -> Job:

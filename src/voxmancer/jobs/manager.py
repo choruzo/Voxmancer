@@ -36,14 +36,16 @@ from voxmancer.jobs.state import (
 )
 from voxmancer.metrics import (
     ACTIVE_JOBS,
-    AUDIO_SECONDS_TOTAL,
     INFERENCE_ERRORS,
-    INFERENCE_SECONDS,
+    INFERENCE_IN_FLIGHT,
     JOB_DURATION,
+    JOB_PHASE_SECONDS,
+    JOB_TIMEOUTS,
+    JOBS_CANCELLED,
     JOBS_TOTAL,
     QUEUE_DEPTH,
     QUEUE_WAIT,
-    RTF,
+    observe_inference_completion,
 )
 from voxmancer.models import (
     EngineCancelledError,
@@ -299,9 +301,16 @@ class JobManager:
             )
             if not claimed:
                 return
+            claim_perf = time.perf_counter()
+            claimed_wall = datetime.now(UTC)
             job = await session.get(Job, job_id)
             if job is None:
                 return
+            queue_seconds = max(0.0, (claimed_wall - _as_utc(requested_at)).total_seconds())
+            QUEUE_WAIT.labels(engine=engine_id).observe(queue_seconds)
+            JOB_PHASE_SECONDS.labels(phase="queue", engine=engine_id, model=job.model_id).observe(
+                queue_seconds
+            )
             if job.cancel_requested:
                 await self._cancel_claimed(session, job_id)
                 return
@@ -367,30 +376,49 @@ class JobManager:
                 transcript_mode=job.transcript_mode,
                 word_timestamps=job.word_timestamps,
             )
+            preprocess_seconds = max(0.0, time.perf_counter() - claim_perf)
+            JOB_PHASE_SECONDS.labels(
+                phase="preprocess", engine=engine_id, model=job.model_id
+            ).observe(preprocess_seconds)
+
+            # NOTE: for the CrispASR CLI the model weights load inside this call,
+            # so phase="engine" includes model load. Splitting it here would be a
+            # fabricated number; M4.5 investigates a persistent engine process.
+            in_flight = INFERENCE_IN_FLIGHT.labels(engine=engine_id, model=job.model_id)
+            in_flight.inc()
             engine_started = time.perf_counter()
+            engine_elapsed = 0.0
+            engine_end = engine_started
             try:
-                result = await self._run_blocking(
-                    engine.transcribe_controlled,
-                    request,
-                    cancel_event=token,
-                    timeout_s=self.settings.inference_timeout_s,
-                )
-            except EngineCancelledError:
-                INFERENCE_ERRORS.labels(engine=engine_id, code="engine_cancelled").inc()
-                work_path.unlink(missing_ok=True)
-                await self._stop_or_cancel(session, job_id)
-                return
-            except EngineTimeoutError as exc:
-                INFERENCE_ERRORS.labels(engine=engine_id, code="engine_timeout").inc()
-                work_path.unlink(missing_ok=True)
-                await self._fail_in_session(session, job_id, "engine_timeout", str(exc))
-                return
-            except Exception as exc:
-                INFERENCE_ERRORS.labels(engine=engine_id, code=_error_code(exc)).inc()
-                work_path.unlink(missing_ok=True)
-                await self._fail_in_session(session, job_id, _error_code(exc), str(exc))
-                return
-            engine_elapsed = time.perf_counter() - engine_started
+                try:
+                    result = await self._run_blocking(
+                        engine.transcribe_controlled,
+                        request,
+                        cancel_event=token,
+                        timeout_s=self.settings.inference_timeout_s,
+                    )
+                except EngineCancelledError:
+                    INFERENCE_ERRORS.labels(engine=engine_id, code="engine_cancelled").inc()
+                    work_path.unlink(missing_ok=True)
+                    await self._stop_or_cancel(session, job_id)
+                    return
+                except EngineTimeoutError as exc:
+                    INFERENCE_ERRORS.labels(engine=engine_id, code="engine_timeout").inc()
+                    work_path.unlink(missing_ok=True)
+                    await self._fail_in_session(session, job_id, "engine_timeout", str(exc))
+                    return
+                except Exception as exc:
+                    INFERENCE_ERRORS.labels(engine=engine_id, code=_error_code(exc)).inc()
+                    work_path.unlink(missing_ok=True)
+                    await self._fail_in_session(session, job_id, _error_code(exc), str(exc))
+                    return
+            finally:
+                engine_end = time.perf_counter()
+                engine_elapsed = engine_end - engine_started
+                in_flight.dec()
+                JOB_PHASE_SECONDS.labels(
+                    phase="engine", engine=engine_id, model=job.model_id
+                ).observe(engine_elapsed)
 
             await session.refresh(job)
             if token.is_set() or job.cancel_requested:
@@ -453,12 +481,16 @@ class JobManager:
             JOB_DURATION.labels(
                 engine=engine_id, model=job.model_id, status=JobStatus.COMPLETED
             ).observe(total)
-            if rtf is not None:
-                RTF.labels(engine=engine_id, model=job.model_id).observe(rtf)
-            INFERENCE_SECONDS.labels(engine=engine_id, model=job.model_id).observe(engine_elapsed)
-            AUDIO_SECONDS_TOTAL.labels(engine=engine_id, model=job.model_id).inc(result.duration_s)
-            wait_s = (datetime.now(UTC) - requested_at).total_seconds()
-            QUEUE_WAIT.labels(engine=engine_id).observe(max(0.0, wait_s - engine_elapsed))
+            observe_inference_completion(
+                engine=engine_id,
+                model=job.model_id,
+                audio_seconds=result.duration_s,
+                inference_seconds=engine_elapsed,
+            )
+            postprocess_seconds = max(0.0, time.perf_counter() - engine_end)
+            JOB_PHASE_SECONDS.labels(
+                phase="postprocess", engine=engine_id, model=job.model_id
+            ).observe(postprocess_seconds)
 
     async def _run_blocking(self, fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
         """Run ``fn`` in a tracked thread and await its result.
@@ -579,6 +611,10 @@ class JobManager:
         engine_id, model_id = labels.one()
         await session.commit()
         JOBS_TOTAL.labels(status=target.value, engine=engine_id, model=model_id).inc()
+        if target is JobStatus.CANCELLED:
+            JOBS_CANCELLED.labels(engine=engine_id, model=model_id).inc()
+        elif target is JobStatus.FAILED and values and values.get("error_code") == "engine_timeout":
+            JOB_TIMEOUTS.labels(engine=engine_id, model=model_id).inc()
         return True
 
     async def _persist_result(self, session: AsyncSession, job_id: str, result: Any) -> None:
@@ -681,6 +717,11 @@ class JobManager:
         event.set()
         if self._terminal_waiters.get(job_id, 0) == 0:
             self._terminal_events.pop(job_id, None)
+
+
+def _as_utc(value: datetime) -> datetime:
+    """SQLite returns naive datetimes; treat a missing tzinfo as UTC."""
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 def _expires(seconds: int) -> datetime:

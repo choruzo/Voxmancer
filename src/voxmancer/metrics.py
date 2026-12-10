@@ -1,8 +1,24 @@
-"""Prometheus metrics for M2."""
+"""Prometheus metrics for Voxmancer.
+
+Jobs, inference and (since M4.1) system observability. Label values are always
+low cardinality: engine/model identifiers, job phases, metric names, data-dir
+kinds and bounded sensor names. Job ids, filenames, users and paths never
+become labels.
+"""
 
 from __future__ import annotations
 
+import threading
+
 from prometheus_client import Counter, Gauge, Histogram
+
+from voxmancer.gpu import GpuSnapshot, GpuUnavailable
+from voxmancer.observability import (
+    AVAILABILITY_KEYS,
+    DATA_DIR_KINDS,
+    SystemSnapshot,
+    unavailable_snapshot,
+)
 
 JOBS_TOTAL = Counter(
     "voxmancer_jobs_total",
@@ -45,3 +61,237 @@ INFERENCE_ERRORS = Counter(
 )
 ACTIVE_JOBS = Gauge("voxmancer_active_jobs", "Jobs currently being processed")
 QUEUE_DEPTH = Gauge("voxmancer_queue_depth", "Jobs waiting in the queue")
+
+# -- job phases and inference (M4.1) ---------------------------------
+
+JOB_PHASE_SECONDS = Histogram(
+    "voxmancer_job_phase_seconds",
+    "Time spent in each job phase",
+    ["phase", "engine", "model"],
+    buckets=(0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120, 300, 900, 3600),
+)
+RTFX = Histogram(
+    "voxmancer_rtfx",
+    "Speed factor on this engine (audio seconds / engine seconds)",
+    ["engine", "model"],
+    buckets=(0.5, 1, 2, 4, 8, 12, 16, 24, 32, 64, 128),
+)
+INFERENCE_IN_FLIGHT = Gauge(
+    "voxmancer_inference_in_flight",
+    "Engine calls currently executing",
+    ["engine", "model"],
+)
+JOBS_CANCELLED = Counter(
+    "voxmancer_jobs_cancelled_total",
+    "Jobs that ended as cancelled",
+    ["engine", "model"],
+)
+JOB_TIMEOUTS = Counter(
+    "voxmancer_job_timeouts_total",
+    "Engine calls that hit the inference timeout",
+    ["engine", "model"],
+)
+ENGINE_SECONDS_TOTAL = Counter(
+    "voxmancer_engine_seconds_total",
+    "Cumulative engine call seconds, including model load for the CLI",
+    ["engine", "model"],
+)
+RTF_WEIGHTED = Gauge(
+    "voxmancer_rtf_weighted_ratio",
+    "Duration-weighted RTF: cumulative inference seconds / cumulative audio seconds",
+    ["engine", "model"],
+)
+
+# -- system gauges (M4.1) --------------------------------------------
+
+SYSTEM_CPU_UTILIZATION = Gauge(
+    "voxmancer_system_cpu_utilization_ratio",
+    "Host CPU utilization over the last sample interval (0..1)",
+)
+PROCESS_RESIDENT_MEMORY = Gauge(
+    "voxmancer_process_resident_memory_bytes",
+    "Resident memory of the Voxmancer process",
+)
+INFERENCE_RESIDENT_MEMORY = Gauge(
+    "voxmancer_inference_resident_memory_bytes",
+    "Summed resident memory of active inference child processes",
+)
+SYSTEM_MEMORY_AVAILABLE = Gauge(
+    "voxmancer_system_memory_available_bytes",
+    "Host memory available to new processes",
+)
+SYSTEM_MEMORY_TOTAL = Gauge(
+    "voxmancer_system_memory_total_bytes",
+    "Host total memory",
+)
+DISK_UTILIZATION = Gauge(
+    "voxmancer_disk_utilization_ratio",
+    "Used space ratio of the filesystem holding the data directory",
+    ["path"],
+)
+DATA_DIR_BYTES = Gauge(
+    "voxmancer_data_dir_bytes",
+    "Bytes under the data directory by kind",
+    ["kind"],
+)
+SYSTEM_TEMPERATURE = Gauge(
+    "voxmancer_system_temperature_celsius",
+    "Host sensor temperature in degrees Celsius",
+    ["sensor"],
+)
+ENERGY_JOULES = Gauge(
+    "voxmancer_energy_joules",
+    "Cumulative RAPL/powercap energy in joules",
+)
+METRIC_AVAILABLE = Gauge(
+    "voxmancer_metric_available",
+    "1 when the metric source could be read, 0 otherwise",
+    ["metric"],
+)
+GPU_AVAILABLE = Gauge(
+    "voxmancer_gpu_available",
+    "1 when the GPU backend returned real metrics, 0 otherwise",
+    ["vendor", "device"],
+)
+GPU_MEMORY_USED = Gauge(
+    "voxmancer_gpu_memory_used_bytes",
+    "GPU memory in use",
+    ["vendor", "device"],
+)
+GPU_MEMORY_TOTAL = Gauge(
+    "voxmancer_gpu_memory_total_bytes",
+    "GPU memory total",
+    ["vendor", "device"],
+)
+GPU_UTILIZATION = Gauge(
+    "voxmancer_gpu_utilization_ratio",
+    "GPU utilization ratio (0..1)",
+    ["vendor", "device"],
+)
+GPU_TEMPERATURE = Gauge(
+    "voxmancer_gpu_temperature_celsius",
+    "GPU temperature in degrees Celsius",
+    ["vendor", "device"],
+)
+GPU_POWER = Gauge(
+    "voxmancer_gpu_power_watts",
+    "GPU power draw in watts",
+    ["vendor", "device"],
+)
+
+_inference_lock = threading.Lock()
+_inference_totals: dict[tuple[str, str], tuple[float, float]] = {}
+_system_lock = threading.Lock()
+_known_sensors: set[str] = set()
+
+
+def observe_inference_completion(
+    *,
+    engine: str,
+    model: str,
+    audio_seconds: float,
+    inference_seconds: float,
+) -> None:
+    """Record one completed engine call and refresh the weighted RTF gauge.
+
+    RTF is inference/audio; RTFx is audio/inference. Neither is observed when
+    either side is zero. The weighted gauge is cumulative per (engine, model),
+    which is what PromQL would compute from the counters anyway.
+    """
+    INFERENCE_SECONDS.labels(engine=engine, model=model).observe(inference_seconds)
+    ENGINE_SECONDS_TOTAL.labels(engine=engine, model=model).inc(inference_seconds)
+    if audio_seconds > 0:
+        AUDIO_SECONDS_TOTAL.labels(engine=engine, model=model).inc(audio_seconds)
+        if inference_seconds > 0:
+            RTF.labels(engine=engine, model=model).observe(inference_seconds / audio_seconds)
+            RTFX.labels(engine=engine, model=model).observe(audio_seconds / inference_seconds)
+            with _inference_lock:
+                audio_total, inference_total = _inference_totals.get((engine, model), (0.0, 0.0))
+                audio_total += audio_seconds
+                inference_total += inference_seconds
+                _inference_totals[(engine, model)] = (audio_total, inference_total)
+                if audio_total > 0:
+                    RTF_WEIGHTED.labels(engine=engine, model=model).set(
+                        inference_total / audio_total
+                    )
+
+
+def _set_or_nan(gauge: Gauge, value: float | int | None) -> None:
+    gauge.set(float("nan") if value is None else float(value))
+
+
+def update_system_metrics(snapshot: SystemSnapshot) -> None:
+    """Copy a snapshot into the system gauges.
+
+    Unreadable sources are exported as NaN (never as 0) and flagged by
+    ``voxmancer_metric_available`` so a dashboard can tell "no data" from a real
+    zero.
+    """
+    global _known_sensors
+
+    with _system_lock:
+        _set_or_nan(SYSTEM_CPU_UTILIZATION, snapshot.cpu_utilization)
+        _set_or_nan(PROCESS_RESIDENT_MEMORY, snapshot.process_rss_bytes)
+        _set_or_nan(INFERENCE_RESIDENT_MEMORY, snapshot.inference_rss_bytes)
+        _set_or_nan(SYSTEM_MEMORY_AVAILABLE, snapshot.memory_available_bytes)
+        _set_or_nan(SYSTEM_MEMORY_TOTAL, snapshot.memory_total_bytes)
+        _set_or_nan(DISK_UTILIZATION.labels(path="data"), snapshot.disk_utilization)
+
+        data = snapshot.data_dir_bytes
+        for kind in DATA_DIR_KINDS:
+            value: int | None = None if data is None else getattr(data, kind)
+            _set_or_nan(DATA_DIR_BYTES.labels(kind=kind), value)
+
+        current_sensors = {reading.sensor for reading in snapshot.temperatures}
+        for stale in _known_sensors - current_sensors:
+            try:
+                SYSTEM_TEMPERATURE.remove(stale)
+            except KeyError:  # pragma: no cover - defensive
+                pass
+        for reading in snapshot.temperatures:
+            SYSTEM_TEMPERATURE.labels(sensor=reading.sensor).set(reading.celsius)
+        _known_sensors = current_sensors
+
+        _set_or_nan(ENERGY_JOULES, snapshot.energy_joules)
+        _update_gpu_metrics(snapshot.gpu)
+        for key in AVAILABILITY_KEYS:
+            METRIC_AVAILABLE.labels(metric=key).set(1 if snapshot.availability.get(key) else 0)
+
+
+def _update_gpu_metrics(gpu: GpuSnapshot | GpuUnavailable | None) -> None:
+    """Expose real GPU values or an explicit unavailable series; never zeros."""
+    if isinstance(gpu, GpuSnapshot):
+        labels = {"vendor": gpu.vendor, "device": str(gpu.device)}
+        GPU_AVAILABLE.labels(**labels).set(1)
+        gauges = (
+            (GPU_MEMORY_USED, gpu.memory_used_bytes),
+            (GPU_MEMORY_TOTAL, gpu.memory_total_bytes),
+            (GPU_UTILIZATION, gpu.utilization_ratio),
+            (GPU_TEMPERATURE, gpu.temperature_celsius),
+            (GPU_POWER, gpu.power_watts),
+        )
+        for gauge, value in gauges:
+            _set_or_nan(gauge.labels(**labels), value)
+        return
+
+    vendor = gpu.vendor if isinstance(gpu, GpuUnavailable) else "none"
+    device = str(gpu.device if isinstance(gpu, GpuUnavailable) else 0)
+    GPU_AVAILABLE.labels(vendor=vendor, device=device).set(0)
+    # A previously measured value must not survive as a stale real-looking
+    # number when the provider becomes unavailable.
+    for gauge in (
+        GPU_MEMORY_USED,
+        GPU_MEMORY_TOTAL,
+        GPU_UTILIZATION,
+        GPU_TEMPERATURE,
+        GPU_POWER,
+    ):
+        try:
+            gauge.remove(vendor, device)
+        except KeyError:
+            pass
+
+
+def mark_system_metrics_unavailable(reason: str = "sampling_error") -> None:
+    """Clear every system gauge after a sampling failure (availability=0)."""
+    update_system_metrics(unavailable_snapshot(reason))

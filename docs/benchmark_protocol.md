@@ -1,8 +1,15 @@
 # Protocolo de benchmark
 
-Versión: `0.1` (M0). Este protocolo define cómo se mide Voxmancer para que los
+Versión: `0.2` (M4). Este protocolo define cómo se mide Voxmancer para que los
 resultados sean comparables, repetibles y honestos. Ninguna cifra de este documento es
 un resultado: es el método para obtenerlos.
+
+> **Cambios de v0.1 a v0.2 (M4):** manifiesto de experimento, `experiment_id`/`run_id`,
+> definición explícita de frío/caliente, RTF ponderado, percentiles p50/p95/p99,
+> seguridad de concurrencia, semilla de bootstrap y diseño pareado, ampliación del
+> fingerprint (gobernador, `loadavg`, cgroups, RAPL), semántica de disponibilidad
+> (`null` + motivo, nunca 0) y registro de experimentos M4. Se conserva la regla de que
+> no hay resultado sin fingerprint.
 
 Regla superior: **si no está en un fichero de resultados con su fingerprint de
 entorno, no es un resultado**.
@@ -35,6 +42,11 @@ entorno, no es un resultado**.
 | `cer` | Character Error Rate tras normalización (obligatorio para zh/ja/ko; opcional para el resto) | % |
 | `term_recall` | Fracción de términos técnicos del glosario presentes correctamente | % |
 | `ts_f1@Xms` | F1 de fronteras de palabra con tolerancia X ms | % |
+| `weighted_rtf` | `Σ process_time_s / Σ audio_duration_s` sobre la ventana; no es la media de RTF por job | ratio |
+| `load_time_s` | Tiempo de carga de pesos y preparación del motor en frío | s |
+| `cold_start_s` | Desde el arranque del proceso hasta el primer resultado válido | s |
+| `p50/p95/p99` | Percentiles de la latencia total o de la fase indicada | s |
+| `concurrent_jobs` | Jobs ejecutándose a la vez en el periodo | — |
 
 Notas:
 
@@ -44,6 +56,10 @@ Notas:
   del primer chunk completado. No es "latencia de token". Se documenta la definición
   en cada resultado.
 - La energía es opcional si no hay fuente fiable; se marca `null`, nunca 0.
+- `weighted_rtf` se reporta **junto** a la media aritmética de RTF, etiquetados. El
+  ponderado se usa para capacidad y throughput; el aritmético, solo como diagnóstico.
+- Una métrica no disponible se registra como `null` con `reason`; nunca como 0. En
+  Prometheus se omite la serie numérica y se expone `*_available 0`.
 - **No se usa tokens/s como métrica principal.** Puede registrarse como diagnóstico
   interno, nunca como resultado de benchmark.
 
@@ -70,6 +86,18 @@ Nano).
 
 Whisper large-v3-turbo: pesos MIT; se documenta la versión y el motor usados. No se
 mezclan resultados de `faster-whisper` con los de `transformers` sin etiquetarlos.
+
+### 3.1. Extensiones M4
+
+| ID | Modelo | Motor | Dispositivo | Papel |
+|---|---|---|---|---|
+| S10 | Nano | CrispASR F16/BF16 | CPU | Contraste de máxima paridad |
+| S11 | 2B | CrispASR Q4_K | CPU | 2B con menor memoria |
+| S12 | 2B | CrispASR F16/BF16 | CPU | 2B de referencia (si cabe) |
+| S13 | Whisper large-v3-turbo | faster-whisper | CPU | Despliegue real de la línea base |
+
+Estas filas se añaden a las de §3; no sustituyen ni renumeran S1..S9. S10..S13 siguen
+las mismas reglas de fijación de versiones y fingerprint.
 
 ## 4. Datos de evaluación
 
@@ -139,9 +167,13 @@ set queda privado y reproducible solo por el propietario.
 
 ### 5.3. Intervalos de confianza
 
-- Bootstrap sobre clips, 1 000 remuestreos, IC 95 %.
-- Comparaciones A/B: bootstrap pareado por clip; se reporta la diferencia media y su
-  IC. Si el IC cruza 0, no se declara ganador.
+- Bootstrap sobre clips, 1 000 remuestreos, IC 95 %, semilla fija `20261210`
+  (registrada en el manifiesto).
+- Comparaciones A/B: bootstrap **pareado por clip**; se reporta la diferencia media y
+  su IC. Si el IC cruza 0, no se declara ganador.
+- **Equivalencia:** no se declara que dos sistemas o cuantizaciones son equivalentes
+  porque una muestra pequeña dé el mismo WER. Se exige IC, cobertura del dominio y
+  tamaño de muestra suficiente; si no, se declara "sin diferencia demostrable".
 
 ### 5.4. Timestamps
 
@@ -157,8 +189,9 @@ set queda privado y reproducible solo por el propietario.
 
 ## 6. Procedimiento de ejecución
 
-1. **Preparación del host:** sin otros jobs propios; registrar `loadavg`, temperatura y
-   gobernador de CPU. No se cambia la configuración del sistema; solo se registra.
+1. **Preparación del host:** sin otros jobs propios; registrar `loadavg`, temperatura,
+   gobernador de CPU, límites de cgroup y disponibilidad de RAPL/turbostat. No se
+   cambia la configuración del sistema; solo se registra.
 2. **Fijar versiones:** SHA del modelo, digest de la imagen, versión del motor, driver,
    ROCm/oneAPI/Vulkan, flags exactos.
 3. **Warmup:** 3 ejecuciones descartadas por configuración (compilación de kernels,
@@ -173,6 +206,14 @@ set queda privado y reproducible solo por el propietario.
 9. **Errores:** un fallo se registra como fallo con su código; no se reintenta en
    silencio para "mejorar" la media.
 10. **Congelar resultados:** JSONL + informe; no se editan a mano.
+11. **Frío vs caliente:** una ejecución `cold` usa proceso nuevo y se mide aparte
+    (`load_time_s`, `cold_start_s`); una `warm` va tras warm-up en el mismo proceso o
+    servidor. No se mezclan en la misma tabla sin etiqueta.
+12. **Concurrencia segura:** antes de subir concurrencia se fija un límite de RAM/VRAM
+    y se vigila el host; si aparece OOM, swap intenso o degradación, se baja el nivel y
+    se registra. La concurrencia es un escenario explícito, no un efecto colateral.
+13. **Muestreo del sistema:** CPU, RSS, RAM disponible, disco y energía se muestrean a
+    ≥ 1 Hz durante la ejecución, con la misma ventana que `process_time_s`.
 
 ## 7. Escenarios
 
@@ -194,29 +235,52 @@ Cada ejecución escribe un JSON con al menos:
 
 ```json
 {
-  "run_id": "2026-12-08T18-00-00Z",
-  "host": {"cpu": "Ryzen 9 9900X", "ram_gb": 32, "kernel": "…", "os": "Ubuntu 24.04"},
-  "gpu": [{"name": "R9700", "driver": "…", "rocm": "…", "vram_gb": 32}],
-  "engine": {"id": "crispasr", "version": "v0.8.57", "binary_sha256": "…", "flags": ["…"]},
+  "experiment_id": "M4-E02",
+  "run_id": "2026-12-10T18-00-00Z",
+  "host": {"cpu": "…", "ram_gb": 11, "kernel": "…", "os": "…",
+           "governor": "schedutil",
+           "cgroup_limits": {"cpu_quota": null, "memory_max_bytes": null}},
+  "gpu": [{"name": "…", "driver": null, "rocm": null, "vulkan": null,
+           "vram_gb": null, "available": false, "reason": "no_device"}],
+  "engine": {"id": "crispasr-cli", "version": "v0.8.57", "binary_sha256": "…", "flags": ["…"]},
   "model": {"repo": "…", "revision": "…", "file": "…", "sha256": "…", "quant": "q8_0"},
-  "runtime": {"python": "3.12", "torch": "…", "transformers": "…", "omp_threads": 12},
+  "runtime": {"python": "3.12", "torch": null, "transformers": null, "omp_threads": 4},
   "loadavg_start": [0.2, 0.3, 0.4],
-  "temperature_c": 24
+  "loadavg_end": [0.2, 0.3, 0.4],
+  "temperature_c": 24,
+  "energy": {"rapl_available": false, "turbostat_available": true, "reason": "no_rapl"},
+  "created_at": "2026-12-10T18:00:00Z"
 }
 ```
+
+Campos con `null` y `reason` cuando no hay dato real. `governor` y `cgroup_limits` se
+leen sin modificarlos. `gpu` puede ser una lista vacía si no hay dispositivo; en ese
+caso se registra `available: false` y un motivo en el manifiesto.
 
 ## 9. Formato de resultados
 
 `benchmarks/<hito>/<run_id>/results.jsonl`, una línea por ejecución:
 
 ```json
-{"run_id":"…","system":"S1","scenario":"short-es","clip_id":"fleurs_es_001",
- "audio_path_sha256":"…","audio_duration_s":12.4,"process_time_s":2.1,"rtf":0.169,
- "rtfx":5.9,"ttfs_s":1.9,"peak_rss_bytes":712000000,"peak_vram_bytes":null,
+{"experiment_id":"M4-E02","run_id":"…","system":"S1","scenario":"short-es",
+ "clip_id":"fleurs_es_001","rep":1,"run_kind":"warm","seed":20261210,
+ "engine":"crispasr-cli","engine_version":"v0.8.57","model":"nano","quant":"q8_0",
+ "threads":4,"profile":"benchmark","concurrent_jobs":1,
+ "audio_path_sha256":"…","audio_duration_s":12.4,
+ "load_time_s":null,"cold_start_s":null,"process_time_s":2.1,
+ "phase_s":{"preprocessing":0.2,"model_load":null,"inference":1.8,"postprocessing":0.1},
+ "rtf":0.169,"rtfx":5.9,"ttfs_s":1.9,
+ "peak_rss_bytes":712000000,"engine_rss_bytes":null,"peak_vram_bytes":null,
  "energy_j":null,"text":"…","reference":"…","wer":0.041,"cer":0.012,
+ "term_recall":null,
  "word_timestamps":{"supported":true,"resolution_ms":10},
- "status":"ok","error_code":null}
+ "status":"ok","error_code":null,"error_reason":null}
 ```
+
+`run_kind` es `cold` o `warm`. Los agregados (RTF ponderado, p50/p95/p99, throughput)
+se calculan por `experiment_id`/`system`/`run_kind` a partir de estas líneas y se
+guardan en `summary.json`, no se duplican por línea. Los campos no medidos son `null`
+con `reason` cuando aplique; nunca 0.
 
 El texto y la referencia pueden omitirse del fichero público si hay datos privados; en
 ese caso se guardan hashes y las métricas.
@@ -254,3 +318,101 @@ ese caso se guardan hashes y las métricas.
 - **Timestamps:** la verdad absoluta en español es escasa; la paridad no es precisión.
 - **Motor vs modelo:** mezclar motores al comparar modelos confunde las conclusiones;
   se declara qué se está comparando.
+
+## 13. Manifiesto de experimento
+
+Cada ejecución (`run_id`) tiene un manifiesto YAML o JSON que la describe antes de
+medir. Campos mínimos:
+
+```yaml
+experiment_id: M4-E02            # registro de M4 (ver §14)
+run_id: 2026-12-10T18-00-00Z     # único; nombra el directorio
+hypothesis: H2                   # hipótesis que prueba
+systems: [S1, S2, S10]           # IDs del §3
+dataset:
+  name: tech-es
+  sha256: "…"                    # hash del manifiesto de clips
+  clips: 30
+  license: "CC-BY-4.0 / propio"
+scenario: tech-es
+variables:
+  engine: crispasr-cli
+  model: nano
+  quant: [f16, q8_0, q4_k]
+  threads: 4
+  concurrency: 1
+  profile: benchmark
+controls:
+  no_other_jobs: true
+  loadavg_max: 1.0
+  governor_recorded: true
+seed: 20261210
+bootstrap: {resamples: 1000, ci: 0.95, paired_by: clip}
+warmup: 3
+reps: 5
+run_kind: [cold, warm]
+order: interleaved             # A/B/A/B
+outputs:
+  results: benchmarks/m4/M4-E02/2026-12-10T18-00-00Z/results.jsonl
+  fingerprint: benchmarks/m4/M4-E02/2026-12-10T18-00-00Z/fingerprint.json
+notes: ""
+```
+
+Reglas: el manifiesto se escribe **antes** de medir; un cambio de variables exige un
+`run_id` nuevo. El manifiesto no contiene rutas personales ni audio.
+
+## 14. Identificadores y registro M4
+
+| ID | Tema | Documento |
+|---|---|---|
+| M4-E01 | Validación de observabilidad | `docs/m4_plan.md` §5 |
+| M4-E02 | Cuantización Nano | §5 |
+| M4-E03 | Modelo 2B en CPU | §5 |
+| M4-E04 | Comparación Nano/2B/Whisper | §5 |
+| M4-E05 | Dataset técnico (Q-14) | §5, §6 |
+| M4-E06 | Concurrencia y recursos | §5 |
+| M4-E07 | Motor persistente | §5, §8 |
+| M4-E08 | Perfiles de ejecución | §5, §9 |
+| M4-E09 | Soak sostenido | §5, §11 |
+| M4-E10 | Frontend/Grafana | §5, §10 |
+| M4-B-E01 | GPU ROCm (bloqueado) | §5 |
+
+Los IDs son estables; un experimento nuevo añade fila, no renumera las existentes.
+
+## 15. Semántica de disponibilidad
+
+- Un dato no medido es `null` con `reason` de un enum acotado: `no_device`,
+  `not_supported`, `no_permission`, `timeout`, `provider_error`, `not_configured`.
+- **Nunca** se usa 0 como sustituto de "desconocido" ni se estima una cifra.
+- En Prometheus: la serie numérica no se emite si no hay dato; se expone
+  `*_available 0` y el motivo queda en la API (`/api/v1/system`) y en el informe.
+- Una métrica GPU de un host sin GPU no aparece como 0 W/0 %; aparece como no
+  disponible.
+- Los agregados que dependen de una métrica ausente se reportan como `null`, no como 0.
+
+## 16. Seguridad de concurrencia
+
+Antes de un escenario de concurrencia se fija un presupuesto:
+
+- RAM libre mínima tras el pico (margen de seguridad definido en el manifiesto).
+- VRAM máxima declarada por el operador (GPU, M4-B).
+- Nº máximo de jobs simultáneos que el motor declara (`max_concurrency`).
+
+Se aborta y se registra el nivel si aparece OOM, swap intenso, caída de throughput o
+degradación del host. El punto de saturación (donde más concurrencia ya no sube el
+throughput agregado y sí la latencia) es un resultado, no un objetivo a maximizar.
+
+## 17. Percentiles y ventanas
+
+- Se reportan p50, p95 y p99 además de la mediana; se declara `n` y la ventana.
+- Con `n < 100`, p99 se marca como indicativo, no como SLA.
+- La ventana de `weighted_rtf` (proceso completo o periodo) se declara siempre.
+- Las latencias de cola, fases y total se miden por separado; no se suman ventanas
+  incompatibles.
+
+## 18. Revisión
+
+| Fecha | Versión | Cambio |
+|---|---|---|
+| 2026-12-08 | 0.1 | Protocolo inicial de M0. |
+| 2026-12-10 | 0.2 | Manifiesto, IDs/run_id, frío/caliente, RTF ponderado, percentiles, concurrencia segura, bootstrap con semilla y pareado, fingerprint ampliado, disponibilidad `null`+motivo y registro M4. Sin resultados nuevos. |

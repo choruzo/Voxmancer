@@ -185,13 +185,38 @@ M3 se inicia tras el push de M2. Plan y criterios: [docs/m3_plan.md](m3_plan.md)
 (2026-12-10). Evidencia: [docs/m3_validation.md](m3_validation.md); hallazgos
 residuales y su destino: [docs/m3_review.md](m3_review.md).
 
+## 7.2. M4 — Observabilidad, benchmarking y optimización (en ejecución)
+
+Plan experimental y criterios: [docs/m4_plan.md](m4_plan.md). Método:
+[docs/benchmark_protocol.md](benchmark_protocol.md) v0.2. Informe (esqueleto):
+[docs/benchmarks/m4.md](benchmarks/m4.md). Observabilidad:
+[docs/observability.md](observability.md).
+
+| Subtarea | Estado | Evidencia |
+|---|---|---|
+| M4.0 Diseño experimental | ✅ | hipótesis, variables, registro M4-E01..E10, manifiesto, fingerprint |
+| M4.1 Observabilidad avanzada | ✅ | sistema, fases, RTF ponderado, RTFx, GPU no disponible honesta, tests |
+| M4.2 Benchmark modelos/cuantizaciones | ⏳ | pendiente de ejecución |
+| M4.3 Dataset técnico español (Q-14) | 🔄 | FLEURS ampliado en curso; set técnico pendiente |
+| M4.4 Concurrencia y recursos | ⏳ | pendiente |
+| M4.5 Motores persistentes | ⏳ | pendiente |
+| M4.6 Perfiles de ejecución | ⏳ | pendiente |
+| M4.7 Dashboard y frontend | ⏳ | pendiente; M3-R01..R04 asignados |
+| M4.8 Validación prolongada | ⏳ | pendiente |
+| M4-B GPU/hardware objetivo | ⏸️ | bloqueado por hardware; ADR 0012 listo |
+
+**Estado:** M4-A en ejecución. M4.1 añade observabilidad de sistema e inferencia con
+semántica `null`/`NaN` + motivo, sin métricas simuladas; la GPU integrada actual no
+tiene colector ROCm validado y se reporta `not_configured`. M4 no se publica sin
+revisión.
+
 ## 8. Bloqueos
 
 | Bloqueo | Impacto | Responsable |
 |---|---|---|
 | R9700 no disponible | Sin validación GPU | Propietario (cuando exista) |
 | Host de 11 GiB / sin AVX-512 | Cifras no representativas | M1/Fase B |
-| Dataset técnico en español | Calidad real desconocida | M4 (preparar en M1) |
+| Dataset técnico en español | Calidad real desconocida | M4.3 (Q-14) |
 
 ## 9. Evidencias consultadas
 
@@ -223,3 +248,5 @@ residuales y su destino: [docs/m3_review.md](m3_review.md).
 | 2026-12-10 | M3 iniciado: ADR 0011, audio autenticado con Range, edición de transcripción, `/stats`, `/system` ampliado y servido SPA opcional. |
 | 2026-12-10 | M3 web completo: M3.1–M3.6, 34 tests unitarios, 5 E2E, axe A/AA, capturas y validación real con CrispASR (API y navegador). Timestamps de API normalizados a UTC. |
 | 2026-12-10 | M3 aprobado y publicado (`2ef4a80`); M3-R01..R07 registrados; M3-R06 corregido. M4-A iniciado: diseño experimental y observabilidad. |
+| 2026-12-10 | M4.0 completado: `docs/m4_plan.md`, protocolo v0.2, esqueleto de informe y ADR 0012. |
+| 2026-12-10 | M4.1 implementado: métricas de sistema/inferencia, fases, RTF ponderado, RTFx, RSS de inferencia, disponibilidad GPU honesta y tests. |

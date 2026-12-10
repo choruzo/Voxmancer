@@ -11,8 +11,31 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+import threading
 import time
 from threading import Event
+
+_registry_lock = threading.Lock()
+_active_pids: set[int] = set()
+
+
+def register_process(pid: int) -> None:
+    """Mark an inference child PID as active so observability can read its RSS."""
+    if pid <= 0:
+        return
+    with _registry_lock:
+        _active_pids.add(pid)
+
+
+def unregister_process(pid: int) -> None:
+    with _registry_lock:
+        _active_pids.discard(pid)
+
+
+def active_pids() -> frozenset[int]:
+    """Snapshot of the PIDs currently registered as inference children."""
+    with _registry_lock:
+        return frozenset(_active_pids)
 
 
 class ProcessCancelled(Exception):
@@ -65,6 +88,7 @@ def run_controlled(
         stderr=stderr,
         start_new_session=True,
     )
+    register_process(proc.pid)
     deadline = time.monotonic() + timeout_s
     try:
         while proc.poll() is None:
@@ -78,5 +102,8 @@ def run_controlled(
         assert proc.returncode is not None
         return proc.returncode
     finally:
-        if proc.poll() is None:
-            terminate_group(proc)
+        try:
+            if proc.poll() is None:
+                terminate_group(proc)
+        finally:
+            unregister_process(proc.pid)

@@ -98,6 +98,8 @@ class StatsOut(BaseModel):
     by_status: dict[str, int]
     audio_seconds: float
     average_rtf: float | None
+    weighted_rtf: float | None = None
+    inference_seconds: float = 0.0
     queue_depth: int
     completed_last_24h: int
     failed_last_24h: int

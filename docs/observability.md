@@ -1,0 +1,115 @@
+# Observabilidad (M4.1)
+
+**Estado:** implementado en M4-A. Fuente de verdad del método:
+[benchmark_protocol.md](benchmark_protocol.md) v0.2 y [m4_plan.md](m4_plan.md) §7.
+
+Regla: una métrica ausente es `null`/`NaN` con motivo, nunca `0` presentado como
+medición. Los identificadores de trabajos, ficheros, rutas, usuarios y textos no son
+etiquetas.
+
+## 1. Endpoints
+
+| Endpoint | Auth | Contenido |
+|---|---|---|
+| `GET /metrics` | `read` | Prometheus; muestrea el host antes de serializar |
+| `GET /api/v1/system` | `read` | Recursos, disponibilidad, GPU y motivos |
+| `GET /api/v1/stats` | `read` | Agregados de trabajos, RTF medio y ponderado |
+| `GET /ready` | — | Salud de motores (503 si alguno no está listo) |
+
+## 2. Sistema
+
+| Métrica | Tipo | Etiquetas | Unidad | Nota |
+|---|---|---|---|---|
+| `voxmancer_system_cpu_utilization_ratio` | gauge | — | 0..1 | Delta de `/proc/stat`; la primera muestra es `NaN` |
+| `voxmancer_process_resident_memory_bytes` | gauge | — | bytes | `VmRSS` del proceso de la API |
+| `voxmancer_inference_resident_memory_bytes` | gauge | — | bytes | Suma de hijos de inferencia registrados |
+| `voxmancer_system_memory_total_bytes` | gauge | — | bytes | `MemTotal` |
+| `voxmancer_system_memory_available_bytes` | gauge | — | bytes | `MemAvailable` |
+| `voxmancer_disk_utilization_ratio` | gauge | `path="data"` | 0..1 | `statvfs` del data dir |
+| `voxmancer_data_dir_bytes` | gauge | `kind` | bytes | `audio`, `artifacts`, `work`, `database`, `wal`, `total` |
+| `voxmancer_system_temperature_celsius` | gauge | `sensor` | °C | Solo si hay `hwmon` legible |
+| `voxmancer_energy_joules` | gauge | — | J acumulados | Solo si existe RAPL/powercap |
+| `voxmancer_metric_available` | gauge | `metric` | 0/1 | `cpu`, `memory`, `disk`, `temperature`, `energy`, `inference_rss`, `gpu` |
+
+El recorrido del data dir tiene TTL de 10 s para que un scrape no sea costoso. Los
+sensores se limitan a 8 y su etiqueta es un nombre acotado (`hwmon` + índice), no una
+ruta. Los contadores RAPL de subdominio no se suman además del paquete (evita doble
+conteo).
+
+## 3. Inferencia
+
+| Métrica | Tipo | Etiquetas | Unidad | Nota |
+|---|---|---|---|---|
+| `voxmancer_jobs_total` | counter | `status,engine,model` | jobs | Existente |
+| `voxmancer_job_duration_seconds` | histogram | `engine,model,status` | s | Existente |
+| `voxmancer_job_phase_seconds` | histogram | `phase,engine,model` | s | `queue`, `preprocess`, `engine`, `postprocess` |
+| `voxmancer_inference_seconds` | histogram | `engine,model` | s | Llamada al motor; incluye carga del modelo en el CLI |
+| `voxmancer_engine_seconds_total` | counter | `engine,model` | s | Acumulado para PromQL |
+| `voxmancer_audio_seconds_total` | counter | `engine,model` | s | Audio procesado |
+| `voxmancer_rtf` | histogram | `engine,model` | ratio | RTF por job |
+| `voxmancer_rtf_weighted_ratio` | gauge | `engine,model` | ratio | `Σ engine / Σ audio` en la vida del proceso |
+| `voxmancer_rtfx` | histogram | `engine,model` | × | `audio / engine` por job |
+| `voxmancer_queue_wait_seconds` | histogram | `engine` | s | Espera hasta el claim |
+| `voxmancer_inference_in_flight` | gauge | `engine,model` | — | Llamadas al motor en curso |
+| `voxmancer_jobs_cancelled_total` | counter | `engine,model` | jobs | Cancelaciones terminales |
+| `voxmancer_job_timeouts_total` | counter | `engine,model` | jobs | Timeouts de inferencia |
+| `voxmancer_inference_errors_total` | counter | `engine,code` | errores | Errores normalizados |
+| `voxmancer_queue_depth` / `voxmancer_active_jobs` | gauge | — | — | Cola y jobs activos |
+
+### RTF agregado ponderado
+
+`voxmancer_rtf_weighted_ratio` y `voxmancer_engine_seconds_total` permiten calcular el
+RTF ponderado por duración, que **no** es la media aritmética de `voxmancer_rtf`:
+
+```promql
+# Ventana de 5 minutos
+rate(voxmancer_engine_seconds_total[5m])
+/
+rate(voxmancer_audio_seconds_total[5m])
+
+# RTFx agregado
+rate(voxmancer_audio_seconds_total[5m])
+/
+rate(voxmancer_engine_seconds_total[5m])
+```
+
+`/api/v1/stats` devuelve `average_rtf` (aritmético), `weighted_rtf`
+(`Σ(rtf × duración) / Σ(duración)`) e `inference_seconds`
+(`Σ(rtf × duración)`). Las cifras dependen de los trabajos conservados hasta que M4.7
+separe histórico y retenido (M3-R04).
+
+## 4. GPU
+
+`src/voxmancer/gpu.py` define `GpuMetricsProvider`: devuelve `GpuSnapshot` con valores
+medidos o `GpuUnavailable` con un motivo acotado (`no_device`, `not_configured`,
+`no_permission`, `timeout`, `provider_error`). El host actual tiene una GPU integrada
+AMD, pero no un colector ROCm validado: se reporta `not_configured`, sin VRAM ni
+utilización inventadas.
+
+| Métrica | Etiquetas | Nota |
+|---|---|---|
+| `voxmancer_gpu_available` | `vendor,device` | 1 solo con snapshot real; 0 si no |
+| `voxmancer_gpu_memory_used_bytes` | `vendor,device` | Solo con snapshot real |
+| `voxmancer_gpu_memory_total_bytes` | `vendor,device` | Solo con snapshot real |
+| `voxmancer_gpu_utilization_ratio` | `vendor,device` | Solo con snapshot real |
+| `voxmancer_gpu_temperature_celsius` | `vendor,device` | Solo con snapshot real |
+| `voxmancer_gpu_power_watts` | `vendor,device` | Solo con snapshot real |
+
+La API expone `resources.gpu` con el mismo estado. M4-B implementará los colectores
+ROCm/XPU reales y solo entonces se declarará soporte.
+
+## 5. Límites conocidos
+
+- **Carga del modelo:** en el CLI de CrispASR los pesos se cargan dentro de la llamada;
+  `phase="engine"` la incluye. No se publica una fase `model_load` inventada. M4.5
+  investiga un motor persistente y la separación real.
+- **RSS de inferencia:** depende de que el adaptador registre el PID. Si el proceso ya
+  terminó o el PID se reutilizó, la lectura se omite; el scrape nunca falla.
+- **In-flight durante apagado forzado:** si una corrutina muere mientras el hilo del
+  motor sigue vivo, el gauge puede infravalorar temporalmente. Es una limitación del
+  modelo de hilos actual, no una medición falsa.
+- **GPU:** sin hardware/colector validado no hay series numéricas; solo disponibilidad.
+- **Temperatura/energía:** dependen del host; si no existen, `NaN`/`null` y
+  `voxmancer_metric_available=0`.
+- **Cardinalidad:** `engine`, `model`, `phase`, `kind`, `metric`, `vendor`, `device` y
+  `sensor` están acotados. No se añaden etiquetas sin revisión.

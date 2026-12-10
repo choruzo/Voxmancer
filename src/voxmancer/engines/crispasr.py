@@ -35,6 +35,7 @@ from voxmancer.models import (
     Word,
     WordTimestampsInfo,
 )
+from voxmancer.proc import register_process, unregister_process
 
 LANGUAGE_CHOICES = (*LANGUAGES, "auto")
 _VERSION_RE = re.compile(r"version\s*:\s*(\S+)")
@@ -213,6 +214,7 @@ class CrispAsrEngine(Transcriber):
         except OSError as exc:
             raise EngineUnavailableError(f"cannot execute {self.binary}") from exc
 
+        register_process(proc.pid)
         deadline = time.monotonic() + timeout_s
         try:
             while proc.poll() is None:
@@ -225,10 +227,13 @@ class CrispAsrEngine(Transcriber):
                 time.sleep(0.05)
             proc.wait()
         finally:
-            if proc.poll() is None:
-                self._terminate(proc)
-            if proc.returncode is None:
-                proc.wait()
+            try:
+                if proc.poll() is None:
+                    self._terminate(proc)
+                if proc.returncode is None:
+                    proc.wait()
+            finally:
+                unregister_process(proc.pid)
 
         stderr_text = stderr_path.read_text(encoding="utf-8", errors="replace")
         if proc.returncode != 0:

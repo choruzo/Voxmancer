@@ -1441,6 +1441,22 @@
             ],
             "title": "Average Rtf"
           },
+          "weighted_rtf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Rtf"
+          },
+          "inference_seconds": {
+            "type": "number",
+            "title": "Inference Seconds",
+            "default": 0.0
+          },
           "queue_depth": {
             "type": "integer",
             "title": "Queue Depth"
