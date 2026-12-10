@@ -37,6 +37,29 @@ Crea una clave si activas auth:
 .venv/bin/python -m voxmancer keys create --name ui --scopes read,write
 ```
 
+## Panel y métricas
+
+El panel (`/`) muestra métricas reales del backend: trabajos por estado, RTF medio
+(media aritmética) y **RTF ponderado** (`Σ inferencia / Σ audio`, no la media), los
+segundos de motor (`inference_seconds`), y un bloque de **Recursos** con CPU, RAM,
+disco, GPU y temperaturas tomados de `resources` en `GET /api/v1/system`.
+
+- Un valor desconocido se muestra como «No disponible»; nunca como `0`. Para GPU sin
+  colector validado se muestra el motivo (`No disponible: not_configured`).
+- Las cifras de `/api/v1/stats` dependen de los trabajos **conservados** por la
+  retención, no del histórico completo, hasta que se separen los agregados históricos
+  (M3-R04). El panel lo indica.
+- `GET /metrics` (Prometheus) y el dashboard de Grafana en `deploy/grafana/` son
+  **opcionales**; no son dependencias de despliegue. El JSON es estático y la fuente
+  `DS_PROMETHEUS` se elige al importarlo.
+
+Limitaciones conocidas (documentadas en `docs/m4_plan.md` §10 y `docs/m3_*`):
+
+- **M3-R01:** el audio grande se sigue descargando como blob completo para la
+  reproducción autenticada; no se usa todavía `Range`/reproducción progresiva.
+- **M3-R03:** la carrera acceso/borrado devuelve `410` de forma consistente, pero no
+  se ha eliminado por completo.
+
 ## Build y despliegue same-origin
 
 ```bash

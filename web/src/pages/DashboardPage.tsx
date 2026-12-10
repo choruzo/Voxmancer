@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 
-import type { JobList, Stats } from "../api/client";
+import type { GpuInfo, JobList, Resources, Stats } from "../api/client";
 import { useApi, useBackend } from "../app/context";
 import {
   Button,
@@ -48,6 +48,159 @@ function stringField(source: Record<string, unknown> | undefined, key: string): 
   if (typeof value === "string" && value.trim()) return value;
   if (typeof value === "number") return String(value);
   return null;
+}
+
+function percent(value: number | null | undefined): string | null {
+  if (value == null || Number.isNaN(value)) return null;
+  return `${formatNumber(value * 100, 1)} %`;
+}
+
+function Unavailable({ reason }: { reason?: string | null }) {
+  return (
+    <span className="muted">{reason ? `No disponible: ${reason}` : "No disponible"}</span>
+  );
+}
+
+function GpuRow({ gpu }: { gpu: GpuInfo }) {
+  const label = `${gpu.vendor} · dispositivo ${gpu.device}`;
+  if (!gpu.available || gpu.metrics == null) {
+    return (
+      <li className="row-between">
+        <span className="mono small">{label}</span>
+        <span className="small">
+          <Unavailable reason={gpu.reason} />
+        </span>
+      </li>
+    );
+  }
+  const metrics = gpu.metrics;
+  const utilization = percent(metrics.utilization_ratio);
+  const vram =
+    metrics.memory_used_bytes != null && metrics.memory_total_bytes != null
+      ? `${formatBytes(metrics.memory_used_bytes)} de ${formatBytes(metrics.memory_total_bytes)}`
+      : null;
+  return (
+    <li className="stack-sm">
+      <span className="mono small">{label}</span>
+      <span className="small muted">
+        {[
+          utilization ? `utilización ${utilization}` : null,
+          vram ? `VRAM ${vram}` : null,
+          metrics.temperature_celsius != null
+            ? `${formatNumber(metrics.temperature_celsius, 1)} °C`
+            : null,
+          metrics.power_watts != null ? `${formatNumber(metrics.power_watts, 1)} W` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </span>
+    </li>
+  );
+}
+
+function ResourcesCard({ resources }: { resources?: Resources }) {
+  if (!resources) {
+    return (
+      <Card title="Recursos" hint="Muestreo del host desde GET /api/v1/system.">
+        <p className="small muted no-margin">Sin datos de recursos del backend.</p>
+      </Card>
+    );
+  }
+
+  const reasons = resources.unavailable_reason;
+  const cpu = percent(resources.cpu_utilization);
+  const diskUse = percent(resources.disk.utilization);
+  const memory = resources.memory;
+  const memoryValue =
+    memory.available_bytes != null && memory.total_bytes != null
+      ? `${formatBytes(memory.available_bytes)} de ${formatBytes(memory.total_bytes)}`
+      : null;
+  const dataDir = resources.disk.data_dir_bytes;
+  const temperatures = resources.temperature_celsius;
+
+  return (
+    <Card title="Recursos" hint="Muestreo del host desde GET /api/v1/system.">
+      <div className="stack">
+        <dl className="kv">
+          <dt>Uso de CPU</dt>
+          <dd>{cpu ?? <Unavailable reason={reasons.cpu} />}</dd>
+          <dt>Memoria disponible</dt>
+          <dd>{memoryValue ?? <Unavailable reason={reasons.memory} />}</dd>
+          <dt>RSS del proceso</dt>
+          <dd>
+            {resources.process_rss_bytes != null ? (
+              formatBytes(resources.process_rss_bytes)
+            ) : (
+              <Unavailable />
+            )}
+          </dd>
+          {resources.inference_rss_bytes != null ? (
+            <>
+              <dt>RSS de inferencia</dt>
+              <dd>{formatBytes(resources.inference_rss_bytes)}</dd>
+            </>
+          ) : null}
+          <dt>Uso del disco</dt>
+          <dd>{diskUse ?? <Unavailable reason={reasons.disk} />}</dd>
+        </dl>
+
+        <div>
+          <h3 className="card-title">Datos en disco</h3>
+          {dataDir ? (
+            <dl className="kv">
+              <dt>Audio</dt>
+              <dd>{formatBytes(dataDir.audio)}</dd>
+              <dt>Artefactos</dt>
+              <dd>{formatBytes(dataDir.artifacts)}</dd>
+              <dt>Base de datos y WAL</dt>
+              <dd>{formatBytes(dataDir.database + dataDir.wal)}</dd>
+              <dt>Trabajo</dt>
+              <dd>{formatBytes(dataDir.work)}</dd>
+              <dt>Total</dt>
+              <dd>{formatBytes(dataDir.total)}</dd>
+            </dl>
+          ) : (
+            <p className="small muted no-margin">
+              <Unavailable reason={reasons.disk} />
+            </p>
+          )}
+        </div>
+
+        <div>
+          <h3 className="card-title">GPU</h3>
+          {resources.gpu.length === 0 ? (
+            <p className="small muted no-margin">Sin GPU compatible detectada.</p>
+          ) : (
+            <ul className="stack-sm" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              {resources.gpu.map((gpu) => (
+                <GpuRow key={`${gpu.vendor}-${gpu.device}`} gpu={gpu} />
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {temperatures.length > 0 ? (
+          <div>
+            <h3 className="card-title">Temperaturas</h3>
+            <dl className="kv">
+              {temperatures.map((reading) => (
+                <div key={reading.sensor} style={{ display: "contents" }}>
+                  <dt className="mono">{reading.sensor}</dt>
+                  <dd>{formatNumber(reading.celsius, 1)} °C</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ) : null}
+
+        {resources.energy_joules != null ? (
+          <p className="small muted no-margin">
+            Energía acumulada: {formatNumber(resources.energy_joules, 0)} J
+          </p>
+        ) : null}
+      </div>
+    </Card>
+  );
 }
 
 export function DashboardPage() {
@@ -176,7 +329,17 @@ export function DashboardPage() {
               <Metric
                 label="RTF medio"
                 value={formatNumber(stats.average_rtf, 3)}
-                hint="Tiempo de inferencia por segundo de audio"
+                hint="Media aritmética del tiempo de inferencia por segundo de audio"
+              />
+              <Metric
+                label="RTF ponderado"
+                value={formatNumber(stats.weighted_rtf, 3)}
+                hint="Σ inferencia / Σ audio; pondera por duración, no es la media"
+              />
+              <Metric
+                label="Segundos de motor"
+                value={formatNumber(stats.inference_seconds, 1)}
+                hint="Tiempo total de inferencia de los trabajos conservados"
               />
               <Metric label="Profundidad de cola" value={formatNumber(stats.queue_depth, 0)} />
               <Metric
@@ -190,7 +353,7 @@ export function DashboardPage() {
             </div>
           ) : showUpdateError ? null : (
             <div className="grid-3">
-              {Array.from({ length: 9 }, (_, index) => (
+              {Array.from({ length: 11 }, (_, index) => (
                 <Card key={index}>
                   <Skeleton height={32} width="45%" />
                   <div style={{ height: "0.5rem" }} />
@@ -199,7 +362,14 @@ export function DashboardPage() {
               ))}
             </div>
           )}
+          <p className="small muted" style={{ marginTop: "0.75rem" }}>
+            Las cifras de <code>/api/v1/stats</code> se calculan sobre los trabajos
+            conservados por la retención, no sobre el histórico completo, hasta que se
+            separen los agregados históricos (M3-R04).
+          </p>
         </section>
+
+        <ResourcesCard resources={system?.resources} />
 
         <Card
           title="Servicio"

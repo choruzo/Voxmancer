@@ -548,6 +548,13 @@ export interface components {
             audio_seconds: number;
             /** Average Rtf */
             average_rtf: number | null;
+            /** Weighted Rtf */
+            weighted_rtf?: number | null;
+            /**
+             * Inference Seconds
+             * @default 0
+             */
+            inference_seconds: number;
             /** Queue Depth */
             queue_depth: number;
             /** Completed Last 24H */

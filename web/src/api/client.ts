@@ -13,12 +13,60 @@ export type Stats = components["schemas"]["StatsOut"];
 export type KeyCreated = components["schemas"]["KeyCreated"];
 export type KeyInfo = components["schemas"]["KeyOut"];
 
+export type DataDirBytes = {
+  audio: number;
+  artifacts: number;
+  work: number;
+  database: number;
+  wal: number;
+  total: number;
+};
+
+export type GpuMetrics = {
+  memory_used_bytes: number | null;
+  memory_total_bytes: number | null;
+  utilization_ratio: number | null;
+  temperature_celsius: number | null;
+  power_watts: number | null;
+  source: string | null;
+};
+
+export type GpuInfo = {
+  vendor: string;
+  device: number;
+  available: boolean;
+  reason: string | null;
+  detail: string | null;
+  metrics: GpuMetrics | null;
+};
+
+/** Resource probe from `GET /api/v1/system`. `null` means "could not be read". */
+export type Resources = {
+  cpu_utilization: number | null;
+  process_rss_bytes: number | null;
+  inference_rss_bytes: number | null;
+  memory: { total_bytes: number | null; available_bytes: number | null };
+  disk: { utilization: number | null; data_dir_bytes: DataDirBytes | null };
+  temperature_celsius: Array<{ sensor: string; celsius: number }>;
+  energy_joules: number | null;
+  gpu: GpuInfo[];
+  available: Record<string, boolean>;
+  unavailable_reason: Record<string, string>;
+};
+
+export type MetricsInfo = {
+  prometheus: string;
+  availability: Record<string, boolean>;
+};
+
 export type SystemInfo = {
   version: string;
   host: string;
   auth_required: boolean;
   engines: string[];
   queue_depth: number;
+  resources?: Resources;
+  metrics?: MetricsInfo;
   limits: {
     max_upload_bytes: number;
     max_multipart_overhead_bytes: number;
