@@ -67,8 +67,9 @@ npm run e2e   # requiere backend y navegador Playwright
 
 ## Seguridad
 
-- La clave API se guarda en `sessionStorage` (se borra al cerrar la pestaña) y
-  nunca se incluye en el bundle.
+- La clave API vive **solo en memoria** por defecto; se pierde al recargar. La
+  opción «Recordar en esta pestaña» usa `sessionStorage` (se borra al cerrar la
+  pestaña). Nunca se incluye en el bundle ni en `localStorage`.
 - Las transcripciones se renderizan como texto, no como HTML.
 - El audio se descarga con la cabecera `Authorization`; no se generan URLs
   públicas.

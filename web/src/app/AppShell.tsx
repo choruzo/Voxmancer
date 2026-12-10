@@ -68,12 +68,13 @@ function KeyGate() {
   const [value, setValue] = useState("");
   const [backend, setBackend] = useState(baseUrl);
   const [attempted, setAttempted] = useState(false);
+  const [remember, setRemember] = useState(false);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setAttempted(true);
     setBaseUrl(backend);
-    setApiKey(value);
+    setApiKey(value, remember);
     // The API provider recreates the client with the new key; its effect
     // performs the revalidation. Calling refresh() here would use the stale,
     // key-less client and its 401 would clear the key we just stored.
@@ -94,7 +95,7 @@ function KeyGate() {
           </div>
           <Card
             title="Conectar con el backend"
-            hint="Este servidor exige una clave API. La clave se guarda solo en esta pestaña."
+            hint="Este servidor exige una clave API. Por defecto la clave vive solo en memoria."
           >
             <form className="stack" onSubmit={submit}>
               <Field
@@ -113,6 +114,14 @@ function KeyGate() {
                   autoFocus
                 />
               </Field>
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                />
+                Recordar en esta pestaña (sessionStorage, se borra al cerrarla)
+              </label>
               <Field
                 label="Backend"
                 htmlFor="backend-url"

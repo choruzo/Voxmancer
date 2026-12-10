@@ -22,6 +22,7 @@ import {
 const BASE_KEY = "voxmancer.baseUrl";
 const THEME_KEY = "voxmancer.theme";
 const SECRET_KEY = "voxmancer.apiKey";
+const REMEMBER_KEY = "voxmancer.rememberKey";
 
 function readStorage(storage: Storage, key: string): string | null {
   try {
@@ -105,7 +106,7 @@ export function useConnection(): ConnectionContextValue {
 type AuthContextValue = {
   apiKey: string | null;
   needsKey: boolean;
-  setApiKey: (value: string) => void;
+  setApiKey: (value: string, remember?: boolean) => void;
   clearApiKey: () => void;
   requireKey: () => void;
   markAuthenticated: () => void;
@@ -115,23 +116,34 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [apiKey, setApiKeyState] = useState<string | null>(() =>
-    readStorage(sessionStorage, SECRET_KEY),
+    readStorage(sessionStorage, REMEMBER_KEY) === "1"
+      ? readStorage(sessionStorage, SECRET_KEY)
+      : null,
   );
   const [needsKey, setNeedsKey] = useState(false);
 
-  const setApiKey = useCallback((value: string) => {
+  const setApiKey = useCallback((value: string, remember = false) => {
     const trimmed = value.trim();
-    if (trimmed) {
-      sessionStorage.setItem(SECRET_KEY, trimmed);
-      setApiKeyState(trimmed);
-    } else {
+    if (!trimmed) {
       sessionStorage.removeItem(SECRET_KEY);
+      sessionStorage.removeItem(REMEMBER_KEY);
       setApiKeyState(null);
+      return;
+    }
+    setApiKeyState(trimmed);
+    if (remember) {
+      sessionStorage.setItem(SECRET_KEY, trimmed);
+      sessionStorage.setItem(REMEMBER_KEY, "1");
+    } else {
+      // Default: memory only. The key disappears on reload.
+      sessionStorage.removeItem(SECRET_KEY);
+      sessionStorage.removeItem(REMEMBER_KEY);
     }
   }, []);
 
   const clearApiKey = useCallback(() => {
     sessionStorage.removeItem(SECRET_KEY);
+    sessionStorage.removeItem(REMEMBER_KEY);
     setApiKeyState(null);
   }, []);
 

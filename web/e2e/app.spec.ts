@@ -12,6 +12,7 @@ test("rejects an invalid key and accepts the seeded one", async ({ page }) => {
   await expect(page.getByText("Clave no válida")).toBeVisible();
 
   await page.getByLabel("Clave API").fill(apiKey());
+  await page.getByLabel(/Recordar en esta pestaña/).check();
   await page.getByRole("button", { name: "Conectar" }).click();
   await expect(page.getByRole("navigation", { name: "Navegación principal" })).toBeVisible();
 });

@@ -128,8 +128,10 @@ identifica como `fake` en la propia interfaz. No son evidencia de rendimiento.
 - La edición es por segmento; no hay historial de versiones ni edición colaborativa.
 - El texto editado se muestra sin resaltado por palabra porque los timestamps
   describen el texto original.
-- La clave API vive en `sessionStorage`; el despliegue recomendado es same-origin con
-  TLS en el proxy inverso. No hay gestor de sesiones ni OIDC.
+- La clave API vive en memoria por defecto; «Recordar en esta pestaña» la guarda en
+  `sessionStorage`, nunca en `localStorage` ni en el bundle. El despliegue
+  recomendado es same-origin con TLS en el proxy inverso. No hay gestor de sesiones
+  ni OIDC.
 - El dashboard muestra solo agregados de SQLite y salud de motores; hardware, VRAM y
   energía son M4.
 - La UI está en español; el contrato y el código en inglés (Q-01).

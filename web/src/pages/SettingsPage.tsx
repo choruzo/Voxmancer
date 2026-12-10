@@ -22,6 +22,7 @@ export function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const [backend, setBackend] = useState(baseUrl);
   const [key, setKey] = useState("");
+  const [remember, setRemember] = useState(false);
   const [saved, setSaved] = useState(false);
   const [keys, setKeys] = useState<KeyInfo[]>([]);
   const [keysError, setKeysError] = useState<unknown>(null);
@@ -105,7 +106,7 @@ export function SettingsPage() {
 
   const saveKey = (event: FormEvent) => {
     event.preventDefault();
-    setApiKey(key);
+    setApiKey(key, remember);
     setKey("");
   };
 
@@ -153,7 +154,7 @@ export function SettingsPage() {
           title="Autenticación"
           hint={
             system?.auth_required
-              ? "El backend exige una clave API."
+              ? "El backend exige una clave API; por defecto se mantiene solo en memoria."
               : "El backend no exige clave en loopback; puedes añadir una si lo expones en red."
           }
         >
@@ -162,7 +163,11 @@ export function SettingsPage() {
               <dt>Estado</dt>
               <dd>{apiKey ? "Clave configurada en esta pestaña" : "Sin clave"}</dd>
               <dt>Persistencia</dt>
-              <dd>sessionStorage: se borra al cerrar la pestaña.</dd>
+              <dd>
+                {remember
+                  ? "sessionStorage: se borra al cerrar la pestaña."
+                  : "Solo en memoria: se pierde al recargar."}
+              </dd>
             </dl>
             <form className="stack" onSubmit={saveKey}>
               <Field
@@ -179,6 +184,14 @@ export function SettingsPage() {
                   placeholder="vox_..."
                 />
               </Field>
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                />
+                Recordar en esta pestaña (sessionStorage)
+              </label>
               <div className="row">
                 <Button type="submit" disabled={!key.trim()}>
                   Guardar clave

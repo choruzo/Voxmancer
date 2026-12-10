@@ -32,6 +32,8 @@ export async function connect(page: Page): Promise<void> {
   const gate = page.getByRole("heading", { name: "Conectar con el backend" });
   if (await gate.isVisible().catch(() => false)) {
     await page.getByLabel("Clave API").fill(apiKey());
+    const remember = page.getByLabel(/Recordar en esta pestaña/);
+    if (await remember.isVisible().catch(() => false)) await remember.check();
     await page.getByRole("button", { name: "Conectar" }).click();
   }
   await expect(page.getByRole("navigation", { name: "Navegación principal" })).toBeVisible();
