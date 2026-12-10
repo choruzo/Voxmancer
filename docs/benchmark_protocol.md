@@ -259,7 +259,7 @@ caso se registra `available: false` y un motivo en el manifiesto.
 
 ## 9. Formato de resultados
 
-`benchmarks/<hito>/<run_id>/results.jsonl`, una línea por ejecución:
+`benchmarks/m4/<experiment_id>/<run_id>/results.jsonl`, una línea por ejecución:
 
 ```json
 {"experiment_id":"M4-E02","run_id":"…","system":"S1","scenario":"short-es",

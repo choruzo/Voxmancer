@@ -487,7 +487,7 @@ Reglas:
 | M4-AC08 (M4.5) | Recarga por job cuantificada; decisión sobre persistente justificada con datos. | M4-E07 |
 | M4-AC09 (M4.6) | Perfiles definidos y recomendación por defecto respaldada por evidencia. | M4-E08 |
 | M4-AC10 (M4.7) | UI/Grafana con métricas reales; M3-R01..R04 resueltos o con deuda explícita. | M4-E10 |
-| M4-AC11 (M4.8) | Soak sin crecimiento no acotado o degradación documentada; recuperación verificada. | M4-E09 |
+| M4-AC11 (M4.8) | Soak sin crecimiento no acotado o degradación documentada; recuperación verificada. | M4-E09 (10 min preliminar; 2 h pendiente) |
 | M4-AC12 | Sin resultados inventados; cifras de M1 etiquetadas como contexto. | Revisión |
 
 ### 12.2. Puerta de cierre M4-A
