@@ -63,8 +63,11 @@ mismo origen y siembra una clave admin. Flujos:
 6. Cancelación de un job activo desde el gestor.
 7. Escaneo axe WCAG 2.1 A/AA en Panel, Nueva transcripción, Trabajos, Ajustes y
    Visor: sin violaciones detectadas.
+8. Recorrido opt-in con CrispASR real y audio de FLEURS: subida, visor, audio,
+   edición, exportación SRT y restauración del original.
 
-Comando: `cd web && npm run e2e`.
+Comando: `cd web && npm run e2e`. El recorrido real se ejecuta con
+`VOXMANCER_E2E_ENGINE=crispasr-cli` y las rutas de CrispASR/modelo/audio.
 
 ## 5. Validación con CrispASR real
 
@@ -75,6 +78,7 @@ esquema, auth desactivada en loopback, `web/dist` servido en el mismo origen, mo
 | Paso | Resultado |
 |---|---|
 | `/ready` | 200; `crispasr-cli` v0.8.57, `ok: true` |
+| UI Playwright + CrispASR real | ✅ subida, visor, audio, edición, SRT y restauración |
 | Subida y job | 202; `completed` |
 | Resultado | texto real, 1 segmento, 20 palabras |
 | Audio completo | 200, 320 684 bytes |
@@ -114,7 +118,7 @@ identifica como `fake` en la propia interfaz. No son evidencia de rendimiento.
 | `npm run typecheck` | ✅ |
 | `npm test` | ✅ 34 tests en 9 ficheros |
 | `npm run build` | ✅ |
-| `npm run e2e` | ✅ 5 tests (login, flujo completo, cancelación, 2 de accesibilidad); captura de pantallas aparte |
+| `npm run e2e` | ✅ 5 tests (login, flujo completo, cancelación, 2 de accesibilidad); +1 real con CrispASR y captura de pantallas opt-in |
 | CrispASR real | ✅ §5 |
 | `pytest` backend | ✅ 116 recogidos; 110 + 6 integración omitidos; 116/116 con artefactos reales |
 | `ruff` / `mypy --strict` | ✅ |

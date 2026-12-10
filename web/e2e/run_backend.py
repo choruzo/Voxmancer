@@ -61,15 +61,18 @@ def seed(settings: Settings) -> str:
 def main() -> int:
     if os.environ.get("VOXMANCER_E2E_RESET", "1") == "1":
         shutil.rmtree(DATA, ignore_errors=True)
+    engine = os.environ.get("VOXMANCER_E2E_ENGINE", "fake")
     settings = Settings(
         data_dir=DATA,
-        engine="fake",
+        engine=engine,
         allow_fake_engine=True,
         test_mode=True,
         host="127.0.0.1",
         port=PORT,
         auth_required=True,
         fake_delay_s=2.0,
+        crispasr_bin=os.environ.get("VOXMANCER_CRISPASR_BIN") or None,
+        crispasr_model=os.environ.get("VOXMANCER_CRISPASR_MODEL") or None,
         max_upload_bytes=20 * 1024 * 1024,
         web_dir=WEB / "dist",
     )

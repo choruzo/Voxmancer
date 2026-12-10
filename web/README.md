@@ -62,7 +62,17 @@ del backend, regenera y ejecuta `npm run typecheck`.
 ```bash
 npm run typecheck
 npm test
-npm run e2e   # requiere backend y navegador Playwright
+npm run e2e   # backend falso + Chrome del sistema
+```
+
+Recorrido con CrispASR real (audio de FLEURS):
+
+```bash
+VOXMANCER_E2E_ENGINE=crispasr-cli \
+VOXMANCER_CRISPASR_BIN=/path/to/crispasr \
+VOXMANCER_CRISPASR_MODEL=/path/to/nano-q8_0.gguf \
+VOXMANCER_TEST_AUDIO=/path/to/spanish.wav \
+npx playwright test e2e/real-engine.spec.ts
 ```
 
 ## Seguridad
