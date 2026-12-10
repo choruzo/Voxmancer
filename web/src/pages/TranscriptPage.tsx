@@ -23,12 +23,8 @@ import { errorMessage } from "../lib/errors";
 import { formatDate, formatDuration, formatNumber, formatTimestamp } from "../lib/format";
 import { usePolling } from "../lib/usePolling";
 
-/**
- * The generated schema predates the `original` field exposed by ADR 0011, so
- * the viewer widens the segment locally instead of touching the shared client.
- */
-type SegmentView = Segment & { original?: string | null };
-type ResultView = Omit<Result, "segments"> & { segments: SegmentView[] };
+type SegmentView = Segment;
+type ResultView = Result;
 
 type ActiveWord = { segment: number; index: number };
 

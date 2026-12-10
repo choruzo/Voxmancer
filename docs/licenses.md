@@ -60,6 +60,25 @@ asumir las obligaciones GPL.
 Este entorno no se distribuye en M1; si se empaqueta, revisar LGPL (enlace dinámico,
 atribución y posibilidad de sustituir la biblioteca).
 
+## 3.1. Dependencias de la interfaz web (M3)
+
+| Componente | Licencia | Uso |
+|---|---|---|
+| React / React DOM | MIT | Runtime de la UI |
+| React Router | MIT | Navegación SPA |
+| openapi-fetch | MIT | Cliente tipado desde OpenAPI |
+| Vite | MIT | Build y servidor de desarrollo |
+| TypeScript | Apache-2.0 | Compilación y tipos |
+| Vitest | MIT | Pruebas unitarias |
+| jsdom | MIT | Entorno DOM de pruebas |
+| Testing Library | MIT | Pruebas de componentes |
+| Playwright | Apache-2.0 | E2E de navegador |
+| axe-core / @axe-core/playwright | MPL-2.0 | Escaneo de accesibilidad en pruebas; no runtime |
+
+Ninguna se sirve desde una CDN. `package-lock.json` fija las versiones; antes de
+distribuir un bundle conviene regenerar el inventario con la herramienta del
+ecosistema y conservar los avisos de licencia.
+
 ## 4. Datos
 
 | Dataset | Licencia | Uso | Obligaciones |
