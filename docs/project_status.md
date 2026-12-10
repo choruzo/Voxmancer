@@ -172,14 +172,15 @@ M3 se inicia tras el push de M2. Plan y criterios: [docs/m3_plan.md](m3_plan.md)
 | Subtarea | Estado | Evidencia |
 |---|---|---|
 | M3.0 Contrato de API para la UI | ✅ | ADR 0011, `/audio`, `PATCH /result`, `/stats`, `/system`, servido SPA |
-| M3.1 Estructura, tema, auth y salud | 🔄 | scaffold en curso |
+| M3.1 Estructura, tema, auth y salud | ✅ | layout, tema, conexión, claves, salud, errores |
 | M3.2 Nueva transcripción | ✅ | formulario, capacidades, límites, subida con progreso real, pruebas |
 | M3.3 Gestor de trabajos | ✅ | listado, filtro, polling condicionado, cancelar/borrar, errores |
 | M3.4 Visor de transcripciones | ✅ | texto, segmentos, palabras, metadatos, exportaciones, copia |
 | M3.5 Reproductor y edición | ✅ | audio autenticado, sincronización, edición y restauración |
-| M3.6 Dashboard operativo | ⏳ | `/stats` listo |
+| M3.6 Dashboard operativo | 🔄 | `/stats` y `/system` listos; página en curso |
 
-**Estado:** frontend en desarrollo local; **no se publica sin revisión**.
+**Estado:** frontend en desarrollo local; validación en
+[docs/m3_validation.md](m3_validation.md). **No se publica sin revisión.**
 
 ## 8. Bloqueos
 
