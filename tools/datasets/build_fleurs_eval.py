@@ -714,12 +714,11 @@ def _preview(selected: Sequence[RowInfo], *, count: int, seed: int) -> dict[str,
 
 
 def _parquet_source_info(parquet_path: Path) -> dict[str, Any]:
-    info: dict[str, Any] = {
+    return {
         "file": parquet_path.name,
         "sha256": _sha256_file(parquet_path),
         "bytes": parquet_path.stat().st_size,
     }
-    return info
 
 
 def _sha256_file(path: Path) -> str:

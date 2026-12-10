@@ -18,8 +18,12 @@ lista no se considera resuelta sin su criterio de aceptación y su evidencia.
 
 ## D-01 — Muestra de evaluación e intervalos de confianza
 
-**Estado:** abierta. M1 usó 5 clips FLEURS es; el WER por clip varió entre 0 % y
-13,04 %, así que la media no es estable.
+**Estado:** parcialmente resuelta. M1 usó 5 clips FLEURS es y la media no era estable.
+M4-A ha generado un subconjunto reproducible de **40 clips FLEURS `es_419`** con
+manifiesto, hashes y referencias de la fuente:
+[docs/benchmarks/m4/dataset_README.md](benchmarks/m4/dataset_README.md). El bootstrap y
+la comparación pareada se ejecutan con `tools/bench/m4.py`; hasta que existan resultados,
+la tarea sigue abierta.
 
 **Criterio de aceptación:**
 
@@ -28,6 +32,9 @@ lista no se considera resuelta sin su criterio de aceptación y su evidencia.
 - Comparaciones A/B pareadas por clip.
 - Comando reproducible y JSONL con fingerprint.
 - Informe con IC, no solo medias.
+
+**Progreso (2026-12-10):** muestra de 40 clips generada y verificada; audio fuera de
+Git. Pendiente: ejecutar el benchmark con bootstrap y publicar IC.
 
 **Hito:** M4, antes del informe comparativo.
 

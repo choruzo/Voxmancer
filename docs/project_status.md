@@ -197,7 +197,7 @@ Plan experimental y criterios: [docs/m4_plan.md](m4_plan.md). Método:
 | M4.0 Diseño experimental | ✅ | hipótesis, variables, registro M4-E01..E10, manifiesto, fingerprint |
 | M4.1 Observabilidad avanzada | ✅ | sistema, fases, RTF ponderado, RTFx, GPU no disponible honesta, tests |
 | M4.2 Benchmark modelos/cuantizaciones | ⏳ | pendiente de ejecución |
-| M4.3 Dataset técnico español (Q-14) | 🔄 | FLEURS ampliado en curso; set técnico pendiente |
+| M4.3 Dataset técnico español (Q-14) | 🔄 | FLEURS es_419: 40 clips con manifiesto y hashes; set técnico pendiente |
 | M4.4 Concurrencia y recursos | ⏳ | pendiente |
 | M4.5 Motores persistentes | ⏳ | pendiente |
 | M4.6 Perfiles de ejecución | ⏳ | pendiente |

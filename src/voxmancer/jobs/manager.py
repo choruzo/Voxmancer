@@ -477,10 +477,12 @@ class JobManager:
                 return
             await session.commit()
 
-            total = time.perf_counter() - engine_started
+            # End-to-end from job creation: queue, preprocessing, engine and
+            # postprocessing. The per-phase histograms split this value.
+            total = (datetime.now(UTC) - _as_utc(job.created_at)).total_seconds()
             JOB_DURATION.labels(
                 engine=engine_id, model=job.model_id, status=JobStatus.COMPLETED
-            ).observe(total)
+            ).observe(max(0.0, total))
             observe_inference_completion(
                 engine=engine_id,
                 model=job.model_id,
