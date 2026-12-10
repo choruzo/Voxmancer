@@ -43,8 +43,7 @@ Ejecutadas con `npm test` (Vitest + Testing Library + jsdom):
   restauración del original, exportación y resultado caducado.
 - Ajustes: límites/retención reales, creación de clave mostrada una vez y
   revocación.
-- Panel: métricas, motores, límites y trabajos recientes (se actualiza aquí cuando
-  M3.6 cierre).
+- Panel: métricas reales, motores, límites, retención y trabajos recientes.
 
 Resultado de la última ejecución completa: **34 tests en 9 ficheros**, todos en
 verde.
