@@ -153,7 +153,8 @@ cumplen, deben justificarse.
 
 ## M2 — Backend y abstracción de inferencia
 
-**Estado: en ejecución (2026-12-09).** Plan: [docs/m2_plan.md](m2_plan.md).
+**Estado: cerrado (2026-12-10).** Plan: [docs/m2_plan.md](m2_plan.md);
+revisión: [docs/m2_review.md](m2_review.md).
 
 **Objetivo:** convertir el PoC en un servicio con API, cola persistente y exports.
 
@@ -171,6 +172,10 @@ contrato OpenAI validado con el cliente oficial.
 
 ## M3 — Interfaz web
 
+**Estado: cerrado y publicado (2026-12-10) en `2ef4a80`.** Evidencia:
+[docs/m3_validation.md](m3_validation.md); hallazgos residuales:
+[docs/m3_review.md](m3_review.md).
+
 **Objetivo:** flujo completo sin tocar la API a mano.
 
 Alcance:
@@ -185,6 +190,8 @@ Salida: un usuario completa subida → transcripción → edición → descarga 
 auditoría de accesibilidad sin violaciones críticas.
 
 ## M4 — Observabilidad y optimización
+
+**Estado: en ejecución (M4-A CPU).** Plan: [docs/m4_plan.md](m4_plan.md).
 
 **Objetivo:** saber qué cuesta cada transcripción y comparar motores/hardware.
 

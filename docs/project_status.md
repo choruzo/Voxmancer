@@ -1,10 +1,11 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-10
-**Hito actual:** M3 — Interfaz web (en ejecución)
+**Hito actual:** M4 — Observabilidad, benchmarking y optimización (M4-A en ejecución)
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
+**M3:** cerrado y publicado el 2026-12-10 en `2ef4a80`; ver `docs/m3_review.md`
 
 ## 1. Resumen
 
@@ -178,10 +179,11 @@ M3 se inicia tras el push de M2. Plan y criterios: [docs/m3_plan.md](m3_plan.md)
 | M3.4 Visor de transcripciones | ✅ | texto, segmentos, palabras, metadatos, exportaciones, copia |
 | M3.5 Reproductor y edición | ✅ | audio autenticado, sincronización, edición y restauración |
 | M3.6 Dashboard operativo | ✅ | métricas reales, motores, límites, retención y actividad |
+| M3.7 Cierre y revisión | ✅ | aprobación, M3-R01..R07 registrados, M3-R06 corregido |
 
-**Estado:** M3 implementado y validado localmente (34 tests unitarios, 5 E2E,
-axe A/AA y CrispASR real); **no se publica sin revisión**. Evidencia:
-[docs/m3_validation.md](m3_validation.md).
+**Estado:** M3 aprobado y publicado en `2ef4a8083cc44e02732f27d785acbe526a458822`
+(2026-12-10). Evidencia: [docs/m3_validation.md](m3_validation.md); hallazgos
+residuales y su destino: [docs/m3_review.md](m3_review.md).
 
 ## 8. Bloqueos
 
@@ -220,3 +222,4 @@ axe A/AA y CrispASR real); **no se publica sin revisión**. Evidencia:
 | 2026-12-10 | Segunda revisión aceptada; R17–R22 resueltos; 109 tests (103 + 6 integración omitidos; 109/109 con artefactos reales). M2 cerrado y push autorizado. |
 | 2026-12-10 | M3 iniciado: ADR 0011, audio autenticado con Range, edición de transcripción, `/stats`, `/system` ampliado y servido SPA opcional. |
 | 2026-12-10 | M3 web completo: M3.1–M3.6, 34 tests unitarios, 5 E2E, axe A/AA, capturas y validación real con CrispASR (API y navegador). Timestamps de API normalizados a UTC. |
+| 2026-12-10 | M3 aprobado y publicado (`2ef4a80`); M3-R01..R07 registrados; M3-R06 corregido. M4-A iniciado: diseño experimental y observabilidad. |

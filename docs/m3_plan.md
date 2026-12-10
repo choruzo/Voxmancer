@@ -38,7 +38,7 @@ web/
 
 | ID | Subtarea | Criterios de aceptación |
 |---|---|---|
-| M3.1 | Estructura, navegación, tema, conexión, auth, errores y salud | Layout con navegación; tema oscuro/claro persistido; URL de backend configurable (same-origin por defecto); API key solo en `sessionStorage` por defecto y nunca en el bundle; errores centralizados con `aria-live`; indicador de `/health` y `/ready` con polling acotado; rutas desconocidas muestran 404. |
+| M3.1 | Estructura, navegación, tema, conexión, auth, errores y salud | Layout con navegación; tema oscuro/claro persistido; URL de backend configurable (same-origin por defecto); API key solo en memoria por defecto, con `sessionStorage` únicamente mediante la opción explícita «Recordar en esta pestaña», y nunca en el bundle; errores centralizados con `aria-live`; indicador de `/health` y `/ready` con polling acotado; rutas desconocidas muestran 404. |
 | M3.2 | Nueva transcripción | Drag and drop y selector de fichero; nombre, tamaño y formato; motor/modelo/idioma/modo/timestamps desde `/api/v1/engines`; no se muestran capacidades no declaradas; límites de subida visibles desde `/api/v1/system`; validación previa y mensajes de error del backend; subida con progreso real o indeterminado (nunca un porcentaje inventado). |
 | M3.3 | Gestor de trabajos | Listado paginado; filtro por estado; estado, tiempo transcurrido, motor y modelo; cancelar y eliminar con confirmación; trabajos fallidos con error legible; polling controlado que se detiene cuando no hay jobs activos y no se solapa; sin porcentajes simulados. |
 | M3.4 | Visor de transcripciones | Texto completo; segmentos con timestamps; palabras cuando el backend las ofrece; motor, modelo, versión, dispositivo, duración, RTF y advertencias; exportación TXT/JSON/SRT/VTT/Markdown; copia al portapapeles; texto renderizado como texto, nunca como HTML. |
@@ -48,7 +48,8 @@ web/
 ## 4. Seguridad del frontend
 
 - Sin claves en el código distribuido; la clave se introduce en tiempo de ejecución.
-- `sessionStorage` por defecto; no se usa `localStorage` para secretos.
+- La clave vive en memoria por defecto; `sessionStorage` solo si el usuario activa
+  «Recordar en esta pestaña». No se usa `localStorage` para secretos.
 - Sin telemetría, CDNs, fuentes externas ni recursos de terceros.
 - Transcripciones y advertencias se insertan como texto; no se usa `dangerouslySetInnerHTML`.
 - El cliente respeta 401/403/409/410/413/422/429/504 con mensajes comprensibles.
@@ -91,8 +92,9 @@ Herramienta técnica self-hosted, no landing comercial:
 
 - **Polling agresivo:** intervalos mínimos, cancelación al desmontar y pausa en
   pestaña oculta.
-- **Claves en el navegador:** se documenta que `sessionStorage` es un compromiso;
-  el despliegue recomendado es same-origin con HTTPS en el proxy inverso.
+- **Claves en el navegador:** la opción `sessionStorage` es un compromiso explícito;
+  el valor por defecto es solo memoria. El despliegue recomendado es same-origin con
+  HTTPS en el proxy inverso.
 - **Audio grande:** `Range` evita descargar todo; el visor no bloquea la UI.
 - **CrispASR lento en CPU:** el E2E usa motor falso para la UI y una prueba real
   separada para el adaptador.
@@ -104,3 +106,6 @@ Herramienta técnica self-hosted, no landing comercial:
 Todas las subtareas en verde con tests, typecheck y build; E2E con motor falso;
 capturas; documentación; validación real con CrispASR; `docs/project_status.md`
 actualizado. **Sin push de M3 sin revisión del propietario.**
+
+**Cierre (2026-12-10):** M3 aprobado y publicado en `2ef4a80`. Hallazgos
+residuales en [m3_review.md](m3_review.md).

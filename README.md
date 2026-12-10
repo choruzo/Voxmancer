@@ -89,7 +89,8 @@ curl -F "file=@speech.wav" -F "language=es" \
 ### Web interface (M3, local)
 
 The React app lives in `web/`. It uses the OpenAPI contract, keeps the API key in
-`sessionStorage` and loads no external resources.
+memory by default (optional `sessionStorage` via “Remember in this tab”) and
+loads no external resources.
 
 ```bash
 cd web
