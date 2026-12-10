@@ -158,13 +158,15 @@ see [Q-01](docs/open_questions.md).
 | [docs/m3_review.md](docs/m3_review.md) | M3 closure and residual findings (M3-R01..R07) |
 | [docs/m4_plan.md](docs/m4_plan.md) | M4 experimental design, experiments and acceptance criteria |
 | [docs/observability.md](docs/observability.md) | Prometheus metric families, availability semantics and PromQL |
-| [docs/benchmarks/m4.md](docs/benchmarks/m4.md) | M4 benchmark report (skeleton until results exist) |
+| [docs/benchmarks/m4.md](docs/benchmarks/m4.md) | M4 benchmark report (partial M4-A results) |
+| [docs/benchmarks/m4/dataset_README.md](docs/benchmarks/m4/dataset_README.md) | Reproducible 40-clip FLEURS es_419 evaluation subset |
+| [docs/benchmarks/m4/synthetic_tech_README.md](docs/benchmarks/m4/synthetic_tech_README.md) | Labelled synthetic Spanish technical complement (not Q-14 natural data) |
 | [docs/openapi.json](docs/openapi.json) | Versioned OpenAPI 3.1 document |
 | [docs/experimental_debt.md](docs/experimental_debt.md) | Deferred experiments with exit criteria |
 | [docs/licenses.md](docs/licenses.md) | Dependency, model and dataset licence inventory |
 | [docs/benchmarks/m1.md](docs/benchmarks/m1.md) | First CPU benchmark results and limitations |
 | [docs/adr/0001-project-scope.md](docs/adr/0001-project-scope.md) | Scope decision record |
-| [docs/adr/](docs/adr/) | ADRs 0001–0012 (scope, approvals, stack, inference, API, hardware, retention, auth, limits, closure, web API, GPU observability) |
+| [docs/adr/](docs/adr/) | ADRs 0001–0013 (scope, approvals, stack, inference, API, hardware, retention, auth, limits, closure, web API, GPU observability, execution profiles) |
 | [AGENTS.md](AGENTS.md) | Working rules for development agents |
 
 ## Requirements (M2)

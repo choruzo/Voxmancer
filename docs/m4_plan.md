@@ -533,14 +533,14 @@ M4-B queda **fuera** de esta puerta: no bloquea el cierre de M4-A.
 | `docs/benchmark_protocol.md` v0.2 | ✅ actualizado (método, sin resultados) |
 | `docs/benchmarks/m4.md` | 🔄 resultados parciales (M4-E02/E07/E10) |
 | `docs/adr/0012-gpu-observability.md` | ✅ Propuesto |
-| Dataset técnico + manifiesto (M4.3) | ⏳ pendiente (M4-E05) |
-| Resultados estructurados (`benchmarks/m4/`) | 🔄 M4-E02 Q8_0/Q4_K (fuera de Git); resto pendiente |
+| Dataset técnico + manifiesto (M4.3) | 🔄 FLEURS 40 + sintético 30; natural pendiente (M4-E05) |
+| Resultados estructurados (`benchmarks/m4/`) | 🔄 M4-E02/E05/E06/E07 (fuera de Git); soak y modelos externos pendientes |
 | Scripts reproducibles | 🔄 `tools/bench/m4.py`, `tools/datasets/build_fleurs_eval.py` |
 | Dashboard Grafana importable | ✅ `deploy/grafana/voxmancer.json` (opcional) |
 | Matriz de compatibilidad actualizada | ⏳ pendiente |
 | Comparativa modelo/cuantización | ⏳ pendiente (M4-E02..E04) |
-| Recomendación de perfiles | ⏳ pendiente (M4-E08) |
-| Limitaciones y ADR de motor persistente | ⏳ pendiente (M4-E07) |
+| Recomendación de perfiles | 🔄 preliminar con E02/E06; pendiente de validar con set natural |
+| Limitaciones y ADR de motor persistente | 🔄 decisión CLI documentada; sin modo servidor en 0.8.57 |
 | `docs/project_status.md` | ⏳ lo actualiza el orquestador |
 
 ## 15. Registro de revisiones
