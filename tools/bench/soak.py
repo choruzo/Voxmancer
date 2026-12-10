@@ -243,6 +243,8 @@ def stability_verdict(
     pending_sweep_files: int = 0,
     within_ttl_files: int = 0,
     within_ttl_bytes: int = 0,
+    failed_jobs: int = 0,
+    health_p95_ms: float | None = None,
     abort_reason: str | None = None,
     thresholds: StabilityThresholds | None = None,
 ) -> dict[str, Any]:
@@ -254,9 +256,9 @@ def stability_verdict(
         checks.append(
             {
                 "name": "api_rss_growth",
-                "passed": True,
+                "passed": False,
                 "evaluated": False,
-                "detail": "insufficient API RSS samples to evaluate growth",
+                "detail": "insufficient API RSS samples; stability is not demonstrated",
             }
         )
     else:
@@ -281,9 +283,9 @@ def stability_verdict(
         checks.append(
             {
                 "name": "db_wal_growth",
-                "passed": True,
+                "passed": False,
                 "evaluated": False,
-                "detail": "insufficient DB+WAL samples to evaluate growth",
+                "detail": "insufficient DB+WAL samples; stability is not demonstrated",
             }
         )
     else:
@@ -337,6 +339,29 @@ def stability_verdict(
             "evaluated": True,
             "abort_reason": abort_reason,
             "detail": "run finished without abort" if abort_reason is None else abort_reason,
+        }
+    )
+    checks.append(
+        {
+            "name": "job_failures",
+            "passed": failed_jobs == 0,
+            "evaluated": True,
+            "failed_jobs": failed_jobs,
+            "detail": f"{failed_jobs} failed job(s); stable requires zero",
+        }
+    )
+    checks.append(
+        {
+            "name": "health_responsiveness",
+            "passed": health_p95_ms is not None and health_p95_ms <= 1000.0,
+            "evaluated": health_p95_ms is not None,
+            "health_p95_ms": None if health_p95_ms is None else round(health_p95_ms, 3),
+            "limit_ms": 1000.0,
+            "detail": (
+                "no health samples"
+                if health_p95_ms is None
+                else f"health p95 {health_p95_ms:.3f} ms; limit 1000 ms"
+            ),
         }
     )
     return {
@@ -797,6 +822,7 @@ def build_summary(
     slopes = aggregate_slopes(samples)
     api_rss = resources["api_rss_bytes"]
     db_wal = resources["db_wal_bytes"]
+    health_p95 = percentile(health_ms, 0.95) if health_ms else None
     verdict = stability_verdict(
         api_rss_first=api_rss["first"],
         api_rss_last=api_rss["last"],
@@ -808,6 +834,8 @@ def build_summary(
         pending_sweep_files=inspection["pending_sweep_files"]["count"],
         within_ttl_files=inspection["within_ttl_files"]["count"],
         within_ttl_bytes=inspection["within_ttl_files"]["bytes"],
+        failed_jobs=counts["failed"],
+        health_p95_ms=health_p95,
         abort_reason=abort_reason,
     )
 

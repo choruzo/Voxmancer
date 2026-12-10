@@ -118,6 +118,8 @@ def _verdict(**overrides: object) -> dict:
         "residual_processes": 0,
         "stale_leftover_files": 0,
         "within_ttl_files": 0,
+        "failed_jobs": 0,
+        "health_p95_ms": 5.0,
         "abort_reason": None,
     }
     base.update(overrides)
@@ -176,11 +178,18 @@ def test_stability_verdict_fails_when_aborted() -> None:
     assert _check(verdict, "service_health")["passed"] is False
 
 
-def test_stability_verdict_unevaluated_growth_does_not_fail() -> None:
+def test_stability_verdict_unevaluated_growth_is_not_stable() -> None:
     verdict = _verdict(api_rss_first=None, api_rss_last=None, db_wal_first=None, db_wal_last=None)
     assert _check(verdict, "api_rss_growth")["evaluated"] is False
     assert _check(verdict, "db_wal_growth")["evaluated"] is False
-    assert verdict["stable"] is True
+    assert verdict["stable"] is False
+
+
+def test_stability_verdict_fails_on_failed_jobs_or_slow_health() -> None:
+    assert _verdict(failed_jobs=1)["stable"] is False
+    assert _check(_verdict(failed_jobs=1), "job_failures")["passed"] is False
+    assert _verdict(health_p95_ms=1001.0)["stable"] is False
+    assert _verdict(health_p95_ms=None)["stable"] is False
 
 
 # --------------------------------------------------------------------------- #
@@ -485,7 +494,8 @@ def test_build_summary_with_synthetic_records() -> None:
     assert summary["slopes_per_minute"]["db_wal_bytes"] == pytest.approx(30.0)
 
     assert summary["fake"] is True
-    assert summary["stable"] is True
+    assert summary["stable"] is False
+    assert _check(summary["stability"], "job_failures")["passed"] is False
     assert any("Preliminary" in item for item in summary["limitations"])
     assert summary["retention"]["database_bytes"] == 4096
     assert summary["residual"] == {"processes": [], "terminated": {}}

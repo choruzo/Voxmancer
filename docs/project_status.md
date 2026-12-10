@@ -202,7 +202,7 @@ Plan experimental y criterios: [docs/m4_plan.md](m4_plan.md). Método:
 | M4.5 Motores persistentes | 🔄 | recarga CLI cuantificada (~0,56–0,69 s/job); sin modo servidor en CrispASR 0.8.57 |
 | M4.6 Perfiles de ejecución | 🔄 | Eco/Balanced/Performance preliminares con datos E02/E06 |
 | M4.7 Dashboard y frontend | 🔄 | RTF medio/ponderado, recursos y Grafana; R01/R03/R04 documentados |
-| M4.8 Validación prolongada | 🔄 | soak 10 min: 644 jobs, 0 fallos, 0 residuos; DB+WAL supera umbral, sin fuga confirmada; 2 h pendiente |
+| M4.8 Validación prolongada | 🔄 | soak 10 min: 658 jobs, 0 fallos, 0 residuos; DB+WAL supera umbral, sin fuga confirmada; 2 h pendiente |
 | M4-B GPU/hardware objetivo | ⏸️ | bloqueado por hardware; ADR 0012 listo |
 
 **Estado:** M4-A en ejecución, con evidencia real de M4.1, M4-E02, M4-E05
@@ -259,4 +259,4 @@ ventana de soak de 2 h y la revisión del umbral DB/WAL. M4 no se publica sin re
 | 2026-12-10 | M4.7 UI: dashboard con RTF ponderado y recursos; Grafana opcional; capturas actualizadas. |
 | 2026-12-10 | M4-E06 real: 21/21 jobs, codo de concurrencia en 2; M4.6 con perfiles preliminares. |
 | 2026-12-10 | M4-E05: set técnico sintético (30 clips) y `term_recall`; WER 5,2–5,6 %, comandos Linux 55–58 %; Q-14 natural sigue abierto. |
-| 2026-12-10 | M4-E09 soak 10 min: 644 jobs, 483 completados, 161 cancelados, 0 fallos, 0 residuos; DB+WAL supera el umbral de 5 MiB (6,26 MB = 5,97 MiB) pero se checkpointa a 0 al apagar. |
+| 2026-12-10 | M4-E09 soak 10 min: 658 jobs, 492 completados, 166 cancelados, 0 fallos, 0 residuos; DB+WAL supera el umbral de 5 MiB (6,28 MB = 5,99 MiB) pero se checkpointa a 0 al apagar. |
