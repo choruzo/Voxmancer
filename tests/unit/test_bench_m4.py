@@ -230,10 +230,10 @@ def test_warmups_are_discarded_and_reps_recorded(tmp_path: Path) -> None:
     assert len(fake.calls) == 3  # 1 warmup + 2 measured
     records = read_jsonl(run_dir_for(cfg) / "results.jsonl")
     assert [record["rep"] for record in records] == [1, 2]
-    assert [record["run_kind"] for record in records] == ["cold", "warm"]
+    assert [record["run_kind"] for record in records] == ["cold", "cold"]
     assert all(record["text"] == "hola mundo" for record in records)
     assert records[0]["cold_start_s"] is not None
-    assert records[1]["cold_start_s"] is None
+    assert records[1]["cold_start_s"] is not None
     assert records[0]["process_time_s"] == 1.5
     assert records[0]["wall_time_s"] == 2.0
     assert records[0]["rtf"] == pytest.approx(0.25)

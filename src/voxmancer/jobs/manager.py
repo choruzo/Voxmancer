@@ -78,6 +78,7 @@ class JobManager:
         self._workers: list[asyncio.Task[None]] = []
         self._stopping = False
         self._running_ids: set[str] = set()
+        self._waiting_ids: set[str] = set()
         self._cancellation_tokens: dict[str, ThreadEvent] = {}
         self._terminal_events: dict[str, asyncio.Event] = {}
         self._terminal_waiters: dict[str, int] = {}
@@ -267,18 +268,28 @@ class JobManager:
             await self._fail(job_id, "engine_unavailable", "engine not registered")
             return
 
-        async with semaphore:
-            self._running_ids.add(job_id)
-            ACTIVE_JOBS.set(len(self._running_ids))
-            token = ThreadEvent()
-            self._cancellation_tokens[job_id] = token
-            try:
-                await self._run_job(job_id, engine_id, token, requested_at)
-            finally:
-                self._cancellation_tokens.pop(job_id, None)
-                self._running_ids.discard(job_id)
+        # A worker dequeues a job before the per-engine semaphore lets it run.
+        # Count that window in QUEUE_DEPTH so queue + engine-wait is visible.
+        self._waiting_ids.add(job_id)
+        QUEUE_DEPTH.set(self.queue.qsize() + len(self._waiting_ids))
+        try:
+            async with semaphore:
+                self._waiting_ids.discard(job_id)
+                QUEUE_DEPTH.set(self.queue.qsize() + len(self._waiting_ids))
+                self._running_ids.add(job_id)
                 ACTIVE_JOBS.set(len(self._running_ids))
-                self._set_terminal(job_id)
+                token = ThreadEvent()
+                self._cancellation_tokens[job_id] = token
+                try:
+                    await self._run_job(job_id, engine_id, token, requested_at)
+                finally:
+                    self._cancellation_tokens.pop(job_id, None)
+                    self._running_ids.discard(job_id)
+                    ACTIVE_JOBS.set(len(self._running_ids))
+                    self._set_terminal(job_id)
+        finally:
+            self._waiting_ids.discard(job_id)
+            QUEUE_DEPTH.set(self.queue.qsize() + len(self._waiting_ids))
 
     async def _run_job(
         self,

@@ -22,8 +22,11 @@ perfil por defecto debe ser reversible y no puede presentarse como óptimo unive
 1. Se definen cuatro perfiles conceptuales, configurables por entorno:
    - **Eco:** CPU, 1 job, Q4_K, hilos moderados; servicio permanente y convivencia.
    - **Balanced:** CPU, 2 jobs, Q4_K, 4 hilos; recomendado provisional en este host.
+     Requiere **ambos** `VOXMANCER_MAX_CONCURRENT_JOBS=2` y
+     `VOXMANCER_CRISPASR_MAX_CONCURRENCY=2`; si solo se sube el primero, el semáforo
+     del motor sigue serializando y el segundo job espera.
    - **Performance:** CPU, 4 jobs, Q4_K, 4 hilos; solo con presupuesto de RAM/CPU y
-     aceptando mayor latencia; GPU cuando M4-B la valide.
+     aceptando mayor latencia; requiere ambos límites a 4. GPU cuando M4-B la valide.
    - **Benchmark:** flags fijos, sin auto-ajuste, un job; reproducible.
 2. Los valores concretos salen de M4-E02/E06 y se revisan al cerrar M4-E08 con el set
    técnico natural. No se extrapolan hilos 2/8/16 ni GPU.

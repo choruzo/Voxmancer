@@ -228,3 +228,15 @@ def test_new_metrics_have_low_cardinality_labels(metric: object) -> None:
     assert labelnames <= allowed
     forbidden = {"job_id", "job", "filename", "file", "user", "text", "path"}
     assert not labelnames & forbidden
+
+
+def test_queue_depth_includes_jobs_waiting_for_the_engine_semaphore(tmp_path: Path) -> None:
+    settings = _settings(tmp_path, fake_delay_s=1.5, max_concurrent_jobs=2)
+    with TestClient(create_app(settings)) as client:
+        first = _submit(client)
+        second = _submit(client)
+        wait_for_status(client, first, {"running"})
+        text = client.get("/metrics").text
+        wait_for_status(client, second, {"completed", "cancelled", "failed"}, timeout_s=10)
+
+    assert re.search(r"^voxmancer_queue_depth ([1-9][0-9]*\.0)$", text, re.MULTILINE), text

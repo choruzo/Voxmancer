@@ -91,7 +91,9 @@ Cambiar cualquiera de estos ejes invalida la comparación: se vuelve a medir.
 | `warm` | Tras warm-up, mismo proceso o servidor persistente | `process_time_s`, RTF, RTFx, latencia |
 
 No se comparan cifras frías con calientes sin etiquetarlas. El estado de caché del SO
-no se fuerza si implica tocar el sistema; se documenta.
+no se fuerza si implica tocar el sistema; se documenta. En el CLI de CrispASR, cada
+repetición medida es un proceso nuevo que recarga los pesos: se etiqueta `cold` y
+`load_time_s` queda `null`; no se declara `warm` sin proceso persistente.
 
 ### 2.5. Controles de procesos externos y carga del sistema
 
@@ -274,6 +276,12 @@ silencioso.
 | `voxmancer_job_timeouts_total` | counter | `engine,model` | jobs | Nuevo |
 | `voxmancer_inference_errors_total` | counter | `engine,code` | errores | Existente |
 | `voxmancer_queue_depth` / `voxmancer_active_jobs` | gauge | — | — | Existente |
+
+Cambios de semántica en M4: `voxmancer_job_duration_seconds` ahora se mide desde
+`created_at` hasta el terminal (incluye cola, preproceso, motor y posproceso), no desde
+el inicio del motor; `voxmancer_queue_wait_seconds` mide hasta el claim e incluye la
+espera por el semáforo del motor. Los dashboards antiguos que asumían la semántica
+anterior deben revisarse.
 
 Nota de nombres: se usa `voxmancer_engine_seconds_total` y no un contador
 `voxmancer_inference_seconds_total` porque `prometheus_client` registra el contador

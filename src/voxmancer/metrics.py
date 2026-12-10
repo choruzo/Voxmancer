@@ -183,6 +183,7 @@ _inference_lock = threading.Lock()
 _inference_totals: dict[tuple[str, str], tuple[float, float]] = {}
 _system_lock = threading.Lock()
 _known_sensors: set[str] = set()
+_known_gpu_labels: set[tuple[str, str]] = set()
 
 
 def observe_inference_completion(
@@ -258,10 +259,27 @@ def update_system_metrics(snapshot: SystemSnapshot) -> None:
             METRIC_AVAILABLE.labels(metric=key).set(1 if snapshot.availability.get(key) else 0)
 
 
+def _clear_gpu_series(vendor: str, device: str) -> None:
+    for gauge in (
+        GPU_MEMORY_USED,
+        GPU_MEMORY_TOTAL,
+        GPU_UTILIZATION,
+        GPU_TEMPERATURE,
+        GPU_POWER,
+    ):
+        try:
+            gauge.remove(vendor, device)
+        except KeyError:
+            pass
+
+
 def _update_gpu_metrics(gpu: GpuSnapshot | GpuUnavailable | None) -> None:
     """Expose real GPU values or an explicit unavailable series; never zeros."""
+    global _known_gpu_labels
+
     if isinstance(gpu, GpuSnapshot):
         labels = {"vendor": gpu.vendor, "device": str(gpu.device)}
+        _known_gpu_labels.add((gpu.vendor, str(gpu.device)))
         GPU_AVAILABLE.labels(**labels).set(1)
         gauges = (
             (GPU_MEMORY_USED, gpu.memory_used_bytes),
@@ -274,22 +292,20 @@ def _update_gpu_metrics(gpu: GpuSnapshot | GpuUnavailable | None) -> None:
             _set_or_nan(gauge.labels(**labels), value)
         return
 
-    vendor = gpu.vendor if isinstance(gpu, GpuUnavailable) else "none"
-    device = str(gpu.device if isinstance(gpu, GpuUnavailable) else 0)
-    GPU_AVAILABLE.labels(vendor=vendor, device=device).set(0)
-    # A previously measured value must not survive as a stale real-looking
-    # number when the provider becomes unavailable.
-    for gauge in (
-        GPU_MEMORY_USED,
-        GPU_MEMORY_TOTAL,
-        GPU_UTILIZATION,
-        GPU_TEMPERATURE,
-        GPU_POWER,
-    ):
-        try:
-            gauge.remove(vendor, device)
-        except KeyError:
-            pass
+    if isinstance(gpu, GpuUnavailable):
+        vendor = gpu.vendor
+        device = str(gpu.device)
+        _known_gpu_labels.add((vendor, device))
+        GPU_AVAILABLE.labels(vendor=vendor, device=device).set(0)
+        _clear_gpu_series(vendor, device)
+        return
+
+    # No provider state at all (sampling error / uninitialised): clear every
+    # previously known series, not just a synthetic "none" label.
+    for vendor, device in _known_gpu_labels:
+        GPU_AVAILABLE.labels(vendor=vendor, device=device).set(0)
+        _clear_gpu_series(vendor, device)
+    _known_gpu_labels.clear()
 
 
 def mark_system_metrics_unavailable(reason: str = "sampling_error") -> None:

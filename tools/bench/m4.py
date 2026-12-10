@@ -20,9 +20,9 @@ Honesty rules enforced here:
   (``engine.last_engine_seconds``) when present, because it excludes per-call
   model load. Wall time is always recorded separately. When the engine reports
   no timing, wall time is used and the record says so in ``notes``.
-- ``run_kind`` is ``cold`` for the first measured rep of a clip and ``warm``
-  afterwards. This CLI launches a fresh process per call, so the model is
-  loaded every time; that is stated in the record notes, not hidden.
+- Every measured CLI call is a fresh process, so ``run_kind`` is ``cold`` for
+  every measured rep: the model is reloaded each time and no persistent warm
+  state exists. The record notes say so; ``warm`` is not claimed.
 - The audio SHA-256 is verified against the manifest before every run. A
   mismatch or missing file is recorded as a failure and the next clip runs.
 - The GPU section comes from ``detect_gpu_provider(...).snapshot()`` and never
@@ -408,7 +408,7 @@ def build_experiment_manifest(
         "bootstrap": {"resamples": cfg.bootstrap, "ci": CI_LEVEL, "paired_by": "clip"},
         "warmup": cfg.warmups,
         "reps": cfg.reps,
-        "run_kind": ["cold", "warm"],
+        "run_kind": ["cold"],
         "order": "clip-major",
         "outputs": {
             "results": "results.jsonl",
@@ -595,7 +595,7 @@ def _base_record(
         "system": cfg.system,
         "clip_id": clip["clip_id"],
         "rep": rep,
-        "run_kind": "cold" if rep == 1 else "warm",
+        "run_kind": "cold",
         "seed": cfg.seed,
         "engine": engine_meta["id"],
         "engine_version": engine_meta["version"],
@@ -688,8 +688,8 @@ def _measure(
     effective_s = engine_s if engine_s is not None else wall_s
     duration_s = result.duration_s or float(clip["duration_s"])
     notes = (
-        "each CLI call is a fresh process; model load is outside process_time_s; "
-        "peak_rss_bytes is the max RSS of any engine child so far (cumulative)"
+        "each CLI call is a fresh cold process; model load is outside process_time_s; "
+        "no persistent warm mode exists; peak_rss_bytes is cumulative"
     )
     if engine_s is None:
         notes = (
@@ -701,7 +701,7 @@ def _measure(
         audio_duration_s=round(duration_s, 3),
         process_time_s=round(effective_s, 3),
         wall_time_s=round(wall_s, 3),
-        cold_start_s=round(wall_s, 3) if rep == 1 else None,
+        cold_start_s=round(wall_s, 3),
         phase_s={
             "preprocessing": None,
             "model_load": None,
@@ -825,7 +825,11 @@ def summarize(
         "runs": len(records),
         "n_runs_ok": len(ok),
         "n_clips_ok": len(samples),
-        "n_clips_failed": len({str(r["clip_id"]) for r in failed}),
+        # A clip with one failed rep and another successful rep is not a failed
+        # clip; only clips with no successful rep count here.
+        "n_clips_failed": len(
+            {str(r["clip_id"]) for r in failed} - {str(r["clip_id"]) for r in ok}
+        ),
         "audio_seconds": _round(audio_seconds, 3),
         "engine_seconds": _round(engine_seconds, 3),
         "wall_seconds": _round(wall_seconds, 3),

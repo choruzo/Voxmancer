@@ -208,7 +208,9 @@ set queda privado y reproducible solo por el propietario.
 10. **Congelar resultados:** JSONL + informe; no se editan a mano.
 11. **Frío vs caliente:** una ejecución `cold` usa proceso nuevo y se mide aparte
     (`load_time_s`, `cold_start_s`); una `warm` va tras warm-up en el mismo proceso o
-    servidor. No se mezclan en la misma tabla sin etiqueta.
+    servidor. No se mezclan en la misma tabla sin etiqueta. **CLI sin proceso
+    persistente:** todas las repeticiones medidas son `cold` (se recarga el modelo);
+    no se etiqueta `warm` sin reutilización real.
 12. **Concurrencia segura:** antes de subir concurrencia se fija un límite de RAM/VRAM
     y se vigila el host; si aparece OOM, swap intenso o degradación, se baja el nivel y
     se registra. La concurrencia es un escenario explícito, no un efecto colateral.

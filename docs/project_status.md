@@ -259,4 +259,4 @@ ventana de soak de 2 h y la revisión del umbral DB/WAL. M4 no se publica sin re
 | 2026-12-10 | M4.7 UI: dashboard con RTF ponderado y recursos; Grafana opcional; capturas actualizadas. |
 | 2026-12-10 | M4-E06 real: 21/21 jobs, codo de concurrencia en 2; M4.6 con perfiles preliminares. |
 | 2026-12-10 | M4-E05: set técnico sintético (30 clips) y `term_recall`; WER 5,2–5,6 %, comandos Linux 55–58 %; Q-14 natural sigue abierto. |
-| 2026-12-10 | M4-E09 soak 10 min: 644 jobs, 483 completados, 161 cancelados, 0 fallos, 0 residuos; DB+WAL supera el umbral de 5 MiB pero se checkpointa a 0 al apagar. |
+| 2026-12-10 | M4-E09 soak 10 min: 644 jobs, 483 completados, 161 cancelados, 0 fallos, 0 residuos; DB+WAL supera el umbral de 5 MiB (6,26 MB = 5,97 MiB) pero se checkpointa a 0 al apagar. |

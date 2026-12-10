@@ -54,7 +54,7 @@ conteo).
 | `voxmancer_jobs_cancelled_total` | counter | `engine,model` | jobs | Cancelaciones terminales |
 | `voxmancer_job_timeouts_total` | counter | `engine,model` | jobs | Timeouts de inferencia |
 | `voxmancer_inference_errors_total` | counter | `engine,code` | errores | Errores normalizados |
-| `voxmancer_queue_depth` / `voxmancer_active_jobs` | gauge | — | — | Cola y jobs activos |
+| `voxmancer_queue_depth` / `voxmancer_active_jobs` | gauge | — | — | Cola (incluye jobs esperando el semáforo del motor) y jobs en ejecución |
 
 ### RTF agregado ponderado
 

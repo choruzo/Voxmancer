@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from prometheus_client import generate_latest
 
 from voxmancer.gpu import (
     GpuSnapshot,
@@ -12,6 +13,7 @@ from voxmancer.gpu import (
 )
 from voxmancer.observability import (
     SystemSampler,
+    SystemSnapshot,
     cpu_utilization,
     measure_data_dir,
     parse_cpu_stat,
@@ -292,6 +294,30 @@ def test_sampler_accepts_a_real_gpu_snapshot(tmp_path: Path) -> None:
     assert isinstance(snapshot.gpu, GpuSnapshot)
     assert snapshot.availability["gpu"] is True
     assert snapshot.gpu.memory_total_bytes == 2048
+
+
+def test_unavailable_gpu_snapshot_clears_a_previously_exported_series() -> None:
+    from voxmancer import metrics
+
+    metrics.update_system_metrics(
+        SystemSnapshot(
+            gpu=GpuSnapshot(
+                vendor="test-clear",
+                device=7,
+                memory_total_bytes=2048,
+                utilization_ratio=0.5,
+                source="test",
+            )
+        )
+    )
+    before = generate_latest().decode()
+    assert 'voxmancer_gpu_available{device="7",vendor="test-clear"} 1.0' in before
+    assert 'voxmancer_gpu_memory_total_bytes{device="7",vendor="test-clear"} 2048.0' in before
+
+    metrics.mark_system_metrics_unavailable()
+    after = generate_latest().decode()
+    assert 'voxmancer_gpu_available{device="7",vendor="test-clear"} 0.0' in after
+    assert 'voxmancer_gpu_memory_total_bytes{device="7",vendor="test-clear"}' not in after
 
 
 def test_unavailable_snapshot_never_has_values() -> None:
