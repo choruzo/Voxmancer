@@ -44,7 +44,11 @@ D-01 queda cubierta; el dominio técnico sigue en D-02.
 
 ## D-02 — Conjunto técnico en español (Q-14)
 
-**Estado:** abierta. No existe un benchmark público adecuado de jerga IT en español.
+**Estado:** parcialmente cubierta con un complemento **sintético** (30 clips eSpeak NG,
+`term_recall` 81–82 %, comandos Linux 55–58 %), documentado en
+[docs/benchmarks/m4/synthetic_tech_README.md](benchmarks/m4/synthetic_tech_README.md).
+Sigue **abierta** para audio natural: no existe un benchmark público adecuado de jerga
+IT en español y el TTS no sustituye habla real.
 
 **Criterio de aceptación:**
 
