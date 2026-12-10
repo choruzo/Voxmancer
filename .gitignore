@@ -15,6 +15,7 @@ models/
 *.gguf
 *.safetensors
 benchmarks/tmp/
+benchmarks/m4/
 .local/
 dist/
 build/

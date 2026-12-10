@@ -36,6 +36,10 @@ la tarea sigue abierta.
 **Progreso (2026-12-10):** muestra de 40 clips generada y verificada; audio fuera de
 Git. Pendiente: ejecutar el benchmark con bootstrap y publicar IC.
 
+**Progreso (2026-12-10):** 40 clips FLEURS, 1 000 remuestreos y comparación pareada
+Q8_0 vs Q4_K ejecutados; IC en `docs/benchmarks/m4.md` §M4-E02. La muestra general
+D-01 queda cubierta; el dominio técnico sigue en D-02.
+
 **Hito:** M4, antes del informe comparativo.
 
 ## D-02 — Conjunto técnico en español (Q-14)
