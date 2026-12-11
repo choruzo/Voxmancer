@@ -96,6 +96,21 @@ class JobManager:
         with self._threads_lock:
             return len(self._threads)
 
+    def diagnostics(self) -> dict[str, int]:
+        """Sizes of the long-lived maps the memory probe watches (M4-R11).
+
+        Read under the event loop; the sets and dicts are only mutated there.
+        """
+        return {
+            "queue_depth": int(self.queue.qsize()),
+            "running_jobs": len(self._running_ids),
+            "waiting_jobs": len(self._waiting_ids),
+            "cancellation_tokens": len(self._cancellation_tokens),
+            "terminal_events": len(self._terminal_events),
+            "terminal_waiters": len(self._terminal_waiters),
+            "blocking_threads": self.active_processes,
+        }
+
     async def start(self) -> None:
         await self._recover_interrupted()
         async with self.sessionmaker() as session:

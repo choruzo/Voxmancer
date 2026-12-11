@@ -90,3 +90,13 @@ def test_registry_keeps_default_concurrency_of_one(tmp_path) -> None:
     )
     capabilities = build_registry(settings).capabilities()
     assert [caps.max_concurrency for caps in capabilities] == [1]
+
+
+def test_memory_probe_is_off_by_default_and_validated(tmp_path) -> None:
+    settings = Settings()
+    assert settings.memory_probe_path is None
+    assert settings.memory_probe_interval_s == 30.0
+    configured = Settings(memory_probe_path=tmp_path / "probe.jsonl", memory_probe_interval_s=5.0)
+    assert configured.memory_probe_path == tmp_path / "probe.jsonl"
+    with pytest.raises(ValidationError):
+        Settings(memory_probe_interval_s=0)

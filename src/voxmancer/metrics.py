@@ -116,6 +116,14 @@ INFERENCE_RESIDENT_MEMORY = Gauge(
     "voxmancer_inference_resident_memory_bytes",
     "Summed resident memory of active inference child processes",
 )
+PIPELINE_RESIDENT_MEMORY = Gauge(
+    "voxmancer_pipeline_resident_memory_bytes",
+    "Summed resident memory of all API child processes",
+)
+FFMPEG_RESIDENT_MEMORY = Gauge(
+    "voxmancer_ffmpeg_resident_memory_bytes",
+    "Summed resident memory of active ffmpeg/ffprobe children",
+)
 SYSTEM_MEMORY_AVAILABLE = Gauge(
     "voxmancer_system_memory_available_bytes",
     "Host memory available to new processes",
@@ -234,6 +242,8 @@ def update_system_metrics(snapshot: SystemSnapshot) -> None:
         _set_or_nan(SYSTEM_CPU_UTILIZATION, snapshot.cpu_utilization)
         _set_or_nan(PROCESS_RESIDENT_MEMORY, snapshot.process_rss_bytes)
         _set_or_nan(INFERENCE_RESIDENT_MEMORY, snapshot.inference_rss_bytes)
+        _set_or_nan(PIPELINE_RESIDENT_MEMORY, snapshot.pipeline_rss_bytes)
+        _set_or_nan(FFMPEG_RESIDENT_MEMORY, snapshot.ffmpeg_rss_bytes)
         _set_or_nan(SYSTEM_MEMORY_AVAILABLE, snapshot.memory_available_bytes)
         _set_or_nan(SYSTEM_MEMORY_TOTAL, snapshot.memory_total_bytes)
         _set_or_nan(DISK_UTILIZATION.labels(path="data"), snapshot.disk_utilization)

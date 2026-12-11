@@ -60,6 +60,12 @@ class Settings(BaseSettings):
     retention_artifact_s: int = 7 * 24 * 3600
     retention_sweep_s: int = 300
 
+    # Opt-in diagnostics for M4-R11. When set, the API writes one JSON line per
+    # interval with tracemalloc, gc, asyncio and /proc memory data. Off by
+    # default; never exposed over HTTP.
+    memory_probe_path: Path | None = None
+    memory_probe_interval_s: float = 30.0
+
     engine: str = "fake"
     allow_fake_engine: bool = False
     test_mode: bool = False
@@ -88,7 +94,11 @@ class Settings(BaseSettings):
         return value
 
     @field_validator(
-        "max_duration_s", "inference_timeout_s", "request_timeout_s", "shutdown_timeout_s"
+        "max_duration_s",
+        "inference_timeout_s",
+        "request_timeout_s",
+        "shutdown_timeout_s",
+        "memory_probe_interval_s",
     )
     @classmethod
     def _positive_float(cls, value: float) -> float:

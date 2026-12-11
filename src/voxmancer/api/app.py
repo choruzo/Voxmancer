@@ -72,6 +72,7 @@ from voxmancer.instance_lock import InstanceLock
 from voxmancer.jobs.aggregates import aggregate_snapshot, reconcile_all
 from voxmancer.jobs.manager import JobManager
 from voxmancer.jobs.state import ACTIVE_STATUSES, InvalidTransition, JobStatus
+from voxmancer.memory_probe import MemoryProbe, start_tracemalloc_if_requested
 from voxmancer.metrics import mark_system_metrics_unavailable, update_system_metrics
 from voxmancer.models import (
     EngineInfo,
@@ -105,6 +106,9 @@ ADMIN = require_scope("admin")
 def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Voxmancer", version=__version__, docs_url="/docs", redoc_url=None)
     app.state.settings = settings or Settings()
+    # Start tracing before the app builds its state when the probe is enabled,
+    # so retained allocations are attributable from the beginning.
+    start_tracemalloc_if_requested(app.state.settings.memory_probe_path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -151,9 +155,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             name="retention-sweeper",
         )
         app.state.sweeper = sweeper
+        probe: MemoryProbe | None = None
+        if cfg.memory_probe_path is not None:
+
+            def _long_lived() -> dict[str, int]:
+                values = manager.diagnostics()
+                values["playback_tokens"] = len(app.state.playback_tokens)
+                values["audio_leases"] = len(app.state.audio_leases)
+                return values
+
+            probe = MemoryProbe(
+                cfg.memory_probe_path,
+                interval_s=cfg.memory_probe_interval_s,
+                data_dir=cfg.data_dir,
+                long_lived=_long_lived,
+            )
+            probe.start()
+            app.state.memory_probe = probe
         try:
             yield
         finally:
+            if probe is not None:
+                await probe.stop()
             sweeper.cancel()
             await asyncio.gather(sweeper, return_exceptions=True)
             await manager.stop()
@@ -820,6 +843,8 @@ def _resources_payload(snapshot: SystemSnapshot) -> dict[str, Any]:
         "cpu_utilization": snapshot.cpu_utilization,
         "process_rss_bytes": snapshot.process_rss_bytes,
         "inference_rss_bytes": snapshot.inference_rss_bytes,
+        "pipeline_rss_bytes": snapshot.pipeline_rss_bytes,
+        "ffmpeg_rss_bytes": snapshot.ffmpeg_rss_bytes,
         "memory": {
             "total_bytes": snapshot.memory_total_bytes,
             "available_bytes": snapshot.memory_available_bytes,
