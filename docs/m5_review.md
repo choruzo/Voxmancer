@@ -442,3 +442,7 @@ comunica con `segment_dropped`/`integrity`, no los oculta. Se mantienen como
 limitaciones la ausencia de WER/CER humano, la matriz Nano/2B, el motor persistente y
 el audio de sistema experimental. No se hace force push. El PR se abre tras los
 checks finales y se integra si las regresiones están verdes.
+
+Integración completada: **PR #4**
+(https://github.com/choruzo/Voxmancer/pull/4), merge
+`9925dc9c0a23c3590389229850b87ecdb22e44e2` en `main`, sin force push.

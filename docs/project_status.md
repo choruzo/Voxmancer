@@ -254,8 +254,9 @@ observabilidad equivalentes (ADR 0015). Cualquier adaptador futuro debe preserva
 M5.10 y la revisión final están aprobados; **cierre de ingeniería aceptado con la
 excepción de M5-AC11** (replay continuo `completed_incomplete` por 8 segmentos
 vacíos). Final-only es la modalidad predeterminada y Silero queda como adaptador
-opcional, no adoptado. Pendiente: PR/merge e integración en `main`. No se declara
-streaming nativo:
+opcional, no adoptado. **Integrado en `main`** con el merge
+`9925dc9c0a23c3590389229850b87ecdb22e44e2` (PR #4). No se declara streaming
+nativo:
 la UI y la documentación lo llaman transcripción incremental segmentada.
 
 ## 8. Bloqueos
@@ -331,5 +332,6 @@ la UI y la documentación lo llaman transcripción incremental segmentada.
 | 2026-12-11 | M5 validación: replay falso 4 s y CrispASR real 6 s a 1×; final 1,34 s, primer parcial 2,90 s, RTF 0,293; VAD comparado con Silero (ADR 0017). |
 | 2026-12-11 | M5 sesión sostenida: 600 s con motor falso, 6 000 frames, 86 finales, 344 parciales, 0 rechazos/errores, p95 final 0,155 s; texto live idéntico al archivo completo en el clip real de 6 s. Falta sesión real de 10 min. |
 | 2026-12-11 | M5.10 revisión técnica: M5-R01…R12 resueltos en código y tests. Presupuesto global+por motor, finalización esperada, integridad `completed_incomplete`, reloj con gaps/pausas, tickets/origin/proxy, cola crítica, límites de grabación y E2E Live con micrófono sintético. Gates: 486 backend / 8 skipped, 61 web, 2 E2E Live; ruff/format/mypy limpios. M5 no cerrado. |
+| 2026-12-11 | M5 integrado en `main` con el merge `9925dc9c0a23c3590389229850b87ecdb22e44e2` (PR #4), sin force push. Cierre de ingeniería con la excepción de M5-AC11. |
 | 2026-12-11 | Revisión final M5.10: R13 tickets consumidos acotados; R14 revisión de 8 vacíos (candidatos ruido/voz de fondo, sin reclasificar); R15 deuda D-08 por orden global→motor; R16 latencia separada sesión/voz/inicio de inferencia/cola/definitivo. Final-only pasa a modalidad predeterminada. Silero V5 opcional comparado en 10 min: 70/3 vacíos frente a 99/8, pero 47,5 % de edición vs 16,1 % y más CPU/RSS; no adoptado. Gates: 491 backend / 8 skipped, 61 web, E2E Live; ruff/format/mypy/Alembic limpios. Cierre de ingeniería aceptado con la excepción de M5-AC11; PR pendiente. |
 | 2026-12-11 | M5-AC11 con voz real: micrófono 600 s, 272 s enviados, pausa intencionada 336,2 s registrada como `paused` y sesión `complete` (60/60); WAV local de 600 s. Replay continuo de 10 min: 6000 frames, 91/99 finales, 8 vacíos, 209 parciales, 0 rechazos/errores, p95 final 2,45 s, primer parcial 6,82 s, RTF único 0,462, amplificación 1,61×. Final-only: mismo texto, p95 1,43 s, RTF único 0,141. Job de 61,4 s concurrente y desconexión durante inferencia real sin residuos. Sin WER/CER humano ni RAM/CPU. |
