@@ -276,16 +276,17 @@ disponible; mantener las metas de `docs/requirements.md` referidas al host objet
 
 ### R-24 — El RSS de inferencia de la API no mide el árbol real
 
-**Descripción.** M4-R07 midió que `inference_rss_bytes` difiere de un observador
-independiente en 7–49 % porque suma solo hijos registrados y no incluye `ffmpeg`/
-`ffprobe` transitorios ni las transiciones entre jobs.
+**Descripción.** La primera versión de `inference_rss_bytes` se comparaba contra todos
+los descendientes de la API, incluidos `ffmpeg`/`ffprobe` transitorios, y fallaba en
+7–49 %. Se separó en `inference_rss_bytes` (motor), `pipeline_rss_bytes`
+(descendientes), `ffmpeg_rss_bytes` y `process_rss_bytes` (API); el observador compara
+el mismo conjunto y descarta ventanas con transición >5 %.
 
-**Señal.** Conclusiones de fuga de memoria basadas en ese campo, o comparaciones con
-`/proc` que no cuadran.
+**Señal.** Volver a mezclar conjuntos o presentar `ffmpeg` no disponible como 0.
 
-**Mitigación.** Usar el muestreador por ejecución de M4-R02 para benchmarks; tratar el
-campo de la API como indicador grueso; documentar la desviación; revisar su semántica
-antes de M7.
+**Mitigación.** Mantener la comparación por conjunto; usar el muestreador por
+ejecución de M4-R02 para benchmarks; `ffmpeg` se reporta `unavailable` si su vida es
+menor que la ventana. Resultado actual: 13/13 métricas de tolerancia pasan.
 
 ### R-25 — Corpus técnico natural sin validación humana
 
@@ -297,7 +298,9 @@ conversación espontánea IT de 20–60 s.
 Q-14 sin revisión.
 
 **Mitigación.** Etiquetar `pending_human_validation`; no usarlo como oro; validación del
-propietario; buscar o grabar el subconjunto espontáneo antes de cerrar Q-14.
+propietario con `tools/datasets/review_natural_tech.py`. Se añadió un conjunto de
+conversación real (30 extractos, CC BY-SA 4.0) pero sus referencias son borradores de
+ASR (`pending_human_validation_model_draft`); tampoco es oro.
 
 ## 3. Revisión
 

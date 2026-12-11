@@ -49,9 +49,12 @@ D-01 queda cubierta; el dominio técnico sigue en D-02.
 reales (CC0, Common Voice 17.0 `es` test, 384,02 s), documentado en
 [docs/benchmarks/m4/natural_tech_README.md](benchmarks/m4/natural_tech_README.md).
 El conjunto natural es **lectura de frases cortas (4–14 s)**, no conversación
-espontánea IT, y sus 60 referencias están `pending_human_validation`. Por tanto D-02
-sigue **abierta**: falta la revisión humana y un subconjunto espontáneo de 20–60 s
-con licencia compatible.
+espontánea IT, y sus 60 referencias están `pending_human_validation`. Se añadió un
+conjunto separado de **conversación técnica real** (30 extractos de 12 s, Bricolabs
+Podcast #07, CC BY-SA 4.0) y un procedimiento de revisión
+(`tools/datasets/review_natural_tech.py`), pero sus referencias son **borradores de
+ASR**. Por tanto D-02 sigue **abierta**: falta la revisión humana de ambos conjuntos
+y, si se exige, ampliar a diálogos de 20–60 s con licencia compatible.
 
 **Criterio de aceptación:**
 
