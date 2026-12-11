@@ -66,6 +66,11 @@ privado ni descartarlo en silencio.
   segmento.
 - El usuario puede recibir `overloaded` en hardware insuficiente.
 - Sin prioridad, la experiencia interactiva es peor bajo carga mixta.
+- **Posible infrautilización multimotor:** al adquirir el semáforo global antes del
+  semáforo por motor, un llamador puede retener un slot global mientras espera a un
+  motor ocupado; otro motor libre no puede usar ese slot. No se ha demostrado un
+  defecto funcional (el límite global se respeta), así que no se rediseña en M5. Se
+  registra como deuda de optimización (D-08) para escenarios con varios motores.
 
 ### Neutras
 
@@ -92,8 +97,8 @@ privado ni descartarlo en silencio.
   saturación persistente → `overloaded`; cola normal llena no descarta un `final`.
 - Test de cancelación: desconectar durante una inferencia espera al motor, limpia
   temporales y deja `active_sessions` y `pending_connections` a cero.
-- Replay con un job por archivo concurrente: pendiente de la sesión real con CrispASR
-  (M5-AC11), que se ejecutará con el propietario.
+- Replay con un job por archivo concurrente: ejecutado con CrispASR real; un job de
+  61,4 s terminó durante el Live con cola máxima de 0,807 s y sin errores.
 
 ## Referencias
 

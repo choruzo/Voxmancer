@@ -2,19 +2,22 @@
 
 - **Fecha:** 2026-12-11
 - **Rama:** `feat/m5-live-transcription`
-- **Base revisada:** `d6bb09f8758a7631230b3097a8a779169344913c`
-- **Estado:** correcciones M5-R01…M5-R12 implementadas y M5-AC11 ejecutado con voz
-  real, replay continuo de 10 min, comparación de modos, carga mixta y desconexión
-  durante inferencia real. **M5 no se declara cerrado** y no se autoriza el merge.
+- **Base revisada:** `65b7f5d3c019e74cab1b68fc57aa5e0bb5cd536d`; correcciones R13–R16 posteriores
+- **Estado:** correcciones M5-R01…M5-R16 implementadas; M5-AC11 ejecutado con voz
+  real, replay continuo de 10 min, comparación de modos, carga mixta, desconexión
+  durante inferencia real y comparación Silero/energía. Final-only es la modalidad
+  predeterminada. **M5 se cierra con la excepción de integridad documentada**; el PR
+  se integra solo después de los checks finales.
 - **Resultado de M5-AC11:** la sesión de micrófono fue completa para el audio enviado;
   el replay continuo de 10 min tuvo 8 segmentos vacíos y es `completed_incomplete`.
   No hay WER/CER por falta de referencia humana; el archivo completo es solo
   consistencia.
 
-> **Regla de honestidad.** La sesión real de 10 minutos y la comparación de modos ya
-> se ejecutaron; la matriz Nano/2B sigue sin ejecutar. No se presenta ningún dato como
-> WER, CER ni streaming nativo. El replay continuo tuvo pérdidas explícitas (8
-> segmentos vacíos) y se reporta tal cual.
+> **Regla de honestidad.** La sesión real de 10 minutos, la comparación de modos, la
+> carga mixta y la comparación Silero/energía ya se ejecutaron; la matriz Nano/2B
+> sigue sin ejecutar. No se presenta ningún dato como WER, CER ni streaming nativo.
+> El replay continuo de energía tuvo pérdidas explícitas (8 segmentos vacíos) y se
+> reporta tal cual; M5-AC11 no se reclasifica.
 
 ## 1. Resumen
 
@@ -125,10 +128,14 @@ Evidencia: `test_sequence_gap_advances_the_audio_clock`,
 
 **Resuelto.** `LiveTicketStore` tiene límite global (`live_max_pending_tickets`) y por
 principal (`live_max_tickets_per_principal`); los usados no cuentan como pendientes.
-`prune()` se ejecuta al emitir/consumir y cada 2 s desde el manager. Las conexiones
-pendientes de `hello` están limitadas (`live_max_pending_connections`). Revocar una
-clave no corta sesiones ya abiertas: el ticket es efímero y la sesión no reautentica;
-se documenta y se puede cerrar la conexión/timeout.
+Los consumidos se guardan en un `OrderedDict` acotado
+(`live_max_consumed_tickets`, 256 por defecto): el total de entradas está acotado y
+los ciclos repetidos de emisión/consumo no crecen sin límite. Un token reciente
+reutilizado devuelve `ticket_used`; uno desalojado sigue rechazándose como
+`ticket_invalid`. `prune()` se ejecuta al emitir/consumir y cada 2 s desde el manager.
+Las conexiones pendientes de `hello` están limitadas (`live_max_pending_connections`).
+Revocar una clave no corta sesiones ya abiertas: el ticket es efímero y la sesión no
+reautentica; se documenta y se puede cerrar la conexión/timeout.
 
 Evidencia: `tests/unit/test_live_tickets.py` (límites, usados, poda);
 `test_live_ws.py` (ticket de un solo uso y scope write).
@@ -192,6 +199,59 @@ manual. Además se hizo un recorrido real manual con Chrome + micrófono y un re
 real de 10 min; la E2E automatizada con CrispASR real no se añade porque depende de
 dispositivo y modelo locales.
 
+### M5-R13 — Almacén de tickets
+
+**Resuelto.** Los tickets pendientes se eliminan al consumirse; se conserva un
+`OrderedDict` acotado de digests consumidos (`live_max_consumed_tickets`, 256). El
+total de entradas está acotado y no crece con ciclos repetidos. La reutilización
+reciente devuelve `ticket_used`; la de un digest desalojado devuelve
+`ticket_invalid`, que sigue rechazando el uso. Prueba:
+`test_repeated_issue_and_consume_keeps_the_store_bounded` (500 ciclos, cota 8).
+
+### M5-R14 — Segmentos vacíos
+
+**Investigado y documentado, sin reclasificar.** Los 8 segmentos vacíos del replay
+continuo se revisaron con `tools/bench/review_live_empties.py`:
+`docs/benchmarks/m5/empty-segments-review.md`. La evidencia objetiva (RMS, pico,
+cobertura de palabras del archivo completo, fracción de voz de Silero) apunta a
+ruido/voz de fondo, no a silencio; el ID 43 tiene energía y pico altos. Ninguno se
+etiqueta como silencio automáticamente y la etiqueta humana queda pendiente. El
+resultado sigue siendo `completed_incomplete`.
+
+### M5-R15 — Presupuesto compartido
+
+**Documentado, sin rediseño.** Adquirir el semáforo global antes del de motor puede
+retener un slot global mientras se espera a un motor ocupado, dejando otro motor
+ocioso. No se ha demostrado un defecto funcional: el límite global se respeta y no
+hay deadlock. Se registra como deuda D-08 en `docs/experimental_debt.md` y ADR 0018;
+cualquier cambio requiere medición multimotor.
+
+### M5-R16 — Latencia interactiva
+
+**Resuelto.** Se separan `first_partial_from_session_s` (incluye silencio inicial),
+`first_partial_from_voice_s` (desde la primera voz), `inference_start_delay_s`
+(cierre → inicio de motor, incluye cola), `inference_local_delay_s` (slot adquirido →
+inicio de motor), `queue_latency_s` y `final_latency_s` (cierre → definitivo). El
+silencio inicial no se atribuye al motor. Se añadieron
+`voxmancer_live_voice_first_partial_seconds` y
+`voxmancer_live_inference_start_delay_seconds`; el `stats`/`completed` y la UI
+muestran la separación.
+
+## 2.1. Modalidad predeterminada
+
+Se adopta **Final-only** como modalidad predeterminada (`live_partials_default=false`,
+`LiveConfig.partials=false`). En el replay de 10 min:
+
+| Métrica | Final-only | Partial+final |
+|---|---:|---:|
+| Inferencia | 84,8 s | 276,9 s |
+| RTF único | 0,141 | 0,462 |
+| p95 del definitivo | 1,43 s | 2,45 s |
+| Texto final | idéntico | idéntico |
+
+Partial+final sigue disponible y se activa por sesión. Los resultados son del host y
+audio evaluados; no se extrapolan.
+
 ## 3. Matriz de criterios de aceptación
 
 | Criterio | Estado | Evidencia |
@@ -204,7 +264,11 @@ dispositivo y modelo locales.
 | Parcial obsoleto eliminado | ✅ | `segment_dropped` + reducer |
 | Reloj con gaps/pausas | ✅ | tests de segmenter/sesión |
 | Métricas separadas | ✅ | `stats`/`completed` + docs |
-| Tickets y conexiones acotados | ✅ | tests de tickets |
+| Tickets y conexiones acotados | ✅ | tests de tickets; total pendientes+consumidos acotado |
+| Revisión de segmentos vacíos | ✅ | `empty-segments-review.md`; etiqueta humana pendiente |
+| Latencia interactiva separada | ✅ | `stats`/`completed` + métricas nuevas |
+| Final-only por defecto | ✅ | settings/protocolo/UI; partials opt-in |
+| Silero opcional y comparado | ✅ (no adoptado) | 10 min; menos vacíos pero peor consistencia y más CPU/RSS |
 | Origin completo y proxies | ✅ | tests de auth |
 | Cliente lento sin pérdida silenciosa | ✅ | cola crítica + send timeout |
 | Grabación acotada y liberada | ✅ | código + E2E |
@@ -240,7 +304,8 @@ Ya documentado en `docs/benchmarks/m5.md`:
 - Desconexión durante una inferencia final real de 20 s: 0,15 s tras `stop`; sin
   sesión activa, temporales ni proceso `crispasr`.
 
-**No medido:** RAM/CPU por sesión, WER/CER con referencia humana, matriz Nano/2B y
+**Medido después:** RSS de API y motor, CPU del host, VAD offline y comparación
+Silero/energía (§7.1). **No medido:** WER/CER con referencia humana, matriz Nano/2B y
 audio de pestaña/pantalla. Los percentiles se reportan con su `n`; no se inventan.
 
 ## 5. Carga mixta y fallos
@@ -273,6 +338,34 @@ observabilidad y liberación de recursos de M2 (ADR 0015/0018).
 No se ha ejecutado la matriz L1–L5. Sigue siendo experimental y no bloqueante. No se
 añade arquitectura de doble modelo sin mediciones que la justifiquen.
 
+## 7.1. Silero V5 frente al VAD de energía (10 min)
+
+Misma muestra de 600 s, Nano Q4_K, final-only. Silero V5 ONNX se ejecutó con el extra
+opcional `voxmancer[silero]`; el VAD de energía sigue siendo el predeterminado.
+
+| Métrica | Energía | Silero |
+|---|---:|---:|
+| Segmentos / finales / vacíos | 99 / 91 / 8 | 70 / 67 / 3 |
+| Voz detectada offline | 302,48 s | 298,44 s |
+| Cobertura de palabras (referencia) | 0,9942 | 0,9990 |
+| Falsos positivos candidatos | 84,41 s | 79,32 s |
+| CPU del VAD | 0,966 s (RTF 0,00161) | 2,922 s (RTF 0,00487) |
+| Inferencia live | 85,1 s | 74,7 s |
+| RTF único | 0,142 | 0,125 |
+| Final mediana / p95 / máx | 0,99 / 1,43 / 1,62 s | 1,17 / 2,08 / 3,71 s |
+| Tokens del texto | 796 | 1.058 |
+| Edición normalizada vs archivo completo | 16,1 % | 47,5 % |
+| API RSS máximo | 98,9 MB | 147,9 MB |
+| Motor RSS máximo / medio | 607,2 / 311,5 MB | 582,5 / 330,8 MB |
+| CPU host media / máx | 0,08 / 0,36 | 0,19 / 0,95 |
+
+Silero genera menos segmentos y vacíos, pero su texto es más largo, con inserciones y
+repeticiones en conversación cruzada; dos de sus tres vacíos (31 y 32) solapan voz del
+archivo completo y tienen 62–63 % de frames de voz para Silero, así que son candidatos
+a voz omitida, no a ruido. **No se adopta Silero como predeterminado** ni se elige por
+reducir vacíos. Queda disponible como adaptador opcional. El archivo completo no es
+ground truth y no hay referencia humana; no se declara WER/CER.
+
 ## 8. Limitaciones y resultados negativos
 
 - El replay continuo de 10 min es `completed_incomplete`: 8 segmentos vacíos de 99.
@@ -284,8 +377,10 @@ añade arquitectura de doble modelo sin mediciones que la justifiquen.
   los últimos ~5 s respecto al cierre Live, que llegó a 10:05.
 - La conversación cruzada y las voces lejanas producen falsos positivos de VAD y
   segmentos vacíos; no se ha ajustado el umbral a este caso.
-- El texto Live y el archivo completo difieren un 16,1 % global y un 9,4 % en la
-  presentación; sin referencia humana no se puede atribuir a error real.
+- El texto Live de energía y el archivo completo difieren un 16,1 % global y un 9,4 %
+  en la presentación; sin referencia humana no se puede atribuir a error real.
+- Silero reduce vacíos (8→3) pero empeora la consistencia (16,1 %→47,5 %) y sube CPU
+  media (0,08→0,19) y RSS de API; no se adopta.
 - El audio de pestaña/pantalla no es universal; depende del navegador y del sistema.
 - La revocación de una API key no termina una sesión Live ya abierta.
 - Un motor que ignore `cancel_event` y su timeout podría retrasar la liberación; se
@@ -340,7 +435,10 @@ replay continuo de 10 min con el WAV resultante. Los resultados están en
 
 ## 11. Decisión
 
-M5.10 y M5-AC11 están ejecutados. El propietario debe decidir si acepta el cierre con
-las limitaciones documentadas (replay continuo incompleto por 8 segmentos vacíos,
-sin WER/CER humano, sin RAM/CPU por sesión y sin matriz Nano/2B) o si pide otra ronda.
-No se mergea a `main` ni se declara M5 cerrado sin esa decisión explícita.
+La revisión final acepta el cierre de ingeniería de M5 con la **excepción explícita**
+de M5-AC11: la sesión de micrófono fue completa para el audio enviado, pero el replay
+continuo de energía es `completed_incomplete` por 8 segmentos vacíos. El sistema los
+comunica con `segment_dropped`/`integrity`, no los oculta. Se mantienen como
+limitaciones la ausencia de WER/CER humano, la matriz Nano/2B, el motor persistente y
+el audio de sistema experimental. No se hace force push. El PR se abre tras los
+checks finales y se integra si las regresiones están verdes.

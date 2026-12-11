@@ -33,8 +33,36 @@ cerrar cada hito y cuando cambie una versión de motor, driver o modelo.
 | R-23 | El host de ejecución no es el host objetivo (sin GPU, 11 GiB) | A | A | M1–M4 |
 | R-24 | El RSS de inferencia de la API no mide el árbol real | M | M | M4–M7 |
 | R-25 | Corpus técnico natural sin validación humana | A | A | M4 |
+| R-31 | Falsos positivos del VAD generan segmentos vacíos | M | M | M5–M7 |
+| R-32 | El presupuesto global infrautiliza motores con carga mixta | B | M | M5–M7 |
 
 ## 2. Detalle
+
+### R-31 — Falsos positivos del VAD generan segmentos vacíos
+
+**Descripción.** El VAD de energía puede abrir un segmento por ruido, voz lejana o
+conversación cruzada. El motor devuelve texto vacío y el segmento se pierde; en el
+replay de 10 min ocurrió 8 veces de 99.
+
+**Señal.** Aumento de `voxmancer_live_segments_total{outcome="empty"}` o de
+`empty_segment` en una sesión.
+
+**Mitigación.** El contrato marca la sesión `completed_incomplete` y emite
+`segment_dropped`; nunca se finge texto. Se añadió revisión local
+(`tools/bench/review_live_empties.py`) y un adaptador Silero opcional. No se
+reclasifican los vacíos como silencio ni se elige Silero solo por reducir el conteo;
+hay que comprobar que no elimina voz inteligible.
+
+### R-32 — Infrautilización del presupuesto global con varios motores
+
+**Descripción.** Adquirir el semáforo global antes del de motor puede retener un slot
+global mientras se espera a un motor ocupado y dejar otro motor ocioso.
+
+**Señal.** Baja utilización por motor con límite global alcanzado y colas en motores
+libres.
+
+**Mitigación.** Se mantiene el orden actual porque respeta el límite global y no tiene
+deadlock; se registra como deuda D-08 y se medirá antes de rediseñar.
 
 ### R-01 — Deriva de API del modelo recién publicado
 

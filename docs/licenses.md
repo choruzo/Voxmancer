@@ -47,8 +47,9 @@ asumir las obligaciones GPL.
 | eSpeak NG | GPL-3.0 | Generación del set técnico **sintético** de M4; herramienta, no runtime; el audio no se redistribuye |
 | openai (cliente) | Apache-2.0 | Validación de contrato |
 | litellm | MIT | Validación de contrato; no runtime |
-| ONNX Runtime | MIT | Evaluación de Silero VAD en M5; no es dependencia de runtime |
-| Silero VAD (modelo y código) | MIT | Comparación de VAD en M5; el modelo no se redistribuye |
+| ONNX Runtime | MIT | Extra opcional `silero`; no es dependencia del runtime base |
+| NumPy | BSD-3-Clause | Extra opcional `silero`; no es dependencia del runtime base |
+| Silero VAD V5 (modelo y código) | MIT | Adaptador opcional y comparación; el modelo no se redistribuye |
 
 ## 3. Referencia de calidad (entorno separado, no runtime)
 
@@ -97,9 +98,12 @@ ecosistema y conservar los avisos de licencia.
 | Bricolabs Podcast #07 | CC BY-SA 4.0 | Conversación técnica M4 (30 extractos) | Atribución y compartir igual; audio fuera de Git; no se usa como oro |
 | AMI (previsto M4) | CC-BY-4.0 | Conversaciones | Atribución |
 
-M5 no añade dependencias de runtime para VAD: el VAD de energía es propio y Silero se
-evalúa en un entorno aparte (ADR 0017). No se publican audios privados. Los clips de M1 son públicos y se referencian por hash
-y nombre; no se copian al repositorio.
+M5 no añade dependencias obligatorias para VAD: el VAD de energía es propio y Silero
+se instala con el extra opcional `silero` (`onnxruntime` + `numpy`). El modelo V5 se
+obtiene aparte, no se versiona y su licencia es MIT; antes de empaquetarlo hay que
+conservar aviso y copyright. La comparación se ejecuta en local (ADR 0017). No se
+publican audios privados. Los clips de M1 son públicos y se referencian por hash y
+nombre; no se copian al repositorio.
 
 ## 5. Riesgos abiertos
 

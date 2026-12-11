@@ -240,19 +240,22 @@ Diseño, protocolo y criterios: [docs/m5_plan.md](m5_plan.md). ADR:
 | M5.6 Nano + 2B | 🔄 | matriz L1–L5 definida; no ejecutada todavía; experimental y no bloqueante |
 | M5.7 Interfaz Live | ✅ | `/live`, fuente, dispositivo, modelo/idioma, VAD, nivel, provisionales/definitivos, copia, TXT/SRT/JSON y grabación local opt-in |
 | M5.8 Observabilidad | ✅ | métricas live de sesiones, frames, audio, buffer, latencias, parciales, descartes y errores; sin etiquetas de alta cardinalidad |
-| M5.9 Validación | 🔄 | replay reproducible; sesión de 10 min con motor falso (6 000 frames, 86 finales, 0 rechazos, p95 final 0,155 s); replay real de 6 s idéntico al archivo completo; final-only vs partial+final; falta sesión real de 10 min y matriz de doble modelo |
-| M5.10 Hardening | ✅ | presupuesto global+por motor, cancelación esperada, integridad completa/incompleta, reloj con gaps/pausas, tickets/origin acotados, cola crítica y E2E Live; ver `docs/m5_review.md` |
-| M5-AC11 Sesión real | 🔄 | ejecutada: micrófono 600 s con pausa intencionada (60/60, `complete`); replay continuo 600 s (91/99 finales, 8 vacíos, `completed_incomplete`); final-only y partial+final con texto idéntico; job de 61,4 s concurrente; desconexión real limpia. Sin WER/CER humano ni RAM/CPU por sesión |
+| M5.9 Validación | ✅ con excepción | replay reproducible; micrófono real 600 s; replay continuo 600 s (91/99, 8 vacíos, `completed_incomplete`); final-only por defecto con texto idéntico a partial+final; carga mixta y desconexión real; Silero comparado. Falta matriz Nano/2B |
+| M5.10 Hardening | ✅ | presupuesto global+por motor, cancelación esperada, integridad completa/incompleta, reloj con gaps/pausas, tickets/origin acotados, cola crítica, latencia separada, final-only por defecto y E2E Live; ver `docs/m5_review.md` |
+| M5.10-R13–R16 | ✅ | tickets consumidos acotados, revisión de vacíos, deuda D-08 del presupuesto y latencia interactiva separada |
+| Silero opcional | ✅ (no adoptado) | adaptador V5 ONNX y comparación 10 min; menos vacíos pero peor consistencia; energía sigue por defecto |
+| M5-AC11 Sesión real | ✅ con excepción | micrófono 600 s con pausa intencionada (60/60, `complete`); replay continuo 600 s (91/99 finales, 8 vacíos, `completed_incomplete`); final-only por defecto con texto idéntico a partial+final; job de 61,4 s concurrente; desconexión real limpia; comparación Silero/energía. Excepción de integridad documentada; sin WER/CER humano ni matriz Nano/2B |
 
 **Motor persistente.** No se adopta CrispASR `--server` en M5. El coste de recarga
 sigue siendo real, pero el servidor no conserva cancelación, timeout, concurrencia ni
 observabilidad equivalentes (ADR 0015). Cualquier adaptador futuro debe preservarlas.
 
-**Estado:** M5 implementado y endurecido en la rama `feat/m5-live-transcription`;
-M5.10 corregido y M5-AC11 ejecutado con voz real, replay continuo, comparación de
-modos, carga mixta y desconexión real. **M5 no está cerrado**: el replay continuo es
-`completed_incomplete` por 8 segmentos vacíos y falta la decisión explícita del
-propietario. No se declara streaming nativo:
+**Estado:** M5 implementado y endurecido en la rama `feat/m5-live-transcription`.
+M5.10 y la revisión final están aprobados; **cierre de ingeniería aceptado con la
+excepción de M5-AC11** (replay continuo `completed_incomplete` por 8 segmentos
+vacíos). Final-only es la modalidad predeterminada y Silero queda como adaptador
+opcional, no adoptado. Pendiente: PR/merge e integración en `main`. No se declara
+streaming nativo:
 la UI y la documentación lo llaman transcripción incremental segmentada.
 
 ## 8. Bloqueos
@@ -328,4 +331,5 @@ la UI y la documentación lo llaman transcripción incremental segmentada.
 | 2026-12-11 | M5 validación: replay falso 4 s y CrispASR real 6 s a 1×; final 1,34 s, primer parcial 2,90 s, RTF 0,293; VAD comparado con Silero (ADR 0017). |
 | 2026-12-11 | M5 sesión sostenida: 600 s con motor falso, 6 000 frames, 86 finales, 344 parciales, 0 rechazos/errores, p95 final 0,155 s; texto live idéntico al archivo completo en el clip real de 6 s. Falta sesión real de 10 min. |
 | 2026-12-11 | M5.10 revisión técnica: M5-R01…R12 resueltos en código y tests. Presupuesto global+por motor, finalización esperada, integridad `completed_incomplete`, reloj con gaps/pausas, tickets/origin/proxy, cola crítica, límites de grabación y E2E Live con micrófono sintético. Gates: 486 backend / 8 skipped, 61 web, 2 E2E Live; ruff/format/mypy limpios. M5 no cerrado. |
+| 2026-12-11 | Revisión final M5.10: R13 tickets consumidos acotados; R14 revisión de 8 vacíos (candidatos ruido/voz de fondo, sin reclasificar); R15 deuda D-08 por orden global→motor; R16 latencia separada sesión/voz/inicio de inferencia/cola/definitivo. Final-only pasa a modalidad predeterminada. Silero V5 opcional comparado en 10 min: 70/3 vacíos frente a 99/8, pero 47,5 % de edición vs 16,1 % y más CPU/RSS; no adoptado. Gates: 491 backend / 8 skipped, 61 web, E2E Live; ruff/format/mypy/Alembic limpios. Cierre de ingeniería aceptado con la excepción de M5-AC11; PR pendiente. |
 | 2026-12-11 | M5-AC11 con voz real: micrófono 600 s, 272 s enviados, pausa intencionada 336,2 s registrada como `paused` y sesión `complete` (60/60); WAV local de 600 s. Replay continuo de 10 min: 6000 frames, 91/99 finales, 8 vacíos, 209 parciales, 0 rechazos/errores, p95 final 2,45 s, primer parcial 6,82 s, RTF único 0,462, amplificación 1,61×. Final-only: mismo texto, p95 1,43 s, RTF único 0,141. Job de 61,4 s concurrente y desconexión durante inferencia real sin residuos. Sin WER/CER humano ni RAM/CPU. |

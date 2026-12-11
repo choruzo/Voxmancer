@@ -1,0 +1,36 @@
+{
+  "duration_s": 600.0,
+  "reference": "full-file word timestamps; consistency only, not ground truth",
+  "runs": [
+    {
+      "vad": "energy",
+      "segments": 99,
+      "speech_s": 302.48,
+      "speech_fraction": 0.5041,
+      "word_s": 219.35,
+      "word_coverage_ratio": 0.9942,
+      "word_omission_seconds": 1.28,
+      "candidate_false_positive_s": 84.41,
+      "short_segments": 0,
+      "vad_cpu_s": 0.9657,
+      "vad_rtf_cpu": 0.00161,
+      "first_segment_s": 5.12,
+      "last_segment_s": 600.0
+    },
+    {
+      "vad": "silero",
+      "segments": 70,
+      "speech_s": 298.44,
+      "speech_fraction": 0.4974,
+      "word_s": 219.35,
+      "word_coverage_ratio": 0.999,
+      "word_omission_seconds": 0.23,
+      "candidate_false_positive_s": 79.32,
+      "short_segments": 0,
+      "vad_cpu_s": 2.9223,
+      "vad_rtf_cpu": 0.004871,
+      "first_segment_s": 5.12,
+      "last_segment_s": 600.0
+    }
+  ]
+}

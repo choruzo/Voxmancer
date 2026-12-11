@@ -1,0 +1,58 @@
+{
+  "source": "live empty-segment review",
+  "audio": "<private-local-audio>",
+  "note": "Evidencia objetiva; no se publica audio ni transcripción. No se modifica completed_incomplete.",
+  "segments": [
+    {
+      "segment_id": 18,
+      "found": true,
+      "start_s": 157.34,
+      "end_s": 158.88,
+      "duration_s": 1.54,
+      "rms": 0.0118,
+      "peak": 0.1447,
+      "dbfs": -38.6,
+      "full_words_overlapping": 1,
+      "full_word_seconds": 0.12,
+      "full_coverage_ratio": 0.078,
+      "candidate": "solapamiento_parcial_con_voz",
+      "silero_speech_fraction": 0.195,
+      "human_label": null,
+      "note": "Etiqueta candidata automática; no reclasifica el segmento. La revisión humana debe escuchar el fragmento y elegir silencio/ruido/voz de fondo/conversación cruzada/voz omitida/fallo de segmentación/respuesta vacía del modelo."
+    },
+    {
+      "segment_id": 31,
+      "found": true,
+      "start_s": 198.52,
+      "end_s": 201.5,
+      "duration_s": 2.98,
+      "rms": 0.05262,
+      "peak": 0.5108,
+      "dbfs": -25.6,
+      "full_words_overlapping": 11,
+      "full_word_seconds": 2.12,
+      "full_coverage_ratio": 0.711,
+      "candidate": "voz_presente_en_archivo_completo",
+      "silero_speech_fraction": 0.617,
+      "human_label": null,
+      "note": "Etiqueta candidata automática; no reclasifica el segmento. La revisión humana debe escuchar el fragmento y elegir silencio/ruido/voz de fondo/conversación cruzada/voz omitida/fallo de segmentación/respuesta vacía del modelo."
+    },
+    {
+      "segment_id": 32,
+      "found": true,
+      "start_s": 202.16,
+      "end_s": 204.06,
+      "duration_s": 1.9,
+      "rms": 0.04603,
+      "peak": 0.2705,
+      "dbfs": -26.7,
+      "full_words_overlapping": 4,
+      "full_word_seconds": 1.07,
+      "full_coverage_ratio": 0.563,
+      "candidate": "voz_presente_en_archivo_completo",
+      "silero_speech_fraction": 0.632,
+      "human_label": null,
+      "note": "Etiqueta candidata automática; no reclasifica el segmento. La revisión humana debe escuchar el fragmento y elegir silencio/ruido/voz de fondo/conversación cruzada/voz omitida/fallo de segmentación/respuesta vacía del modelo."
+    }
+  ]
+}

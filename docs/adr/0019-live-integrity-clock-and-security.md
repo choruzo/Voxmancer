@@ -50,7 +50,10 @@ El reloj de audio avanza con el audio recibido **y** con los huecos explícitos:
   HTTPS tras proxy solo usan `X-Forwarded-Proto`/`Host` si el par está en
   `VOXMANCER_TRUSTED_PROXIES`; nunca se confía en cabeceras de un cliente arbitrario.
 - Los tickets tienen límite global y por principal, se podan al emitir/consumir y
-  periódicamente, y no cuentan como pendientes una vez usados.
+  periódicamente, y no cuentan como pendientes una vez usados. Los consumidos se
+  guardan en un almacén acotado (`live_max_consumed_tickets`, 256) para conservar
+  `ticket_used` sin crecimiento ilimitado; un digest desalojado sigue rechazándose
+  como `ticket_invalid`.
 - Las conexiones WebSocket que aún no han autenticado están limitadas.
 - El tamaño de mensaje se limita también en Uvicorn (`ws_max_size`) y en el endpoint
   antes de parsear frames grandes.

@@ -23,7 +23,7 @@ Permitir dictado y transcripción en directo desde el navegador con:
 1. captura de micrófono (y audio de pestaña/pantalla cuando el navegador lo permita);
 2. VAD y segmentación con buffers acotados;
 3. protocolo WebSocket versionado con autenticación efímera;
-4. resultados **final-only** (primera modalidad) y **partial + final** (experimental);
+4. resultados **final-only** (modalidad predeterminada) y **partial + final** (opcional);
 5. integración con el scheduler y el presupuesto de ejecución existente;
 6. UI Live con nivel, VAD, estado, provisionales, definitivos, timestamps y exportación;
 7. un cliente Linux nativo con PipeWire/PulseAudio solo si el navegador no cubre los
@@ -119,7 +119,7 @@ API FastAPI                           v
     "engine": "crispasr-cli",
     "model": "cohere-transcribe-2.0-nano",
     "language": "es",
-    "partials": true,
+    "partials": false,
     "frame_ms": 100
   }
 }
@@ -234,7 +234,7 @@ rendimiento.
 | Envío al cliente | 5 s | `client_slow` fatal si no puede entregarse |
 | Mensaje de control | 64 KiB | `bad_message` |
 | Frame binario máximo | 64 KiB | `frame_too_large` antes de parsear |
-| Ticket | 30 s, un uso; 128 global y 8 por principal | `ticket_expired`/`ticket_used`/`ticket_limit` |
+| Ticket | 30 s, un uso; 128 global, 8 por principal y 256 consumidos | `ticket_expired`/`ticket_used`/`ticket_limit` |
 | Conexiones pendientes de hello | 16 | cierre `4429` |
 | Hello | 5 s | cierre `4408` |
 | Timeout de inferencia | `VOXMANCER_INFERENCE_TIMEOUT_S` | `engine_timeout` |
@@ -251,17 +251,18 @@ Si la sobrecarga persiste por encima de la gracia configurada, la sesión termin
 
 - VAD de **energía con suelo de ruido adaptativo** como implementación base, sin
   dependencias nuevas y con CPU despreciable. Es determinista y testeable.
-- Se evalúan Silero VAD y alternativas ligeras (WebRTC VAD, RMS/zero-crossing) en
-  `docs/adr/0017-vad-selection.md`: Silero ofrece mejor robustez pero exige
-  ONNX Runtime/torch y un modelo adicional; no se impone como dependencia de runtime.
-- La interfaz `Vad` es un protocolo: un adaptador Silero puede añadirse sin cambiar el
-  segmentador.
+- **Silero V5 ONNX** está implementado como adaptador opcional
+  (`VOXMANCER_LIVE_VAD=silero`, extra `voxmancer[silero]`). No es la dependencia por
+  defecto; el VAD de energía sigue disponible. La comparación de 10 min está en
+  ADR 0017 y `docs/benchmarks/m5/vad-10min-20261211.json`.
+- La interfaz `Vad` es un protocolo: el adaptador no cambia el segmentador.
 
 ### 6.2. Parámetros
 
 | Parámetro | Defecto | Efecto |
 |---|---:|---|
 | Umbral absoluto | 0,006 RMS | separa voz de silencio; ver ADR 0017 |
+| Silero | probabilidad 0,5; ventana 512 muestras | adaptador opcional; decisión cada 20 ms reutilizando la última ventana |
 | Suelo de ruido | adaptativo ×3 | evita falsos positivos en ruido estacionario |
 | Voz mínima | 120 ms | confirma onset; el pre-roll conserva las primeras sílabas |
 | Silencio mínimo | 500 ms | cierra el segmento |
@@ -282,7 +283,10 @@ Si la sobrecarga persiste por encima de la gracia configurada, la sesión termin
 
 ## 7. Inferencia incremental
 
-### 7.1. Final-only (línea base)
+### 7.1. Final-only (modalidad predeterminada)
+
+`VOXMANCER_LIVE_PARTIALS_DEFAULT=false` y `LiveConfig.partials=false`. La UI parte con
+la casilla desmarcada; partial+final se activa por sesión y sigue siendo experimental.
 
 - Cada segmento cerrado se escribe como WAV 16 kHz mono en `data/work/live/`, se
   transcribe con el motor y se elimina el temporal.
@@ -315,8 +319,11 @@ Si la sobrecarga persiste por encima de la gracia configurada, la sesión termin
 
 ## 8. Integración con el scheduler
 
-- `LiveSession` adquiere `JobManager.engine_slot(engine_id)` alrededor de cada llamada
-  al motor. El semáforo es el mismo que usan los jobs por archivo.
+- `LiveSession` adquiere `JobManager.inference_slot(engine_id)` alrededor de cada
+  llamada al motor: primero el presupuesto global y después el semáforo por motor. Es
+  el mismo camino que usan los jobs por archivo.
+- El orden global→motor puede infrautilizar otro motor mientras se espera a uno
+  ocupado; se documenta como deuda D-08 y no se rediseña en M5.
 - Consecuencia: un job largo puede retrasar un segmento live. Se mide
   `live_queue_latency_seconds` y se emite `warning: inference_backlog` si supera el
   umbral; no se finge baja latencia.
@@ -355,7 +362,9 @@ Métricas nuevas, con etiquetas de cardinalidad acotada (`engine` como máximo):
 - `voxmancer_live_buffer_seconds` (máximo entre sesiones, sin etiqueta de sesión)
 - `voxmancer_live_vad_latency_seconds`
 - `voxmancer_live_queue_latency_seconds{engine}`
-- `voxmancer_live_first_partial_seconds{engine}`
+- `voxmancer_live_first_partial_seconds{engine}` (desde inicio de sesión)
+- `voxmancer_live_voice_first_partial_seconds{engine}` (desde primera voz)
+- `voxmancer_live_inference_start_delay_seconds{engine}` (cierre → inicio de motor)
 - `voxmancer_live_final_latency_seconds{engine}`
 - `voxmancer_live_rtf_sustained_ratio{engine}`
 - `voxmancer_live_partials_total`
@@ -456,7 +465,7 @@ opcional de sesiones).
   exportación TXT/SRT/JSON y grabación local opt-in.
 - Replay reproducible en `tools/bench/live_replay.py`; validación en
   [benchmarks/m5.md](benchmarks/m5.md).
-- Suite: **486 backend passed / 8 skipped**, **61 web passed**, ruff/format/mypy
+- Suite: **491 backend passed / 8 skipped**, **61 web passed**, ruff/format/mypy
   limpios. E2E Live: 2 pruebas Playwright con micrófono sintético.
 - Validación: sesión de 10 min con motor falso; replay real de 6 s idéntico al
   archivo completo; micrófono real de 600 s con pausa intencionada (`complete`,

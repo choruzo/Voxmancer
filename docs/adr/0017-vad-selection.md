@@ -54,11 +54,16 @@ detalle reproducible está en `tools/bench/vad_eval.py` y el resumen en
    despreciable.
 2. Umbral absoluto por defecto **0,006 RMS**, ratio de ruido 3×, suelo inicial 0,0025.
    Es un valor de arranque; se valida con el replay y se puede configurar.
-3. La interfaz `Vad` es un protocolo. Un adaptador **Silero ONNX** puede añadirse como
-   extra opcional (`voxmancer[live-silero]`) sin cambiar el segmentador ni la API.
-4. No se añade `onnxruntime`, `torch` ni `webrtcvad` a las dependencias de runtime de
-   M5. Si en M7 se demuestra que el VAD de energía pierde voz en el dominio real, se
-   adopta Silero con una dependencia justificada y se repiten las pruebas.
+3. La interfaz `Vad` es un protocolo. El adaptador **Silero V5 ONNX** está
+   implementado como extra opcional (`voxmancer[silero]`, `VOXMANCER_LIVE_VAD=silero`)
+   sin cambiar el segmentador ni la API. El modelo no se versiona.
+4. `onnxruntime`, `numpy` y `torch` no son dependencias del runtime base. El VAD de
+   energía sigue siendo el predeterminado.
+5. La comparación de 10 min con Nano Q4_K y final-only no justifica cambiar el
+   defecto: Silero generó 70 segmentos/3 vacíos frente a 99/8, pero su texto fue más
+   largo y se alejó más del archivo completo (47,5 % de edición normalizada frente a
+   16,1 %), con posibles voces omitidas en dos de sus vacíos. No se elige Silero por
+   reducir el número de segmentos vacíos.
 5. El VAD nunca decide el texto: solo propone segmentos. Un falso positivo se traduce
    en una llamada al motor y un posible segmento vacío, que se descarta sin enviar
    texto.
@@ -88,11 +93,16 @@ detalle reproducible está en `tools/bench/vad_eval.py` y el resumen en
 - Tests unitarios con silencio, tono, ruido y voz sintética: pre-roll, onset,
   silencio, máximo y flush.
 - `tools/bench/vad_eval.py` reproduce la tabla anterior; no se ejecuta en CI.
+- `tools/bench/compare_vad_10min.py` compara segmentos, voz, cobertura, falsos
+  positivos y coste de VAD sobre la muestra de 10 min.
+- `docs/benchmarks/m5/empty-segments-review.md` documenta los vacíos; no se
+  reclasifican y la etiqueta humana queda pendiente.
 - El replay de M5 mide falsos positivos/negativos indirectamente (segmentos vacíos,
   texto espurio) y la latencia.
 
 ## Referencias
 
-- Silero VAD: `github.com/snakers4/silero-vad` (MIT).
+- Silero VAD: `github.com/snakers4/silero-vad` (MIT); modelo V5 no redistribuido.
+- `docs/benchmarks/m5.md` §6.7 y `docs/benchmarks/m5/vad-10min-20261211.json`.
 - WebRTC VAD: `github.com/wiseman/py-webrtcvad` (BSD-3).
 - `docs/m5_plan.md` §6.

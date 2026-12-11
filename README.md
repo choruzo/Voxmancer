@@ -29,9 +29,9 @@ the machine.
   `POST /v1/audio/transcriptions` surface.
 - Word-level timestamps where the model supports them, and honest labelling when it
   does not.
-- Live transcription in the browser with VAD, partial results and timestamps,
-  explicitly labelled as incremental segmented transcription (the model has no
-  native streaming).
+- Live transcription in the browser with VAD, final segments by default and optional
+  partial results, explicitly labelled as incremental segmented transcription (the
+  model has no native streaming).
 - A web UI that is independent from the inference backend.
 - Metrics and benchmarks that make performance claims reproducible.
 

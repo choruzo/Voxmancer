@@ -96,7 +96,9 @@ usan `session_id`, rutas, textos ni nombres de dispositivo como etiquetas.
 | `voxmancer_live_buffer_seconds` | gauge | — | s | Máximo buffer pendiente entre sesiones |
 | `voxmancer_live_vad_latency_seconds` | histogram | — | s | Llegada del frame a la decisión VAD (incluye cola) |
 | `voxmancer_live_queue_latency_seconds` | histogram | `engine` | s | Espera por el semáforo compartido del motor |
-| `voxmancer_live_first_partial_seconds` | histogram | `engine` | s | Inicio de sesión al primer parcial |
+| `voxmancer_live_first_partial_seconds` | histogram | `engine` | s | Inicio de sesión al primer parcial (incluye silencio inicial) |
+| `voxmancer_live_voice_first_partial_seconds` | histogram | `engine` | s | Primera voz detectada al primer parcial |
+| `voxmancer_live_inference_start_delay_seconds` | histogram | `engine` | s | Cierre de segmento al inicio de la llamada al motor |
 | `voxmancer_live_final_latency_seconds` | histogram | `engine` | s | Cierre del segmento al final |
 | `voxmancer_live_rtf_sustained_ratio` | gauge | `engine` | ratio | Última ratio por sesión (incluye parciales); usar los contadores para agregados |
 | `voxmancer_live_inference_seconds_total` | counter | `engine` | s | Tiempo de motor live acumulado (final y parcial) |
@@ -113,8 +115,14 @@ usan `session_id`, rutas, textos ni nombres de dispositivo como etiquetas.
 
 Cada evento `stats` y el `completed` incluyen métricas por sesión: `engine_rtf`,
 `rtf_unique`, `work_amplification` (audio inferido / audio único), `wall_s`,
-`inference_s`, `reprocessed_audio_s`, `segment_lag_s`, latencia de cola y latencia de
-cierre a definitivo. La gauge `rtf_sustained` describe **solo la última sesión** de ese
+`inference_s`, `reprocessed_audio_s`, `segment_lag_s`, latencia de cola, latencia de
+cierre a definitivo y la separación de latencia interactiva:
+`first_partial_from_session_s` (incluye silencio inicial),
+`first_partial_from_voice_s` (desde la primera voz detectada),
+`inference_start_delay_s` (cierre de segmento → inicio de motor, incluye cola),
+`inference_local_delay_s` (slot adquirido → inicio de motor) e
+`inference_start_delay_max_s` / `inference_local_delay_max_s`. No se atribuye el
+silencio inicial al motor. La gauge `rtf_sustained` describe **solo la última sesión** de ese
 motor; para agregados se usan los contadores. No se usa el audio reprocesado como
 denominador para afirmar tiempo real.
 

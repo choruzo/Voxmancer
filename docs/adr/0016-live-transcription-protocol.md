@@ -40,6 +40,15 @@ control de origen explícito.
 8. **Origen validado** contra una lista explícita o el mismo origen; TLS se exige en
    red mediante proxy inverso.
 
+## Modalidad predeterminada
+
+Final-only es la modalidad predeterminada (`LiveConfig.partials=false`,
+`VOXMANCER_LIVE_PARTIALS_DEFAULT=false`). En el replay real de 10 min con Nano Q4_K
+produjo el mismo texto que partial+final con 84,8 s de inferencia frente a 276,9 s,
+RTF único 0,141 frente a 0,462 y p95 del definitivo 1,43 s frente a 2,45 s. Estos
+valores son de este host y audio; no se extrapolan. Partial+final sigue disponible
+como modalidad interactiva opcional y no se elimina.
+
 ## Consecuencias
 
 ### Positivas
