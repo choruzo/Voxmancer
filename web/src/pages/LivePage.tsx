@@ -228,7 +228,12 @@ export function LivePage() {
             dispatch({ type: "client_dropped" });
             return;
           }
-          socket.send(encodeFrame(sequenceRef.current, pcm));
+          try {
+            socket.send(encodeFrame(sequenceRef.current, pcm));
+          } catch {
+            sendingRef.current = false;
+            return;
+          }
           sequenceRef.current += 1;
           if (recordingRef.current) recordingChunksRef.current.push(pcm.slice());
         },
