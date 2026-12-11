@@ -42,7 +42,7 @@
     "sha256": "f1e8b7f6eecb91d16b79d91bc1838d8b0e5ebc0b37b317e2b58eb8694c64d3c0",
     "bytes": 703040007
   },
-  "command": "python tools/datasets/build_fleurs_eval.py --parquet /tmp/opencode/voxmancer-m1/es_test.parquet --out /tmp/opencode/voxmancer-m4/dataset --manifest /tmp/opencode/voxmancer-m4/dataset/dataset_manifest.jsonl --summary /tmp/opencode/voxmancer-m4/dataset/dataset_summary.json --count 40 --seed 20261210",
+  "command": "python tools/datasets/build_fleurs_eval.py --parquet <crispasr>/es_test.parquet --out <dataset>/dataset --manifest <dataset>/dataset/dataset_manifest.jsonl --summary <dataset>/dataset/dataset_summary.json --count 40 --seed 20261210",
   "review": {
     "status": "source-reference",
     "reviewer": null,

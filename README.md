@@ -6,14 +6,17 @@ Self-hosted, privacy-first speech-to-text engine. Voxmancer runs open-weight ASR
 models entirely on your own hardware: no cloud API, no telemetry, no audio leaving
 the machine.
 
-> **Status: M1 complete, M2 closed, M3 web interface in local development.** The
-> CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF Q8_0) through CrispASR
-> on CPU, with word-level timestamps, a persistent scheduler, API keys, retention
-> and exports. M2.13 resolved the review findings R01–R22. The React web interface
-> is M3 and is not published without review. See
+> **Status: M1 complete, M2 and M3 closed, M4-A evidence executed and awaiting
+> final review.** The CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF
+> Q8_0/Q4_K) through CrispASR on CPU, with word-level timestamps, a persistent
+> scheduler, API keys, retention and exports. The React web interface (M3) is
+> closed; M4-A added the benchmark matrix, corrected per-run memory measurement,
+> the technical Spanish corpus and the residual dashboard fixes. M4-B (GPU) is
+> blocked by hardware. See
 > [`docs/m1_closure.md`](docs/m1_closure.md),
 > [`docs/m2_review.md`](docs/m2_review.md),
-> [`docs/m3_plan.md`](docs/m3_plan.md) and
+> [`docs/m3_review.md`](docs/m3_review.md),
+> [`docs/m4_review.md`](docs/m4_review.md) and
 > [`docs/project_status.md`](docs/project_status.md).
 
 ## What it is meant to be
@@ -158,7 +161,9 @@ see [Q-01](docs/open_questions.md).
 | [docs/m3_review.md](docs/m3_review.md) | M3 closure and residual findings (M3-R01..R07) |
 | [docs/m4_plan.md](docs/m4_plan.md) | M4 experimental design, experiments and acceptance criteria |
 | [docs/observability.md](docs/observability.md) | Prometheus metric families, availability semantics and PromQL |
-| [docs/benchmarks/m4.md](docs/benchmarks/m4.md) | M4 benchmark report (partial M4-A results) |
+| [docs/m4_review.md](docs/m4_review.md) | M4-A experiment matrix, findings M4-R01..R10 and closure evidence |
+| [docs/benchmarks/m4.md](docs/benchmarks/m4.md) | M4 benchmark report (M4-A results) |
+| [docs/benchmarks/m4/natural_tech_README.md](docs/benchmarks/m4/natural_tech_README.md) | 60-clip CC0 natural technical corpus, pending human validation |
 | [docs/benchmarks/m4/dataset_README.md](docs/benchmarks/m4/dataset_README.md) | Reproducible 40-clip FLEURS es_419 evaluation subset |
 | [docs/benchmarks/m4/synthetic_tech_README.md](docs/benchmarks/m4/synthetic_tech_README.md) | Labelled synthetic Spanish technical complement (not Q-14 natural data) |
 | [docs/openapi.json](docs/openapi.json) | Versioned OpenAPI 3.1 document |

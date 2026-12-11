@@ -489,13 +489,13 @@ Reglas:
 | M4-AC02 (M4.1) | Métricas del §7 expuestas, con etiquetas acotadas y `null`+motivo cuando no hay dato; sin valores simulados. | M4-E01 + tests |
 | M4-AC03 (M4.1) | Interfaz de proveedor GPU (ROCm/XPU) implementada y devuelve `unavailable` con motivo en este host. | M4-E01 + ADR 0012 + tests |
 | M4-AC04 (M4.2) | Nano F16/BF16, Q8_0 y Q4_K comparados con WER/CER y recursos, sin mezclar condiciones. | M4-E02 |
-| M4-AC05 (M4.2) | 2B medido o registrado como no medible con motivo; Whisper comparado con etiqueta de runtime. | M4-E03/E04 |
+| M4-AC05 (M4.2) | 2B medido (Q4_K/Q8_0) y F16 registrado como no viable con motivo; Whisper comparado con etiqueta de runtime. | M4-E03/E04 |
 | M4-AC06 (M4.3) | ≥ 30 clips técnicos, referencia humana revisada, natural/sintético separado, IC bootstrap pareado. | M4-E05 |
 | M4-AC07 (M4.4) | Punto de saturación de concurrencia identificado en CPU con p50/p95/p99 y RSS. | M4-E06 |
 | M4-AC08 (M4.5) | Recarga por job cuantificada; decisión sobre persistente justificada con datos. | M4-E07 |
 | M4-AC09 (M4.6) | Perfiles definidos y recomendación por defecto respaldada por evidencia. | M4-E08 |
 | M4-AC10 (M4.7) | UI/Grafana con métricas reales; M3-R01..R04 resueltos o con deuda explícita. | M4-E10 |
-| M4-AC11 (M4.8) | Soak sin crecimiento no acotado o degradación documentada; recuperación verificada. | M4-E09 (10 min preliminar; 2 h pendiente) |
+| M4-AC11 (M4.8) | Soak sin crecimiento no acotado o degradación documentada; recuperación verificada. | M4-E09: 2 h, 4 756 jobs, 0 fallos, DB/WAL OK; RSS de API en meseta pero `stable=False`, documentado |
 | M4-AC12 | Sin resultados inventados; cifras de M1 etiquetadas como contexto. | Revisión |
 
 ### 12.2. Puerta de cierre M4-A
@@ -539,16 +539,17 @@ M4-B queda **fuera** de esta puerta: no bloquea el cierre de M4-A.
 |---|---|
 | `docs/m4_plan.md` (este documento) | ✅ borrador de diseño |
 | `docs/benchmark_protocol.md` v0.2 | ✅ actualizado (método, sin resultados) |
-| `docs/benchmarks/m4.md` | 🔄 resultados parciales (M4-E02/E07/E10) |
+| `docs/benchmarks/m4.md` | ✅ resultados M4-A (E01–E10) |
+| `docs/m4_review.md` | ✅ matriz, hipótesis, hallazgos M4-R01..R10 y evidencias |
 | `docs/adr/0012-gpu-observability.md` | ✅ Propuesto |
-| Dataset técnico + manifiesto (M4.3) | 🔄 FLEURS 40 + sintético 30; natural pendiente (M4-E05) |
-| Resultados estructurados (`benchmarks/m4/`) | 🔄 M4-E02/E05/E06/E07 (fuera de Git); soak y modelos externos pendientes |
-| Scripts reproducibles | 🔄 `tools/bench/m4.py`, `tools/datasets/build_fleurs_eval.py` |
+| Dataset técnico + manifiesto (M4.3) | 🔄 FLEURS 40 + sintético 30 + natural 60 (pendiente de validación humana) |
+| Resultados estructurados (`benchmarks/m4/`) | ✅ E01/E04/E05/E06/E07/E09 (fuera de Git; análisis ligeros versionados en `docs/benchmarks/m4/`) |
+| Scripts reproducibles | ✅ `tools/bench/m4.py`, `run_m4_e04.sh`, `run_m4_e06.sh`, `analyze_m4.py`, `analyze_m4_e06.py`, `procmon.py`, `tech_metrics.py`, `recovery_check.py`, `tools/datasets/build_fleurs_eval.py`, `build_natural_tech.py` |
 | Dashboard Grafana importable | ✅ `deploy/grafana/voxmancer.json` (opcional) |
 | Matriz de compatibilidad actualizada | ⏳ pendiente |
-| Comparativa modelo/cuantización | ⏳ pendiente (M4-E02..E04) |
-| Recomendación de perfiles | 🔄 preliminar con E02/E06; pendiente de validar con set natural |
-| Limitaciones y ADR de motor persistente | 🔄 decisión CLI documentada; sin modo servidor en 0.8.57 |
+| Comparativa modelo/cuantización | ✅ M4-E02..E04 con IC, RSS por ejecución y 2B/Whisper |
+| Recomendación de perfiles | ✅ provisional, específica del 7730U; natural sin validación humana |
+| Limitaciones y ADR de motor persistente | ✅ ADR 0015: CLI; servidor `--server` registrado como candidato |
 | `docs/project_status.md` | ⏳ lo actualiza el orquestador |
 
 ## 15. Registro de revisiones

@@ -44,11 +44,14 @@ D-01 queda cubierta; el dominio técnico sigue en D-02.
 
 ## D-02 — Conjunto técnico en español (Q-14)
 
-**Estado:** parcialmente cubierta con un complemento **sintético** (30 clips eSpeak NG,
-`term_recall` 81–82 %, comandos Linux 55–58 %), documentado en
-[docs/benchmarks/m4/synthetic_tech_README.md](benchmarks/m4/synthetic_tech_README.md).
-Sigue **abierta** para audio natural: no existe un benchmark público adecuado de jerga
-IT en español y el TTS no sustituye habla real.
+**Estado:** parcial. Hay un complemento **sintético** (30 clips eSpeak NG,
+`term_recall` 81–82 %, comandos Linux 55–58 %) y un conjunto **natural** de 60 clips
+reales (CC0, Common Voice 17.0 `es` test, 384,02 s), documentado en
+[docs/benchmarks/m4/natural_tech_README.md](benchmarks/m4/natural_tech_README.md).
+El conjunto natural es **lectura de frases cortas (4–14 s)**, no conversación
+espontánea IT, y sus 60 referencias están `pending_human_validation`. Por tanto D-02
+sigue **abierta**: falta la revisión humana y un subconjunto espontáneo de 20–60 s
+con licencia compatible.
 
 **Criterio de aceptación:**
 
@@ -62,14 +65,16 @@ IT en español y el TTS no sustituye habla real.
 
 ## D-03 — Cohere Transcribe 2.0 (2B)
 
-**Estado:** abierta. M1 solo midió Nano.
+**Estado:** parcial. El 2B se midió en CPU con CrispASR Q4_K y Q8_0 sobre los mismos
+clips que Nano (FLEURS 40 + técnico sintético 30); F16 no es viable en 11 GiB y queda
+registrado como tal. Faltan GPU (M4-B) y la validación humana del set natural.
 
 **Criterio de aceptación:**
 
-- Mismo protocolo y clips que Nano (D-01).
-- WER/CER, RTF/RTFx, RSS/VRAM y timestamps.
-- Comparación explícita Nano vs 2B, sin extrapolar.
-- En CPU y, cuando exista hardware, en GPU.
+- Mismo protocolo y clips que Nano (D-01). ✅
+- WER/CER, RTF/RTFx, RSS/VRAM y timestamps. ✅ en CPU (VRAM no disponible)
+- Comparación explícita Nano vs 2B, sin extrapolar. ✅
+- En CPU y, cuando exista hardware, en GPU. 🔄 CPU hecho; GPU bloqueada
 
 **Hito:** M4 / Fase B.
 

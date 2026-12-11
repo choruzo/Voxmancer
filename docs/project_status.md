@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-**Última actualización:** 2026-12-10
-**Hito actual:** M4 — Observabilidad, benchmarking y optimización (M4-A en ejecución)
+**Última actualización:** 2026-12-11
+**Hito actual:** M4 — Observabilidad, benchmarking y optimización (M4-A con evidencia completa pendiente de revisión final; M4-B bloqueado)
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
@@ -168,7 +168,7 @@ Detalle y matriz de evidencia: [docs/m2_review.md](m2_review.md).
 
 M3 se inicia tras el push de M2. Plan y criterios: [docs/m3_plan.md](m3_plan.md).
 
-## 7.1. M3 — Interfaz web (en ejecución)
+## 7.1. M3 — Interfaz web (cerrado)
 
 | Subtarea | Estado | Evidencia |
 |---|---|---|
@@ -196,21 +196,25 @@ Plan experimental y criterios: [docs/m4_plan.md](m4_plan.md). Método:
 |---|---|---|
 | M4.0 Diseño experimental | ✅ | hipótesis, variables, registro M4-E01..E10, manifiesto, fingerprint |
 | M4.1 Observabilidad avanzada | ✅ | sistema, fases, RTF ponderado, RTFx, GPU no disponible honesta, tests |
-| M4.2 Benchmark modelos/cuantizaciones | 🔄 | Nano Q8_0/Q4_K: 40 FLEURS + 30 técnicos sintéticos, IC bootstrap; 2B/Whisper pendientes |
-| M4.3 Dataset técnico español (Q-14) | 🔄 | FLEURS 40 + técnico sintético 30 con manifiesto, hashes y `term_recall`; natural pendiente |
-| M4.4 Concurrencia y recursos | ✅ | 1/2/4 jobs reales: codo en 2, CPU al 100 % en 4; sin aborto |
-| M4.5 Motores persistentes | 🔄 | recarga CLI cuantificada (~0,56–0,69 s/job); sin modo servidor en CrispASR 0.8.57 |
-| M4.6 Perfiles de ejecución | 🔄 | Eco/Balanced/Performance preliminares con datos E02/E06 |
-| M4.7 Dashboard y frontend | 🔄 | RTF medio/ponderado, recursos y Grafana; R01/R03/R04 documentados |
-| M4.8 Validación prolongada | 🔄 | soak 10 min: 658 jobs, 0 fallos, 0 residuos; DB+WAL supera umbral, sin fuga confirmada; 2 h pendiente |
+| M4.2 Benchmark modelos/cuantizaciones | ✅ | Nano F16/Q8_0/Q4_K, 2B Q4_K/Q8_0 y Whisper turbo int8 sobre 40 FLEURS + 30 sintéticos + 60 naturales; IC bootstrap y RSS por ejecución |
+| M4.3 Dataset técnico español (Q-14) | 🔄 | FLEURS 40 + sintético 30 + natural 60 (CC0, pendiente de validación humana); Q-14 no cerrada |
+| M4.4 Concurrencia y recursos | ✅ | 12 configuraciones × 5 reps: 420 jobs, 0 fallos; escala hasta 4 jobs, hilos sin efecto, codo práctico en 2 |
+| M4.5 Motores persistentes | ✅ | Servidor `--server` **sí existe** y se midió; no conserva cancelación/timeout/métricas → ADR 0015 mantiene CLI |
+| M4.6 Perfiles de ejecución | ✅ | Eco/Balanced/Performance separables por concurrencia; cuantización independiente; recomendación específica del 7730U |
+| M4.7 Dashboard y frontend | ✅ | Player Range con token de un solo job (ADR 0014), histórico persistente separado de retenido, lease acceso/borrado, RTF aritmético y ponderado etiquetados |
+| M4.8 Validación prolongada | ✅ | soak 2 h: 4 756 jobs, 0 fallos, DB 10,8 KiB/job, WAL 0 tras checkpoint, integridad/retención OK; `stable=False` solo por RSS de API con meseta; recuperación y fallos/timeouts verificados |
 | M4-B GPU/hardware objetivo | ⏸️ | bloqueado por hardware; ADR 0012 listo |
 
-**Estado:** M4-A en ejecución, con evidencia real de M4.1, M4-E02, M4-E05
-(sintético), M4-E06, M4-E07, M4-E09 (10 min) y M4-E10. M4.1 añade observabilidad de
-sistema e inferencia con semántica `null`/`NaN` + motivo, sin métricas simuladas; la
-GPU integrada actual no tiene colector ROCm validado y se reporta `not_configured`.
-**M4-A no se cierra todavía:** faltan 2B/Whisper/F16, el set técnico natural, la
-ventana de soak de 2 h y la revisión del umbral DB/WAL. M4 no se publica sin revisión.
+**Estado:** M4-A ejecutado con evidencia real y **no publicado**. Resumen:
+40 FLEURS + 30 técnicos sintéticos + 60 naturales; Nano F16/Q8_0/Q4_K, 2B Q4_K/Q8_0 y
+Whisper turbo int8; 420 jobs de concurrencia; contraste independiente de observabilidad;
+soak de 2 h; recuperación tras crash; fallos y timeouts inyectados. **Resultados
+principales:** Q4_K no es inferior en WER en los tres conjuntos y ahorra ~42 % de RSS,
+pero la no inferioridad de términos en el natural es inconclusa; el 2B mejora en el
+dominio técnico y no en FLEURS; el flag `--threads` no tiene efecto medible; el RSS de
+inferencia de la API no coincide con un observador independiente (deuda M4-R07); 2B F16
+y Transformers Whisper no son viables en 11 GiB. Informe completo:
+[docs/m4_review.md](m4_review.md).
 
 ## 8. Bloqueos
 
@@ -218,10 +222,11 @@ ventana de soak de 2 h y la revisión del umbral DB/WAL. M4 no se publica sin re
 |---|---|---|
 | R9700 no disponible | Sin validación GPU | Propietario (cuando exista) |
 | Host de 11 GiB / sin AVX-512 | Cifras no representativas | M1/Fase B |
-| Dataset técnico en español | Calidad real desconocida | M4.3 (Q-14) |
-| 2B, Whisper y F16 no medidos | Comparación de modelos incompleta | M4-E03/E04, con autorización de descarga/espacio |
-| Soak de 2 h no ejecutado | Estabilidad a largo plazo no demostrada | M4-E09 |
-| Umbral DB+WAL del soak | `stable=False` por 6,26 MiB; sin fuga confirmada | Revisar umbral/ventana 2 h |
+| Corpus natural sin validación humana | Q-14/D-02/M4-AC06 no pueden cerrarse | Propietario |
+| 2B F16 no viable en 11 GiB | Comparación F16 del 2B no medible | M4-B / hardware futuro |
+| Transformers Whisper no viable | Fila S9 bloqueada en este host | M4-B / hardware futuro |
+| RSS de API en el soak | `stable=False` por +26,3 % con meseta; sin fuga lineal demostrada | Revisar criterio RSS en M7 |
+| RSS de inferencia de la API no contrasta | M4-R07 parcialmente abierto | M4-A revisión / M7 |
 
 ## 9. Evidencias consultadas
 
@@ -260,3 +265,12 @@ ventana de soak de 2 h y la revisión del umbral DB/WAL. M4 no se publica sin re
 | 2026-12-10 | M4-E06 real: 21/21 jobs, codo de concurrencia en 2; M4.6 con perfiles preliminares. |
 | 2026-12-10 | M4-E05: set técnico sintético (30 clips) y `term_recall`; WER 5,2–5,6 %, comandos Linux 55–58 %; Q-14 natural sigue abierto. |
 | 2026-12-10 | M4-E09 soak 10 min: 658 jobs, 492 completados, 166 cancelados, 0 fallos, 0 residuos; DB+WAL supera el umbral de 5 MiB (6,28 MB = 5,99 MiB) pero se checkpointa a 0 al apagar. |
+| 2026-12-11 | M4-A: descarga y registro de modelos (Cohere Nano F16/Q8_0/Q4_K, 2B Q4_K/Q8_0, Whisper turbo); pesos fuera de Git. |
+| 2026-12-11 | M4-R01/R02/R06: margen de no inferioridad, RSS por ejecución (árbol + `VmHWM` + PSS) y etiquetas de caché; suite en verde. |
+| 2026-12-11 | M4-E04/E05: 40 FLEURS + 30 sintéticos + 60 naturales; Q4_K no inferior en WER, términos inconclusos en natural; 2B mejor en técnico; Whisper peor en FLEURS. |
+| 2026-12-11 | M4-E06: 12 configuraciones, 420 jobs, 0 fallos; hilos sin efecto, escalado hasta 4 jobs, codo práctico en 2. |
+| 2026-12-11 | M4-E01: contraste independiente; RSS del proceso y CPU pasan, RSS de inferencia falla y se documenta como deuda M4-R07. |
+| 2026-12-11 | M4.5 corregido: CrispASR `--server` existe y se midió; ADR 0015 mantiene el CLI por garantías de cancelación/timeout/observabilidad. |
+| 2026-12-11 | M4.7: token de reproducción de audio (ADR 0014), histórico persistente, lease acceso/borrado y player con Range; 82 tests API + 39 web. |
+| 2026-12-11 | M4-E09: recuperación tras crash (2 jobs fallidos, nuevo job completado, integridad OK, 0 huérfanos) y fallos/timeouts inyectados (67+34) sin caída del servicio. |
+| 2026-12-11 | M4-E09 soak 2 h: 4 756 jobs, 3 566 completados, 1 190 cancelados, 0 fallos; DB 10 805 B/job, WAL 0 tras checkpoint, integridad y retención OK; `stable=False` solo por RSS de API (+26,3 %, meseta desde el minuto 90). |

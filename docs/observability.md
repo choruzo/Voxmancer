@@ -113,3 +113,56 @@ ROCm/XPU reales y solo entonces se declarará soporte.
   `voxmancer_metric_available=0`.
 - **Cardinalidad:** `engine`, `model`, `phase`, `kind`, `metric`, `vendor`, `device` y
   `sensor` están acotados. No se añaden etiquetas sin revisión.
+
+## Contraste independiente (M4-R07)
+
+**Objetivo.** Comprobar que los valores de CPU, RSS, memoria y duración que expone
+Voxmancer no son una interpretación interna sino que coinciden con un observador
+externo que lee `/proc` directamente.
+
+**Herramienta:** `tools/bench/observability_contrast.py`.
+
+- Arranca un servidor desechable (o se conecta con `--base-url`/`--api-key`) y
+  muestrea a `--interval-s` (1 s por defecto) tanto la API (`/api/v1/system`,
+  `/metrics`, delta de `/api/v1/stats`) como un lector independiente de `/proc`:
+  `VmRSS`/`VmHWM` y jiffies de CPU del PID de la API, RSS/PSS del árbol de procesos
+  (`smaps_rollup`), `MemAvailable`, CPU del host, `statvfs` y una comprobación
+  cruzada con `RUSAGE_SELF` (nunca como única fuente).
+- **Alineación:** cada pareja de muestras debe caer dentro de
+  `--alignment-tolerance-s` (0,5 s). La CPU se compara sobre ventanas equivalentes
+  porque `/api/v1/system` publica un delta desde la llamada anterior; la primera
+  muestra es `NaN` y no se compara.
+- **Tolerancias declaradas:** 5 % relativo por defecto (`--rel-tol`), más tolerancia
+  absoluta para valores pequeños (`--abs-tol-bytes`, `--abs-tol-ratio`,
+  `--abs-tol-seconds`). Un valor no disponible se registra como `unavailable` con
+  motivo; no se convierte en 0 ni se descarta en silencio.
+- **Incertidumbre del anfitrión:** un movimiento de `MemAvailable` no mayor que el
+  ruido propio del host en la ventana se cuenta como
+  `within_host_uncertainty_count`, separado de los fallos de tolerancia.
+- **Salida:** `manifest.json` y `fingerprint.json` antes de medir;
+  `samples.jsonl`, `jobs.jsonl` y `summary.json` después, bajo
+  `benchmarks/m4/M4-E01/<run_id>/` (fuera de Git). `--fake` se etiqueta como humo y
+  nunca es evidencia.
+
+**Limitaciones.** Muestreo discreto (puede perder un pico entre muestras); `VmHWM`
+es por proceso; la CPU del proceso incluye el propio colector de la API; PSS puede
+no estar disponible. El contraste no sustituye a los tests unitarios de las métricas.
+
+**Resultado (2026-12-11, `benchmarks/m4/M4-E01/contrast-20261211`):** 10 de 12
+métricas dentro de tolerancia con CrispASR real y 6 jobs.
+
+| Métrica | n | Desviación relativa media | Veredicto |
+|---|---:|---:|---|
+| RSS del proceso API (`/system` y `/metrics`) | 46 | 0,016 % / 0,017 % | pasa |
+| CPU del host | 45 | 4,99 % (abs. 0,0021) | pasa por tolerancia absoluta |
+| Memoria disponible, disco, duración | — | dentro de tolerancia | pasa |
+| RSS de inferencia (`/system`) | 6 | 7,3 % (máx. 16,1 %) | **falla** |
+| RSS de inferencia (`/metrics`) | 6 | 29,6 % (máx. 49,1 %) | **falla** |
+
+El fallo de RSS de inferencia está explicado y no se oculta: el observador suma todos
+los descendientes, incluidos `ffmpeg`/`ffprobe` de vida corta que no se registran como
+inferencia, y las transiciones de arranque/muerte caen entre muestras. Conclusión:
+`voxmancer_inference_resident_memory_bytes` y `system.resources.inference_rss_bytes`
+son indicadores gruesos de procesos registrados, **no** una medición por trabajo; los
+benchmarks usan el muestreador por ejecución de M4-R02. Mejorar su semántica queda como
+deuda de M4-R07.

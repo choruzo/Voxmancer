@@ -418,3 +418,50 @@ throughput agregado y sí la latencia) es un resultado, no un objetivo a maximiz
 |---|---|---|
 | 2026-12-08 | 0.1 | Protocolo inicial de M0. |
 | 2026-12-10 | 0.2 | Manifiesto, IDs/run_id, frío/caliente, RTF ponderado, percentiles, concurrencia segura, bootstrap con semilla y pareado, fingerprint ampliado, disponibilidad `null`+motivo y registro M4. Sin resultados nuevos. |
+
+## 19. Correcciones de método de M4 (2026-12-11)
+
+Estas reglas son obligatorias para cualquier resultado de M4 en adelante.
+
+### 19.1. No inferioridad (M4-R01)
+
+- Un test de diferencia no significativa **no** demuestra equivalencia.
+- Antes de medir se declara un margen de no inferioridad por métrica y se registra en
+  el manifiesto. Para Q4_K frente a Q8_0: **+0,5 pp de WER** y **+2,0 pp de tasa de
+  fallo de `term_recall`**.
+- La no inferioridad exige que **todo** el IC 95 % pareado quede por debajo del margen
+  (regla conservadora). Si el IC cruza el margen, el veredicto es `inconclusive`.
+- Si el resultado es inconcluso, no se declara equivalencia ni se retira la
+  cuantización alternativa.
+
+### 19.2. RSS por ejecución (M4-R02)
+
+- Prohibido atribuir `RUSAGE_CHILDREN.ru_maxrss` a una ejecución individual: es un
+  máximo acumulado de todos los hijos.
+- Se mide `VmHWM` del proceso raíz, el RSS agregado del árbol por muestreo periódico
+  (intervalo declarado) y PSS cuando `smaps_rollup` está disponible.
+- El muestreador registra método, intervalo, número de muestras, overhead y
+  limitaciones. `RUSAGE_CHILDREN` solo puede aparecer como comprobación cruzada.
+- Suelo de memoria por defecto: **1 GiB de `MemAvailable`**; por debajo, el run se
+  aborta y se registra, no se fuerza.
+
+### 19.3. Frío, caliente y caché (M4-R06)
+
+- Cada registro declara `process_kind`, `model_resident`, `page_cache_controlled`,
+  `page_cache_state`, `run_kind`, `load_time_s` y su motivo.
+- No se llama `cold` a una ejecución cuya caché del SO no se ha controlado. Si no se
+  puede vaciar la caché (sin root), se usa `cold_uncontrolled` o
+  `warm_page_cache_uncontrolled` y se documenta.
+- `load_time_s` solo se rellena cuando el motor lo separa de verdad (motor persistente
+  o instrumentación); nunca se estima.
+
+### 19.4. SQLite/WAL (M4-R03)
+
+- Se miden base y WAL por separado.
+- Criterio de estabilidad: crecimiento del fichero de base ≤ 16 KiB por trabajo
+  completado (muestras de inicio/fin), WAL ≤ 4 MiB tras
+  `PRAGMA wal_checkpoint(TRUNCATE)`, `integrity_check = ok`, retención sin residuos y
+  cero procesos huérfanos. `page_count`/`freelist_count` del checkpoint informan del
+  espacio recuperable, pero no sustituyen al cociente por job.
+- El antiguo tope de 5 MiB sobre DB+WAL queda como comprobación informativa: el
+  crecimiento legítimo de filas no es una fuga.

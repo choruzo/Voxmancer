@@ -31,6 +31,8 @@ cerrar cada hito y cuando cambie una versión de motor, driver o modelo.
 | R-21 | Cadena de suministro de imágenes y modelos | B | A | M2–M7 |
 | R-22 | El 422 estricto rompe clientes existentes (LiteLLM) | M | M | M2 |
 | R-23 | El host de ejecución no es el host objetivo (sin GPU, 11 GiB) | A | A | M1–M4 |
+| R-24 | El RSS de inferencia de la API no mide el árbol real | M | M | M4–M7 |
+| R-25 | Corpus técnico natural sin validación humana | A | A | M4 |
 
 ## 2. Detalle
 
@@ -271,6 +273,31 @@ hardware futuro. Las cifras de RTF/RSS de M1 no representan el rendimiento objet
 **Mitigación.** Etiquetar cada resultado con el host real; no presentar M1 como
 validación del 9900X/R9700; repetir el benchmark en Fase B cuando el hardware esté
 disponible; mantener las metas de `docs/requirements.md` referidas al host objetivo.
+
+### R-24 — El RSS de inferencia de la API no mide el árbol real
+
+**Descripción.** M4-R07 midió que `inference_rss_bytes` difiere de un observador
+independiente en 7–49 % porque suma solo hijos registrados y no incluye `ffmpeg`/
+`ffprobe` transitorios ni las transiciones entre jobs.
+
+**Señal.** Conclusiones de fuga de memoria basadas en ese campo, o comparaciones con
+`/proc` que no cuadran.
+
+**Mitigación.** Usar el muestreador por ejecución de M4-R02 para benchmarks; tratar el
+campo de la API como indicador grueso; documentar la desviación; revisar su semántica
+antes de M7.
+
+### R-25 — Corpus técnico natural sin validación humana
+
+**Descripción.** El corpus natural de 60 clips CC0 tiene referencias humanas de Common
+Voice, pero Voxmancer no las ha re-escuchado. Además son frases de 4–14 s, no
+conversación espontánea IT de 20–60 s.
+
+**Señal.** Presentar WER/`term_recall` de ese corpus como calidad oficial o cerrar
+Q-14 sin revisión.
+
+**Mitigación.** Etiquetar `pending_human_validation`; no usarlo como oro; validación del
+propietario; buscar o grabar el subconjunto espontáneo antes de cerrar Q-14.
 
 ## 3. Revisión
 

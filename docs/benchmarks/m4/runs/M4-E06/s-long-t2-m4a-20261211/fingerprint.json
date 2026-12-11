@@ -1,0 +1,116 @@
+{
+  "experiment_id": "M4-E06",
+  "run_id": "s-long-t2-m4a-20261211",
+  "created_at": "2026-12-11T01:54:52.099763+00:00",
+  "fake": false,
+  "host": {
+    "cpu": "AMD Ryzen 7 7730U with Radeon Graphics",
+    "ram_gib": 11.1,
+    "kernel": "7.0.0-48-generic",
+    "os": "Linux-7.0.0-48-generic-x86_64-desconocido-with-glibc2.43",
+    "python": "3.11.15"
+  },
+  "loadavg_start": [
+    14.94140625,
+    10.2138671875,
+    6.650390625
+  ],
+  "engine": {
+    "id": "crispasr-cli",
+    "version": "0.8.57",
+    "binary_sha256": "4d29d4c23777ac9de64f2e122a1b575cb0ffb9eff224029f23d7cc3cb5d05f3b",
+    "threads": 2,
+    "max_concurrency": 4,
+    "note": "each concurrent job is a separate CLI process with its own model copy; RAM scales with the level and no GPU is involved"
+  },
+  "model": {
+    "label": "nano",
+    "path_name": "cohere-transcribe-2-nano-q4_k.gguf",
+    "sha256": "8371a9b6f043166d2775094de78bf070f949959abb5739be247c5300b8deb3b6",
+    "quant": "q4_k"
+  },
+  "dataset": {
+    "audio_name": "long.wav",
+    "sha256": "5a0bd1d3021380822501897e693018a93e4f8ced3a993e75b788a9b3f279eb6f",
+    "duration_s": 61.365
+  },
+  "variables": {
+    "levels": [
+      1,
+      2,
+      4
+    ],
+    "reps": 5,
+    "language": "es"
+  },
+  "runtime": {
+    "python": "3.11.15",
+    "ffmpeg": "ffmpeg version 8.0.1-3ubuntu2 Copyright (c) 2000-2025 the FFmpeg developers",
+    "ffprobe": "ffprobe version 8.0.1-3ubuntu2 Copyright (c) 2007-2025 the FFmpeg developers",
+    "omp_threads": null
+  },
+  "governor": "powersave",
+  "gpu": [
+    {
+      "vendor": "amd",
+      "device": 0,
+      "reason": "not_configured",
+      "detail": "GPU metrics collector not implemented for this backend",
+      "available": false
+    }
+  ],
+  "server_env": {
+    "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-x7u994o8",
+    "VOXMANCER_HOST": "127.0.0.1",
+    "VOXMANCER_PORT": "8119",
+    "VOXMANCER_AUTH_REQUIRED": "false",
+    "VOXMANCER_TEST_MODE": "true",
+    "VOXMANCER_LOG_LEVEL": "warning",
+    "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+    "VOXMANCER_MAX_PENDING_JOBS": "8",
+    "VOXMANCER_ENGINE": "crispasr-cli",
+    "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+    "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+    "VOXMANCER_CRISPASR_THREADS": "2",
+    "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+    "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+  },
+  "command": [
+    "<repo>/.venv/bin/python",
+    "<repo>/tools/bench/concurrency.py",
+    "--binary",
+    "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+    "--model",
+    "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+    "--model-label",
+    "nano",
+    "--quant",
+    "q4_k",
+    "--threads",
+    "2",
+    "--audio",
+    "<dataset>/concurrency/long.wav",
+    "--levels",
+    "1,2,4",
+    "--reps",
+    "5",
+    "--warmups-per-level",
+    "1",
+    "--min-free-mib",
+    "1024",
+    "--port",
+    "8119",
+    "--experiment-id",
+    "M4-E06",
+    "--run-id",
+    "s-long-t2-m4a-20261211",
+    "--out",
+    "<repo>/benchmarks/m4/M4-E06",
+    "--force"
+  ],
+  "loadavg_end": [
+    16.48583984375,
+    11.67724609375,
+    7.67529296875
+  ]
+}

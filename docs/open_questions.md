@@ -169,7 +169,18 @@ muestra es pequeña, Q4_K no se extendió a los clips 4–5 y no cubre jerga IT;
 mantiene Q8_0 como default y Q4_K como candidato para el servicio permanente si M4 lo
 confirma. Ver [docs/benchmarks/m1.md](benchmarks/m1.md).
 
-**Bloquea:** valores por defecto de M2 (se resuelve con evidencia de M1).
+**Evidencia M4 (2026-12-11, 40 FLEURS × 5 reps + 30 sintéticos × 3 + 60 naturales):**
+Q4_K no es inferior en WER con el margen predeclarado de +0,5 pp en los tres conjuntos
+(FLEURS +0,10 pp [0,00,0,32]; sintético −0,35 [−0,98,0,07]; natural +0,15 [0,00,0,47]) y
+usa ~42 % menos RSS. La pérdida de `term_recall` es no inferior en el sintético
+(−1,32 pp [−4,03,1,27]) pero **inconclusa en el natural** (+1,16 pp [0,00,3,92]).
+**Decisión:** Q8_0 se mantiene como referencia y valor por defecto de calidad; Q4_K
+queda disponible y recomendado cuando la RAM es el límite. No se declara equivalencia
+global hasta validar el corpus natural. Perfiles y cuantización son ejes
+independientes. Ver [docs/m4_review.md](m4_review.md).
+
+**Bloquea:** valores por defecto de M2 (resuelto con la evidencia de M4; revisión final
+pendiente).
 
 ### Q-08 — Política de retención por defecto
 
@@ -256,6 +267,11 @@ VRAM, pero exige gestionar drivers, timeouts y estados; se evalúa en M4.
 **Recomendación.** C: A para aislar calidad de modelo; B para comparar el mejor
 despliegue de cada familia. Nunca mezclar filas sin etiqueta.
 
+**Ejecución M4 (2026-12-11):** Transformers Whisper bf16 **no es viable** en este host
+(~70 s por clip de 6,2 s y guarda de memoria disparada); faster-whisper int8 sí se
+midió (S13) con etiqueta de runtime propia. La fila S9 queda bloqueada en este host,
+no eliminada. No se comparan RTF internos entre runtimes.
+
 **Bloquea:** M4.
 
 ### Q-14 — Set técnico en español
@@ -270,7 +286,13 @@ despliegue de cada familia. Nunca mezclar filas sin etiqueta.
 **Recomendación.** A + un pequeño B si hay voluntarios; C solo como complemento y
 etiquetado (dominio sintético). Nunca publicar audio privado.
 
-**Bloquea:** M4 (calidad real).
+**Estado M4 (2026-12-11): parcial.** 60 clips naturales CC0 de Common Voice 17.0
+(384,02 s) con referencias humanas, pero son lectura de 4–14 s y están
+`pending_human_validation`; no hay conversación espontánea IT de 20–60 s con licencia
+compatible y transcripción humana. El conjunto sintético (30 clips) sigue separado.
+Ver [docs/benchmarks/m4/natural_tech_README.md](benchmarks/m4/natural_tech_README.md).
+
+**Bloquea:** M4 (calidad real). Requiere validación humana del propietario.
 
 ### Q-15 — Verdad absoluta de timestamps en español
 
@@ -301,7 +323,7 @@ etiquetado (dominio sintético). Nunca publicar audio privado.
 ## Estado de aprobación
 
 **M0 cerrado (2026-12-08); M1 cerrado (2026-12-09).** Q-01 a Q-10 resueltas y
-registradas en ADR 0002–0010. M2 autorizado y en ejecución; no se publica sin revisión.
+registradas en ADR 0002–0010. M2 y M3 cerrados; M4-A en ejecución y sin publicar hasta la revisión final.
 
 Pendiente:
 
