@@ -133,7 +133,7 @@ de `/api/v1/stats` contra lecturas directas de `/proc` (RSS, PSS, jiffies de CPU
 | H5 | **refutada en su forma estricta** | 4 jobs sigue mejorando 7,8–23,8 % sobre 2 (regla del 5 %), así que no hay saturación de throughput antes de 4; el codo práctico en 2 se justifica por latencia y RAM, no por saturación |
 | H6 | **confirmada en coste; decisión de no adoptar** | Recarga CLI 0,545–2,20 s/job; servidor 0,45 s frente a 1,04–1,16 s por job. El servidor no conserva cancelación/timeout/métricas → CLI |
 | H7 | **confirmada por concurrencia, no por hilos** | Eco/Balanced/Performance se separan en throughput, latencia y RSS; 1/2/4/8 hilos no se separan |
-| H8 | **parcialmente confirmada / no estable por RSS de API** | 7 200 s, 4 756 jobs, 0 fallos; DB 10 805 B/job (<16 KiB), WAL 0 tras checkpoint, integridad y retención OK, 0 huérfanos. El RSS de la API sube +26,3 % (98,96→124,97 MiB) y falla el umbral del 10 %, pero se estabiliza en ~119 MiB desde el minuto 90 (pendiente última hora 0,038 MiB/min), compatible con caché y no con fuga lineal. No se cambia el criterio a posteriori |
+| H8 | **parcialmente confirmada / no estable por RSS de API** | 7 200 s, 4 756 jobs, 0 fallos; DB 10 805 B/job (<16 KiB), WAL 0 tras checkpoint, integridad y retención OK, 0 huérfanos. El RSS de la API sube +26,3 % (94,37→119,18 MiB) y falla el umbral del 10 %, pero se estabiliza en ~113,8 MiB desde el minuto 90 (pendiente última hora 0,038 MiB/min), compatible con caché y no con fuga lineal. No se cambia el criterio a posteriori |
 
 ## 5. Hallazgos M4-R01..R10
 
