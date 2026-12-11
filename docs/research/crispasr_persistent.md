@@ -248,7 +248,7 @@ siendo CLI.
 
 ```bash
 BIN=/tmp/opencode/voxmancer-m1/bin/crispasr-linux-x86_64/crispasr
-M=/home/ai/models/voxmancer/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf
+M=$MODELS/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf
 A=/tmp/opencode/voxmancer-m4/dataset/clips/fleurs-es-0001.wav
 L=/tmp/opencode/voxmancer-m4/dataset/clips/fleurs-es-0034.wav
 
