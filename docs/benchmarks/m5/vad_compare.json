@@ -1,0 +1,73 @@
+{
+  "run_id": "vad-compare-20261211",
+  "date": "2026-12-11",
+  "host": "Ryzen 7 7730U, 11 GiB, CPU-only",
+  "dataset": {
+    "kind": "three real Common Voice 17.0 es clips concatenated",
+    "duration_s": 20.2,
+    "silence_between_s": 1.0,
+    "noise_burst_s": 0.5,
+    "truth": "speech intervals with 50 ms trimmed at each edge",
+    "clips": [
+      "tech-nat-0001.wav",
+      "tech-nat-0002.wav",
+      "tech-nat-0003.wav"
+    ]
+  },
+  "silero": {
+    "model": "silero_vad.onnx v5",
+    "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+    "runtime": "onnxruntime 1.32.0 CPUExecutionProvider",
+    "window_samples": 512,
+    "context_samples": 64,
+    "threshold": 0.5
+  },
+  "energy": {
+    "frame_ms": 20,
+    "noise_floor": 0.0025,
+    "noise_ratio": 3.0
+  },
+  "results": {
+    "energy_threshold_0.004": {
+      "precision": 0.9511,
+      "recall": 0.6245,
+      "f1": 0.754,
+      "rtf_cpu": 0.00146,
+      "speech_fraction": 0.5168
+    },
+    "energy_threshold_0.006": {
+      "precision": 0.9493,
+      "recall": 0.6006,
+      "f1": 0.7357,
+      "rtf_cpu": 0.00149,
+      "speech_fraction": 0.498
+    },
+    "energy_threshold_0.008": {
+      "precision": 0.947,
+      "recall": 0.573,
+      "f1": 0.7139,
+      "rtf_cpu": 0.00149,
+      "speech_fraction": 0.4762
+    },
+    "energy_threshold_0.012": {
+      "precision": 0.9435,
+      "recall": 0.5352,
+      "f1": 0.683,
+      "rtf_cpu": 0.00149,
+      "speech_fraction": 0.4465
+    },
+    "silero_vad_v5": {
+      "precision": 1.0,
+      "recall": 0.5917,
+      "f1": 0.7435,
+      "rtf_cpu": 0.00333,
+      "speech_fraction": 0.4659
+    }
+  },
+  "notes": [
+    "The noise burst is not speech; Silero produced no false positives, energy detected about 0.5 s of it.",
+    "Recall is limited by quiet speech and edge trimming in the ground truth; it is not an absolute quality score.",
+    "The runtime implementation uses the energy VAD with threshold 0.006 because it has no extra dependency and a much lower CPU cost.",
+    "Silero remains an optional adapter through the Vad protocol; no runtime dependency was added."
+  ]
+}

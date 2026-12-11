@@ -531,3 +531,23 @@ Estas reglas son obligatorias para cualquier resultado de M4 en adelante.
 - En un host nuevo: fingerprint → baseline CPU-only → AVX-512/build → ROCm/Vulkan.
 - Una GPU detectada no es aceleración validada. `gpu_acceleration_validated` solo
   cambia con una ejecución M4-B en ese host, build, modelo y dispositivo.
+
+### 19.11. Live replay (M5)
+
+- El replay envía PCM 16 kHz mono por WebSocket a velocidad de tiempo real
+  (`--realtime-factor 1`) con frames de 20–200 ms. Un factor distinto de 1 sirve para
+  throughput, **no** para latencias comparables.
+- `ready_s` se mide desde la apertura del WebSocket hasta `ready`; el reloj de audio
+  empieza en el primer frame aceptado, no en el reloj de pared.
+- **Latencia al primer parcial** = llegada del primer `partial` − inicio del reloj de
+  audio. **Latencia del final** = llegada del `final` − instante en que se envió el
+  último audio de ese segmento (`start + end_s / realtime_factor`). No se compara un
+  final con el cierre del segmento si el replay no es 1×.
+- Se registran frames enviados/recibidos, parciales, finales, warnings, errores,
+  `rtf_sustained` y el texto. Un error fatal o un timeout de `completed` invalida la
+  ejecución.
+- Objetivos experimentales: p95 del primer parcial < 2 s y p95 del final < 3 s. Se
+  reportan aunque no se cumplan; no se convierten en resultados hasta tener la muestra
+  y el host etiquetados.
+- La sesión sostenida de M5 es de ≥ 10 min. Una sesión con motor falso valida
+  protocolo/buffers; no sustituye a una sesión con el motor real.

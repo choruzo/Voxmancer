@@ -209,6 +209,9 @@ Salida: informe comparativo reproducible; decisiones de despliegue por perfil.
 
 ## M5 — Transcripción en directo (segmentada)
 
+**Estado:** implementado en `feat/m5-live-transcription` (2026-12-11); validación
+sostenida y revisión pendientes. Plan: [m5_plan.md](m5_plan.md).
+
 **Objetivo:** micrófono y audio del sistema con resultados parciales honestos.
 
 Alcance:

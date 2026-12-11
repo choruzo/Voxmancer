@@ -94,6 +94,7 @@ flowchart TB
 |---|---|---|
 | `api` | Validación de peticiones, autenticación, serialización, SSE, OpenAPI. | Inferencia, ffmpeg, SQL directo. |
 | `jobs` | Máquina de estados, cola persistente, workers, cancelación, reintentos. | Conocer detalles de motores concretos. |
+| `live` | Sesiones WebSocket, VAD, segmentación, buffers, parciales y tickets efímeros. | Persistir audio/texto o saltarse el presupuesto de `jobs`. |
 | `audio` | Validación real, `ffprobe`, extracción/normalización, duración, hash. | Decidir modelo o idioma. |
 | `engines` | Registro de motores, capacidades, adaptadores, mapeo de errores. | Lógica de negocio de jobs. |
 | `transcripts` | Modelo interno de segmentos/palabras, edición, validación temporal. | Formatear SRT. |
@@ -111,6 +112,7 @@ importa `jobs`. `export` solo depende de `transcripts`.
 src/voxmancer/
   api/            # routers, schemas, auth, SSE
   jobs/           # queue, worker, state machine
+  live/           # protocol, vad, segmenter, session, tickets, manager
   audio/          # probe, extract, normalize
   engines/        # base.py, registry.py, crispasr.py, vllm.py, reference.py
   transcripts/    # models, edit, validation
@@ -383,6 +385,26 @@ Limitaciones conocidas y documentadas:
 - Las diferencias con OpenAI están documentadas en
   [ADR 0005](adr/0005-openai-compatibility.md) y en la guía de integración.
 
+### 10.4. Live WebSocket (M5)
+
+| Método | Ruta | Propósito |
+|---|---|---|
+| `POST` | `/api/v1/live/tickets` | Ticket efímero, un solo uso, scope `write` |
+| `GET` | `/api/v1/live/config` | Protocolo, límites, VAD y motores |
+| `GET` | `/api/v1/live` (upgrade) | Sesión en directo; `hello` en el primer mensaje |
+
+- El primer mensaje es un `hello` JSON con el ticket; **la clave API nunca va en la
+  URL**. El audio se envía en binario con una cabecera `<uint32 sequence, uint32
+  flags>` y PCM s16le mono a 16 kHz.
+- El servidor responde `ready`, `state`, `partial`, `final`, `warning`, `error`,
+  `stats`, `pong` y `completed`. Los parciales se reemplazan por
+  `(segment_id, revision)`; los finales son inmutables para su segmento.
+- Cohere no tiene streaming nativo: el VAD cierra segmentos y cada segmento se
+  transcribe con el mismo motor fuera de proceso que un job. La sesión comparte el
+  semáforo de motor de `jobs` (ADR 0018).
+- Una desconexión cierra la sesión y libera recursos; no hay reanudación transparente
+  en v1. No se persiste audio ni texto en el servidor.
+
 ## 11. Observabilidad
 
 - `prometheus-client` en la API; los motores exponen sus propias métricas cuando las
@@ -474,6 +496,11 @@ pueden ejecutar como procesos locales o como contenedores accesibles por HTTP.
   devolver. El semáforo del motor no se libera hasta que el proceso ha terminado.
   Cancelar una tarea asyncio no detiene el hilo: por eso el scheduler registra los
   hilos y `stop()` espera a que terminen.
+- **Live (M5):** cada segmento adquiere el **mismo** semáforo de motor que un job por
+  archivo; no hay un presupuesto paralelo. Las colas de audio, segmentos y eventos son
+  acotadas. Si el motor no sigue el ritmo, el servidor rechaza frames con
+  `buffer_overflow`, avisa y termina con `overloaded` si persiste; no descarta audio en
+  silencio. No hay prioridad estricta ni preempción en v1 (ADR 0018).
 
 ### 14.1. Garantías del scheduler en M2.13
 

@@ -1,0 +1,95 @@
+{
+  "run_id": "replay-real-1x-20261211",
+  "wav": "tech-nat-0001.wav",
+  "audio_duration_s": 6.048,
+  "wall_s": 6.521,
+  "frames_sent": 61,
+  "frames_received": 61,
+  "finals": [
+    {
+      "segment_id": 1,
+      "revision": 4,
+      "text": "Somos nosotros quienes hacemos flaco favor a nuestra privacidad.",
+      "start_s": 0.0,
+      "end_s": 5.16,
+      "arrival_s": 6.52
+    }
+  ],
+  "partials": [
+    {
+      "segment_id": 1,
+      "revision": 1,
+      "text": "Somos nosotros.",
+      "start_s": 0.0,
+      "end_s": 2.2,
+      "arrival_s": 2.9171
+    },
+    {
+      "segment_id": 1,
+      "revision": 2,
+      "text": "Somos nosotros quienes hacemos flaco favor.",
+      "start_s": 0.0,
+      "end_s": 3.5,
+      "arrival_s": 4.2659
+    },
+    {
+      "segment_id": 1,
+      "revision": 3,
+      "text": "Somos nosotros quienes hacemos flaco favor a nuestra privacidad.",
+      "start_s": 0.0,
+      "end_s": 4.7,
+      "arrival_s": 5.571
+    }
+  ],
+  "warnings": [],
+  "errors": [],
+  "text": "Somos nosotros quienes hacemos flaco favor a nuestra privacidad.",
+  "ready_s": 0.0054,
+  "completed_s": 6.5201,
+  "rtf_sustained": 0.2929,
+  "final_latency_s": {
+    "n": 1,
+    "median": 1.3445,
+    "p95": 1.3445,
+    "max": 1.3445
+  },
+  "first_partial_latency_s": 2.901571395981591,
+  "stats": [
+    {
+      "type": "stats",
+      "audio_clock_s": 2.0,
+      "frames_received": 20,
+      "frames_rejected": 0,
+      "audio_received_s": 2.0,
+      "audio_processed_s": 2.0,
+      "buffer_s": 0.0,
+      "segment_queue": 0,
+      "partials": 0,
+      "rtf_sustained": 0.7411
+    },
+    {
+      "type": "stats",
+      "audio_clock_s": 4.0,
+      "frames_received": 40,
+      "frames_rejected": 0,
+      "audio_received_s": 4.0,
+      "audio_processed_s": 4.0,
+      "buffer_s": 0.0,
+      "segment_queue": 0,
+      "partials": 1,
+      "rtf_sustained": 0.4811
+    },
+    {
+      "type": "stats",
+      "audio_clock_s": 6.0,
+      "frames_received": 60,
+      "frames_rejected": 0,
+      "audio_received_s": 6.0,
+      "audio_processed_s": 6.0,
+      "buffer_s": 0.0,
+      "segment_queue": 0,
+      "partials": 3,
+      "rtf_sustained": 0.2929
+    }
+  ]
+}

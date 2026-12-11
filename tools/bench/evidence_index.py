@@ -26,6 +26,8 @@ PATTERNS = (
     "fingerprint.json",
     "summary.json",
     "analysis*.json",
+    "*-summary.json",
+    "*compare*.json",
     "cold_probe.json",
     "models_manifest.json",
 )

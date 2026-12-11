@@ -1,0 +1,34 @@
+{
+  "generated_at": "2026-12-11T10:06:45.778193+00:00",
+  "roots": [
+    "docs/benchmarks/m5"
+  ],
+  "note": "Hashes of small audit artifacts. Model weights, audio and raw JSONL are host-local and identified by the fingerprints and manifests.",
+  "files": [
+    {
+      "path": "docs/benchmarks/m5/live-replay-10min-20261211-summary.json",
+      "bytes": 157520,
+      "sha256": "45f74061b40c381c86cb0da7bc61f6929e478b3a6eb61fce627eb2d1d7d6f9fe"
+    },
+    {
+      "path": "docs/benchmarks/m5/live-replay-fake-20261211-summary.json",
+      "bytes": 1234,
+      "sha256": "3890d81b45e5acb61a06da0d4a24a6994769b89c46d74cbd5e3cea8e1dac58d6"
+    },
+    {
+      "path": "docs/benchmarks/m5/live-replay-real-1x-20261211-summary.json",
+      "bytes": 2161,
+      "sha256": "51e8eb6ed70cc53261c0b0ec5381f9218d5699112fe9fccb5881b0f39bed2e8d"
+    },
+    {
+      "path": "docs/benchmarks/m5/live-replay-real-final-only-20261211-summary.json",
+      "bytes": 1598,
+      "sha256": "64efc53d494242ee98f1945a9e8d594f69501930168436c86c7e767ec8b2b86b"
+    },
+    {
+      "path": "docs/benchmarks/m5/vad_compare.json",
+      "bytes": 2121,
+      "sha256": "7620f7dae60e0d1717a24e1f3a5cdae21aa9c29b49e107296729e0eaf99e1215"
+    }
+  ]
+}

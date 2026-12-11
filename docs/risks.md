@@ -302,6 +302,54 @@ propietario con `tools/datasets/review_natural_tech.py`. Se añadió un conjunto
 conversación real (30 extractos, CC BY-SA 4.0) pero sus referencias son borradores de
 ASR (`pending_human_validation_model_draft`); tampoco es oro.
 
+### R-26 — La latencia live no cumple tiempo real en CPU
+
+**Descripción.** Cada segmento es una llamada completa al CLI de CrispASR, con carga
+de pesos incluida. Un segmento largo o un host lento puede tardar más que el audio
+que representa; el buffer se llena y el sistema rechaza frames.
+
+**Mitigación.** Backpressure explícito (`buffer_overflow`), `overloaded` si persiste,
+límites de 30 s de buffer y 25 s de segmento, perfiles Nano y medición de latencia;
+no se usan colas ilimitadas. La prioridad interactiva y el motor persistente quedan
+para M5.6/M7 con garantías equivalentes.
+
+### R-27 — Los parciales duplican carga y pueden llegar tarde
+
+**Descripción.** Cada parcial redecodifica el audio acumulado del segmento. En CPU
+puede competir con los finales y con jobs por archivo.
+
+**Mitigación.** Un solo parcial en vuelo por sesión, intervalo configurable (1,2 s),
+mínimo de 1 s de audio, descarte de resultados obsoletos y opción `partials=false`.
+Se mide `live_partials_total`, `live_first_partial_seconds` y el RTF sostenido.
+
+### R-28 — El corte por máximo de segmento parte palabras
+
+**Descripción.** A los 25 s se cierra el segmento sin solapamiento para no duplicar
+texto; una palabra puede quedar partida entre dos segmentos.
+
+**Mitigación.** Se documenta; se mide la frecuencia en la validación. El solapamiento
+con deduplicación se evalúa en M6, no se improvisa en M5.
+
+### R-29 — Captura de audio del sistema no universal
+
+**Descripción.** `getDisplayMedia` no captura audio del sistema en todos los
+navegadores y sistemas operativos; en Linux depende de PipeWire/PulseAudio y del
+navegador.
+
+**Mitigación.** Se etiqueta como experimental; si no hay pista de audio se informa y
+se detiene. El micrófono es la vía soportada. Un cliente Linux nativo con
+PipeWire/PulseAudio queda como evolución.
+
+### R-30 — Tickets y audio en tránsito
+
+**Descripción.** El WebSocket transporta audio y un ticket efímero; sin TLS, un proxy
+o la red local pueden verlos. Un ticket filtrado permite abrir una sesión durante su
+TTL.
+
+**Mitigación.** Ticket de un solo uso, TTL de 30 s, `Origin` validado, ticket en el
+primer mensaje (no en la URL), TLS obligatorio en red mediante proxy y logs sin
+ticket, audio ni transcripciones. La app escucha en loopback por defecto.
+
 ## 3. Revisión
 
 - En cada cierre de hito se actualiza probabilidad/impacto y se añaden riesgos nuevos.

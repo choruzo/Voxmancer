@@ -16,6 +16,7 @@ models/
 *.safetensors
 benchmarks/tmp/
 benchmarks/m4/
+benchmarks/m5/
 .local/
 dist/
 build/

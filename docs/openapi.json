@@ -81,6 +81,42 @@
         }
       }
     },
+    "/api/v1/live/tickets": {
+      "post": {
+        "summary": "Create Live Ticket",
+        "operationId": "create_live_ticket_api_v1_live_tickets_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveTicketOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/live/config": {
+      "get": {
+        "summary": "Live Config",
+        "operationId": "live_config_api_v1_live_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveConfigOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs": {
       "post": {
         "summary": "Create Job",
@@ -1392,6 +1428,129 @@
           "revoked_at"
         ],
         "title": "KeyOut"
+      },
+      "LiveConfigOut": {
+        "properties": {
+          "protocol": {
+            "type": "string",
+            "title": "Protocol"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "sample_rate": {
+            "type": "integer",
+            "title": "Sample Rate"
+          },
+          "channels": {
+            "type": "integer",
+            "title": "Channels"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "frame_ms_min": {
+            "type": "integer",
+            "title": "Frame Ms Min"
+          },
+          "frame_ms_max": {
+            "type": "integer",
+            "title": "Frame Ms Max"
+          },
+          "partials_default": {
+            "type": "boolean",
+            "title": "Partials Default"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/LiveLimitsOut"
+          },
+          "vad": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Vad"
+          },
+          "engines": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilitiesOut"
+            },
+            "type": "array",
+            "title": "Engines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "protocol",
+          "version",
+          "sample_rate",
+          "channels",
+          "format",
+          "frame_ms_min",
+          "frame_ms_max",
+          "partials_default",
+          "limits",
+          "vad",
+          "engines"
+        ],
+        "title": "LiveConfigOut"
+      },
+      "LiveLimitsOut": {
+        "properties": {
+          "max_sessions": {
+            "type": "integer",
+            "title": "Max Sessions"
+          },
+          "max_session_s": {
+            "type": "number",
+            "title": "Max Session S"
+          },
+          "max_frame_ms": {
+            "type": "integer",
+            "title": "Max Frame Ms"
+          },
+          "buffer_s": {
+            "type": "number",
+            "title": "Buffer S"
+          },
+          "max_segment_queue": {
+            "type": "integer",
+            "title": "Max Segment Queue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "max_sessions",
+          "max_session_s",
+          "max_frame_ms",
+          "buffer_s",
+          "max_segment_queue"
+        ],
+        "title": "LiveLimitsOut"
+      },
+      "LiveTicketOut": {
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "title": "Ticket"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "protocol_version": {
+            "type": "integer",
+            "title": "Protocol Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket",
+          "expires_at",
+          "protocol_version"
+        ],
+        "title": "LiveTicketOut"
       },
       "PlaybackTokenOut": {
         "properties": {

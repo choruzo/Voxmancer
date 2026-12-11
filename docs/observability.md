@@ -1,6 +1,6 @@
 # Observabilidad (M4.1)
 
-**Estado:** implementado en M4-A. Fuente de verdad del método:
+**Estado:** implementado en M4-A y ampliado en M5 (live). Fuente de verdad del método:
 [benchmark_protocol.md](benchmark_protocol.md) v0.2 y [m4_plan.md](m4_plan.md) §7.
 
 Regla: una métrica ausente es `null`/`NaN` con motivo, nunca `0` presentado como
@@ -79,6 +79,36 @@ rate(voxmancer_engine_seconds_total[5m])
 (`Σ(rtf × duración) / Σ(duración)`) e `inference_seconds`
 (`Σ(rtf × duración)`). Las cifras dependen de los trabajos conservados hasta que M4.7
 separe histórico y retenido (M3-R04).
+
+## 3.1. Live (M5)
+
+La transcripción en directo usa etiquetas acotadas (`engine` como máximo). Nunca se
+usan `session_id`, rutas, textos ni nombres de dispositivo como etiquetas.
+
+| Métrica | Tipo | Etiquetas | Unidad | Nota |
+|---|---|---|---|---|
+| `voxmancer_live_sessions_active` | gauge | — | sesiones | Sesiones abiertas |
+| `voxmancer_live_sessions_total` | counter | `status` | sesiones | `completed`, `failed`, `cancelled` |
+| `voxmancer_live_frames_total` | counter | `result` | frames | `accepted`, `rejected`, `duplicate`, `gap` |
+| `voxmancer_live_audio_received_seconds_total` | counter | — | s | Audio aceptado |
+| `voxmancer_live_audio_processed_seconds_total` | counter | — | s | Audio pasado por VAD/segmentador |
+| `voxmancer_live_buffer_seconds` | gauge | — | s | Máximo buffer pendiente entre sesiones |
+| `voxmancer_live_vad_latency_seconds` | histogram | — | s | Llegada del frame a la decisión VAD (incluye cola) |
+| `voxmancer_live_queue_latency_seconds` | histogram | `engine` | s | Espera por el semáforo compartido del motor |
+| `voxmancer_live_first_partial_seconds` | histogram | `engine` | s | Inicio de sesión al primer parcial |
+| `voxmancer_live_final_latency_seconds` | histogram | `engine` | s | Cierre del segmento al final |
+| `voxmancer_live_rtf_sustained_ratio` | gauge | `engine` | ratio | Última ratio por sesión (incluye parciales); usar los contadores para agregados |
+| `voxmancer_live_inference_seconds_total` | counter | `engine` | s | Tiempo de motor live acumulado (final y parcial) |
+| `voxmancer_live_audio_inferred_seconds_total` | counter | `engine` | s | Audio enviado a inferencia live (incluye parciales) |
+| `voxmancer_live_partials_total` | counter | — | parciales | Parciales emitidos |
+| `voxmancer_live_segments_discarded_total` | counter | `reason` | segmentos | `timeout`, `engine_error`, `empty`, `partial_error`, `storage_error` |
+| `voxmancer_live_reconnections_total` | counter | — | sesiones | `hello` con `reconnect=true` (no hay reanudación transparente) |
+| `voxmancer_live_protocol_errors_total` | counter | `code` | errores | Códigos estables del protocolo |
+| `voxmancer_live_session_seconds` | histogram | — | s | Duración de la sesión |
+
+`/api/v1/system` incluye un bloque `live` con `active_sessions`, `max_sessions` y un
+resumen acotado por sesión (id, estado, motor, modelo y si usa parciales). No incluye
+audio ni texto.
 
 ## 4. GPU
 

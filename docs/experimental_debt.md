@@ -107,6 +107,40 @@ registrado como tal. Faltan GPU (M4-B) y la validación humana del set natural.
 
 **Hito:** M4. No bloqueante.
 
+## D-06 — Validación sostenida de Voxmancer Live
+
+**Estado:** parcial. El protocolo, VAD, segmentador, UI y replay están implementados;
+la sesión de 10 min con motor falso y el replay real corto existen. Falta una sesión
+real de ≥ 10 min y la comparación sistemática con la transcripción del archivo
+completo.
+
+**Criterio de aceptación:**
+
+- Replay a velocidad real con habla continua, pausas, ruido, términos técnicos,
+  interrupciones, desconexión, saturación, cancelación y jobs concurrentes.
+- Sin duplicaciones artificiales ni pérdidas silenciosas; buffers acotados y
+  liberación de recursos.
+- Latencias de primer parcial y final medidas y reportadas, incluidas las que no
+  cumplan los objetivos.
+- WER/CER y diferencias de texto frente al archivo completo, separando segmentación
+  de cuantización.
+- Sesión real de ≥ 10 min con el motor real en el host actual.
+
+**Hito:** M5. No bloquea la implementación, sí el cierre de M5.
+
+## D-07 — Arquitectura de doble modelo (Nano + 2B)
+
+**Estado:** abierta. Matriz L1–L5 definida en `docs/m5_plan.md` §9; no ejecutada.
+
+**Criterio de aceptación:**
+
+- Comparar Nano Q4_K/Q8_0 y 2B Q4_K como parciales y/o definitivos.
+- Medir latencia al primer parcial, latencia al final, WER/CER, `term_recall`,
+  estabilidad del parcial, RAM, CPU, throughput e impacto en jobs por archivo.
+- No asumir que dos modelos mejoran el resultado; reportar también los casos peores.
+
+**Hito:** M5.6 / M7. Experimental y no bloqueante para el cierre de M5.
+
 ## Revisión
 
 - Al cerrar M2 se revisa si alguna tarea se ha adelantado o ha cambiado de prioridad.
