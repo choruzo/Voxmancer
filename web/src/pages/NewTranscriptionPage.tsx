@@ -551,7 +551,11 @@ export function NewTranscriptionPage() {
             </Card>
           </div>
 
-          <Card title="Resumen" hint="Revisa las opciones antes de enviar el trabajo.">
+          <Card
+            className="summary-panel"
+            title="Resumen"
+            hint="Revisa las opciones antes de enviar el trabajo."
+          >
             <div className="stack">
               <dl className="kv">
                 <dt>Motor</dt>

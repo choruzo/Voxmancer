@@ -349,7 +349,7 @@ export function SettingsPage() {
           </div>
         </Card>
 
-        <Card title="Tema" hint="Oscuro por defecto; la preferencia se guarda solo en este navegador.">
+        <Card title="Tema" hint="Claro por defecto; la preferencia se guarda solo en este navegador.">
           <div className="row" role="radiogroup" aria-label="Tema">
             <Button
               variant={theme === "dark" ? "primary" : "default"}

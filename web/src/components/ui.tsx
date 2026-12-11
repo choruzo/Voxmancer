@@ -13,14 +13,17 @@ export function PageHeader({
   title,
   subtitle,
   actions,
+  crumb,
 }: {
   title: string;
   subtitle?: ReactNode;
   actions?: ReactNode;
+  crumb?: ReactNode;
 }) {
   return (
     <header className="page-header">
       <div>
+        {crumb ? <p className="page-crumb">{crumb}</p> : null}
         <h1 className="page-title">{title}</h1>
         {subtitle ? <p className="page-subtitle">{subtitle}</p> : null}
       </div>
@@ -45,7 +48,7 @@ export function Card({
   return (
     <section className={className ? `card ${className}` : "card"}>
       {title || hint || actions ? (
-        <div className="row-between" style={{ marginBottom: "0.75rem" }}>
+        <div className="row-between card-head">
           <div>
             {title ? <h2 className="card-title">{title}</h2> : null}
             {hint ? <p className="card-hint">{hint}</p> : null}

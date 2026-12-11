@@ -11,6 +11,9 @@ test.skip(
 
 test("capture the main views", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Conectar con el backend" })).toBeVisible();
+  await page.screenshot({ path: `${dir}/00-connect.png`, fullPage: true });
   await connect(page);
 
   await page.goto("/");
@@ -40,6 +43,30 @@ test("capture the main views", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Claves API" })).toBeVisible();
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${dir}/05-settings.png`, fullPage: true });
+
+  // Dark theme: same layout at night.
+  await page.goto("/");
+  await page.getByRole("button", { name: "Activar tema oscuro" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${dir}/06-dashboard-dark.png`, fullPage: true });
+  await page.goto(`/jobs/${jobId}`);
+  await expect(page.getByText("hola mundo").first()).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({ path: `${dir}/07-transcript-dark.png`, fullPage: true });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Activar tema claro" }).click();
+
+  // Mobile: navigation grouped behind the menu button.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Panel" })).toBeVisible();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${dir}/08-mobile-dashboard.png` });
+  await page.getByRole("button", { name: "Menú" }).click();
+  await page.screenshot({ path: `${dir}/09-mobile-menu.png` });
+  await page.goto(`/jobs/${jobId}`);
+  await expect(page.getByText("hola mundo").first()).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({ path: `${dir}/10-mobile-transcript.png`, fullPage: true });
 
   expect(jobId).not.toBe("");
 });

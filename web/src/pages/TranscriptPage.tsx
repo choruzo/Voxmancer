@@ -456,236 +456,137 @@ export function TranscriptPage() {
     target?.focus();
   };
 
+  const exportActions = result ? (
+    <>
+      <Button size="sm" variant="primary" onClick={() => void copyText()}>
+        Copiar texto
+      </Button>
+      <div className="btn-group" role="group" aria-label="Exportar transcripción">
+        {EXPORTS.map(({ format, label }) => (
+          <Button
+            key={format}
+            size="sm"
+            loading={exporting === format}
+            disabled={exporting !== null && exporting !== format}
+            onClick={() => void exportResult(format)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+    </>
+  ) : null;
+
   return (
     <>
       <PageHeader
         title="Transcripción"
-        subtitle={
+        crumb={
           <>
+            <Link to="/jobs" aria-label="Volver a trabajos">
+              Trabajos
+            </Link>{" "}
+            /{" "}
             <span className="mono" title={job.id}>
               {job.id.slice(0, 8)}
-            </span>{" "}
-            · {statusLabel(job.status)}
+            </span>
           </>
         }
-        actions={
-          <Link className="btn" to="/jobs">
-            Volver a trabajos
-          </Link>
+        subtitle={
+          <span className="row">
+            <StatusBadge status={job.status} />
+            <span>
+              · {formatDuration(duration)} · {detectedLanguage ?? job.language ?? "auto"}
+            </span>
+          </span>
         }
+        actions={exportActions}
       />
 
-      <div className="stack">
-        {jobError ? (
-          <ErrorBanner
-            error={jobError}
-            title="No se pudo actualizar el trabajo"
-            onRetry={retry}
-          />
-        ) : null}
-        {resultError ? (
-          <ErrorBanner
-            error={resultError}
-            title="No se pudo cargar la transcripción"
-            onRetry={retry}
-          />
-        ) : null}
+      <div className="split">
+        <div className="split-main">
+          {jobError ? (
+            <ErrorBanner
+              error={jobError}
+              title="No se pudo actualizar el trabajo"
+              onRetry={retry}
+            />
+          ) : null}
+          {resultError ? (
+            <ErrorBanner
+              error={resultError}
+              title="No se pudo cargar la transcripción"
+              onRetry={retry}
+            />
+          ) : null}
 
-        <div className="grid-2">
-          <Card title="Detalles" hint="Datos declarados por el backend; sin estimaciones.">
-            <dl className="kv">
-              <dt>Trabajo</dt>
-              <dd className="mono" title={job.id}>
-                {job.id.slice(0, 8)}
-              </dd>
-              <dt>Estado</dt>
-              <dd>
-                <StatusBadge status={job.status} />
-              </dd>
-              <dt>Motor</dt>
-              <dd>
-                {job.engine}
-                {job.engine_version ? ` · ${job.engine_version}` : ""}
-              </dd>
-              <dt>Modelo</dt>
-              <dd className="mono">{job.model}</dd>
-              <dt>Dispositivo</dt>
-              <dd>{job.device ?? "—"}</dd>
-              <dt>Idioma solicitado</dt>
-              <dd>{job.language ?? "auto"}</dd>
-              <dt>Idioma detectado</dt>
-              <dd>{detectedLanguage ?? "—"}</dd>
-              <dt>Duración</dt>
-              <dd>{formatDuration(duration)}</dd>
-              <dt>RTF</dt>
-              <dd className="mono">{formatNumber(job.rtf)}</dd>
-              <dt>Creado</dt>
-              <dd>{formatDate(job.created_at)}</dd>
-              <dt>Finalizado</dt>
-              <dd>{formatDate(job.finished_at)}</dd>
-            </dl>
-          </Card>
+          {jobActive ? (
+            <Card title="Progreso" hint="Valor declarado por el backend en este momento.">
+              <div className="stack-sm" aria-live="polite">
+                <Spinner label={`Estado: ${statusLabel(job.status)}`} />
+                <p className="small muted no-margin">Progreso: {job.progress} %</p>
+              </div>
+            </Card>
+          ) : null}
 
-          <Card
-            title="Audio"
-            hint="Reproducción progresiva con Range y un token temporal de un solo trabajo; nunca se expone la clave API en la URL."
-          >
-            {audioExpired ? (
-              <div className="banner banner-warning" role="status">
-                <div className="grow">
-                  <div className="banner-title">Audio no disponible</div>
-                  <div className="small">
-                    El audio ha caducado por la política de retención o se ha eliminado. La
-                    transcripción sigue siendo válida si no ha caducado.
-                  </div>
+          {failed ? (
+            <div className="banner banner-error" role="alert">
+              <div className="grow">
+                <div className="banner-title">El trabajo falló</div>
+                <div className="small">
+                  {job.error_message ?? "El motor no devolvió ningún detalle."}
+                </div>
+                {job.error_code ? <div className="small mono">{job.error_code}</div> : null}
+              </div>
+            </div>
+          ) : null}
+
+          {cancelled ? (
+            <div className="banner banner-info" role="status">
+              <div className="grow">
+                <div className="banner-title">El trabajo se canceló</div>
+                <div className="small">No hay transcripción disponible para este trabajo.</div>
+              </div>
+            </div>
+          ) : null}
+
+          {resultExpired ? (
+            <div className="banner banner-warning" role="status">
+              <div className="grow">
+                <div className="banner-title">Transcripción caducada</div>
+                <div className="small">
+                  El resultado ya no está disponible por la política de retención. Los metadatos
+                  del trabajo siguen visibles.
                 </div>
               </div>
-            ) : audioUrl ? (
-              <div className="player">
-                <audio
-                  ref={audioRef}
-                  src={audioUrl}
-                  controls
-                  preload="metadata"
-                  onTimeUpdate={() => updateActive(audioRef.current?.currentTime ?? 0)}
-                  onLoadedMetadata={onLoadedMetadata}
-                  onPlaying={() => {
-                    renewAttempts.current = 0;
-                  }}
-                  onError={() => {
-                    if (!jobId) return;
-                    const at = audioRef.current?.currentTime || 0;
-                    void renewAudio(jobId, at);
-                  }}
-                >
-                  Tu navegador no permite reproducir este audio.
-                </audio>
-              </div>
-            ) : (
-              <div className="stack-sm">
-                <Button onClick={() => void loadAudio()} loading={audioLoading}>
-                  Cargar audio
-                </Button>
-                <p className="small muted no-margin">
-                  La reproducción usa una URL temporal de un solo trabajo con soporte
-                  Range; nunca contiene la clave API y el audio no se sirve por una URL
-                  pública permanente.
-                </p>
-              </div>
-            )}
-            {audioError ? (
-              <div style={{ marginTop: "0.6rem" }}>
-                <ErrorBanner
-                  error={audioError}
-                  title="No se pudo cargar el audio"
-                  onRetry={() => void loadAudio()}
-                />
+            </div>
+          ) : null}
+
+          {!result && !resultExpired && job.status === "completed" && !resultError ? (
+            <Spinner label="Cargando transcripción" />
+          ) : null}
+
+          {result ? (
+          <section aria-label="Transcripción">
+            <p
+              className={copyStatus ? "small muted" : "visually-hidden"}
+              role="status"
+              aria-live="polite"
+              style={copyStatus ? { margin: "0 0 0.5rem" } : undefined}
+            >
+              {copyStatus}
+            </p>
+            {exportError || editError ? (
+              <div className="stack-sm" style={{ marginBottom: "0.75rem" }}>
+                {exportError ? (
+                  <ErrorBanner error={exportError} title="No se pudo exportar la transcripción" />
+                ) : null}
+                {editError ? (
+                  <ErrorBanner error={editError} title="No se pudo guardar la edición" />
+                ) : null}
               </div>
             ) : null}
-          </Card>
-        </div>
-
-        {jobActive ? (
-          <Card title="Progreso" hint="Valor declarado por el backend en este momento.">
-            <div className="stack-sm" aria-live="polite">
-              <Spinner label={`Estado: ${statusLabel(job.status)}`} />
-              <p className="small muted no-margin">Progreso: {job.progress} %</p>
-            </div>
-          </Card>
-        ) : null}
-
-        {failed ? (
-          <div className="banner banner-error" role="alert">
-            <div className="grow">
-              <div className="banner-title">El trabajo falló</div>
-              <div className="small">
-                {job.error_message ?? "El motor no devolvió ningún detalle."}
-              </div>
-              {job.error_code ? <div className="small mono">{job.error_code}</div> : null}
-            </div>
-          </div>
-        ) : null}
-
-        {cancelled ? (
-          <div className="banner banner-info" role="status">
-            <div className="grow">
-              <div className="banner-title">El trabajo se canceló</div>
-              <div className="small">No hay transcripción disponible para este trabajo.</div>
-            </div>
-          </div>
-        ) : null}
-
-        {resultExpired ? (
-          <div className="banner banner-warning" role="status">
-            <div className="grow">
-              <div className="banner-title">Transcripción caducada</div>
-              <div className="small">
-                El resultado ya no está disponible por la política de retención. Los metadatos
-                del trabajo siguen visibles.
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {!result && !resultExpired && job.status === "completed" && !resultError ? (
-          <Card>
-            <Spinner label="Cargando transcripción" />
-          </Card>
-        ) : null}
-
-        {warnings.length > 0 ? (
-          <Card title="Advertencias" hint="Emitidas por el motor durante la transcripción.">
-            <ul className="stack-sm small" style={{ margin: 0, paddingLeft: "1.1rem" }}>
-              {warnings.map((warning, index) => {
-                const { code, message } = warningParts(warning);
-                return (
-                  <li key={`${code}-${index}`}>
-                    <span className="mono">{code}</span>
-                    {message ? `: ${message}` : ""}
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
-        ) : null}
-
-        {result ? (
-          <Card
-            title="Transcripción"
-            hint={`${result.segments.length} segmentos · ${formatDuration(result.duration_s)}`}
-            actions={
-              <>
-                <Button size="sm" onClick={() => void copyText()}>
-                  Copiar texto
-                </Button>
-                <div className="row" role="group" aria-label="Exportar transcripción">
-                  {EXPORTS.map(({ format, label }) => (
-                    <Button
-                      key={format}
-                      size="sm"
-                      loading={exporting === format}
-                      disabled={exporting !== null && exporting !== format}
-                      onClick={() => void exportResult(format)}
-                    >
-                      {label}
-                    </Button>
-                  ))}
-                </div>
-              </>
-            }
-          >
-            <div className="stack-sm">
-              <p className="small muted no-margin" role="status" aria-live="polite">
-                {copyStatus}
-              </p>
-              {exportError ? (
-                <ErrorBanner error={exportError} title="No se pudo exportar la transcripción" />
-              ) : null}
-              {editError ? (
-                <ErrorBanner error={editError} title="No se pudo guardar la edición" />
-              ) : null}
-            </div>
-
+            <div className="transcript-head">
             <div className="tabs" role="tablist" aria-label="Vista de la transcripción">
               <button
                 ref={segmentsTabRef}
@@ -725,6 +626,10 @@ export function TranscriptPage() {
               >
                 Texto completo
               </button>
+            </div>
+              <span className="small muted">
+                {result.segments.length} segmentos · {formatDuration(result.duration_s)}
+              </span>
             </div>
 
             {tab === "segments" ? (
@@ -825,7 +730,7 @@ export function TranscriptPage() {
                                 Original: {segment.original ?? "—"}
                               </p>
                             ) : null}
-                            <div className="row" style={{ marginTop: "0.35rem" }}>
+                            <div className="row segment-actions">
                               <Button
                                 size="sm"
                                 variant="ghost"
@@ -864,8 +769,109 @@ export function TranscriptPage() {
                 <p className="segment-text">{result.text}</p>
               </div>
             )}
+          </section>
+          ) : null}
+
+          <section className="player-bar" aria-label="Audio">
+            {audioExpired ? (
+              <div className="banner banner-warning" role="status">
+                <div className="grow">
+                  <div className="banner-title">Audio no disponible</div>
+                  <div className="small">
+                    El audio ha caducado por la política de retención o se ha eliminado. La
+                    transcripción sigue siendo válida si no ha caducado.
+                  </div>
+                </div>
+              </div>
+            ) : audioUrl ? (
+              <div className="player">
+                <audio
+                  ref={audioRef}
+                  src={audioUrl}
+                  controls
+                  preload="metadata"
+                  onTimeUpdate={() => updateActive(audioRef.current?.currentTime ?? 0)}
+                  onLoadedMetadata={onLoadedMetadata}
+                  onPlaying={() => {
+                    renewAttempts.current = 0;
+                  }}
+                  onError={() => {
+                    if (!jobId) return;
+                    const at = audioRef.current?.currentTime || 0;
+                    void renewAudio(jobId, at);
+                  }}
+                >
+                  Tu navegador no permite reproducir este audio.
+                </audio>
+              </div>
+            ) : (
+              <div className="row">
+                <Button onClick={() => void loadAudio()} loading={audioLoading}>
+                  Cargar audio
+                </Button>
+                <p className="small muted no-margin grow">
+                  URL temporal de un solo trabajo con soporte Range; nunca contiene la clave
+                  API ni es una URL pública permanente.
+                </p>
+              </div>
+            )}
+            {audioError ? (
+              <ErrorBanner
+                error={audioError}
+                title="No se pudo cargar el audio"
+                onRetry={() => void loadAudio()}
+              />
+            ) : null}
+          </section>
+        </div>
+
+        <aside className="split-side" aria-label="Información del trabajo">
+          <Card title="Detalles" hint="Datos declarados por el backend; sin estimaciones.">
+            <dl className="kv small">
+              <dt>Trabajo</dt>
+              <dd className="mono" title={job.id}>
+                {job.id.slice(0, 8)}
+              </dd>
+              <dt>Motor</dt>
+              <dd>
+                {job.engine}
+                {job.engine_version ? ` · ${job.engine_version}` : ""}
+              </dd>
+              <dt>Modelo</dt>
+              <dd className="mono">{job.model}</dd>
+              <dt>Dispositivo</dt>
+              <dd>{job.device ?? "—"}</dd>
+              <dt>Idioma solicitado</dt>
+              <dd>{job.language ?? "auto"}</dd>
+              <dt>Idioma detectado</dt>
+              <dd>{detectedLanguage ?? "—"}</dd>
+              <dt>Duración</dt>
+              <dd>{formatDuration(duration)}</dd>
+              <dt>RTF</dt>
+              <dd className="mono">{formatNumber(job.rtf)}</dd>
+              <dt>Creado</dt>
+              <dd>{formatDate(job.created_at)}</dd>
+              <dt>Finalizado</dt>
+              <dd>{formatDate(job.finished_at)}</dd>
+            </dl>
           </Card>
-        ) : null}
+
+          {warnings.length > 0 ? (
+            <Card title="Advertencias" hint="Emitidas por el motor durante la transcripción.">
+              <ul className="stack-sm small" style={{ margin: 0, paddingLeft: "1.1rem" }}>
+                {warnings.map((warning, index) => {
+                  const { code, message } = warningParts(warning);
+                  return (
+                    <li key={`${code}-${index}`}>
+                      <span className="mono">{code}</span>
+                      {message ? `: ${message}` : ""}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          ) : null}
+        </aside>
       </div>
     </>
   );

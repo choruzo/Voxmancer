@@ -1,23 +1,28 @@
-import { useState, type FormEvent } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { Button, Card, Field, TextInput } from "../components/ui";
 import {
+  CloseIcon,
   DashboardIcon,
+  MenuIcon,
   ListIcon,
   MoonIcon,
   PlusIcon,
   SettingsIcon,
   SunIcon,
-  WaveIcon,
 } from "../components/icons";
 import { useAuth, useBackend, useConnection, useTheme, type BackendStatus } from "./context";
 
-const NAV = [
-  { to: "/", label: "Panel", icon: DashboardIcon, end: true },
-  { to: "/new", label: "Nueva transcripción", icon: PlusIcon },
-  { to: "/jobs", label: "Trabajos", icon: ListIcon },
-  { to: "/settings", label: "Ajustes", icon: SettingsIcon },
+const NAV_GROUPS = [
+  { label: "Trabajo", items: [{ to: "/jobs", label: "Trabajos", icon: ListIcon, end: false }] },
+  {
+    label: "Sistema",
+    items: [
+      { to: "/", label: "Panel", icon: DashboardIcon, end: true },
+      { to: "/settings", label: "Ajustes", icon: SettingsIcon, end: false },
+    ],
+  },
 ];
 
 const STATUS_TEXT: Record<BackendStatus, string> = {
@@ -46,7 +51,7 @@ function StatusPill() {
   );
 }
 
-function ThemeToggle() {
+function ThemeToggle({ withLabel = false }: { withLabel?: boolean }) {
   const { theme, toggle } = useTheme();
   return (
     <Button
@@ -57,6 +62,7 @@ function ThemeToggle() {
       title={theme === "dark" ? "Tema claro" : "Tema oscuro"}
     >
       {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+      {withLabel ? (theme === "dark" ? "Tema claro" : "Tema oscuro") : null}
     </Button>
   );
 }
@@ -81,13 +87,11 @@ function KeyGate() {
   };
 
   return (
-    <div className="app-shell" style={{ gridTemplateColumns: "1fr" }}>
+    <div className="app-shell" style={{ gridTemplateColumns: "1fr", background: "var(--bg)" }}>
       <main className="main" id="main">
         <div className="main-inner" style={{ maxWidth: 520, marginTop: "8vh" }}>
           <div className="row" style={{ marginBottom: "1.25rem" }}>
-            <span className="brand-mark" aria-hidden="true">
-              V
-            </span>
+              <span className="brand-mark" aria-hidden="true" />
             <div>
               <div className="brand-name">Voxmancer</div>
               <div className="brand-tag">Summon words from sound.</div>
@@ -160,6 +164,22 @@ function KeyGate() {
 export function AppShell() {
   const { needsKey } = useAuth();
   const { system, status } = useBackend();
+  const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Close the mobile menu after navigating and on Escape.
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
 
   if (needsKey) return <KeyGate />;
 
@@ -168,55 +188,56 @@ export function AppShell() {
       <a className="skip-link" href="#main">
         Saltar al contenido
       </a>
-      <aside className="sidebar">
-        <NavLink to="/" className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            V
-          </span>
-          <span>
+      <aside className={menuOpen ? "sidebar is-open" : "sidebar"}>
+        <div className="sidebar-head">
+          <NavLink to="/" className="brand">
+            <span className="brand-mark" aria-hidden="true" />
             <span className="brand-name">Voxmancer</span>
-            <span className="brand-tag">Summon words from sound.</span>
-          </span>
-        </NavLink>
-        <nav className="nav" aria-label="Navegación principal">
-          {NAV.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) => `nav-link${isActive ? " is-active" : ""}`}
-              >
-                <Icon className="nav-icon" />
-                {item.label}
-              </NavLink>
-            );
-          })}
+          </NavLink>
+          <button
+            type="button"
+            className="btn btn-sm menu-toggle"
+            aria-expanded={menuOpen}
+            aria-controls="main-menu"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <span className={`status-dot ${status === "online" ? "ok" : status === "offline" || status === "auth" ? "bad" : "pending"}`} aria-hidden="true" />
+            {menuOpen ? <CloseIcon className="nav-icon" /> : <MenuIcon className="nav-icon" />}
+            {menuOpen ? "Cerrar" : "Menú"}
+          </button>
+        </div>
+        <nav className="nav" id="main-menu" aria-label="Navegación principal">
+          <NavLink to="/new" className="nav-primary">
+            <PlusIcon className="nav-icon" />
+            Nueva transcripción
+          </NavLink>
+          {NAV_GROUPS.map((group) => (
+            <Fragment key={group.label}>
+              <span className="nav-group">{group.label}</span>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink key={item.to} to={item.to} end={item.end} className="nav-link">
+                    <Icon className="nav-icon" />
+                    {item.label}
+                  </NavLink>
+                );
+              })}
+            </Fragment>
+          ))}
         </nav>
         <div className="sidebar-footer">
           <StatusPill />
-          <span className="mono small">v{system?.version ?? "—"}</span>
-          <div className="row">
-            <ThemeToggle />
-            <span className="small">{system?.host ?? "backend local"}</span>
+          <span className="mono">
+            v{system?.version ?? "—"} · {system?.host ?? "backend local"}
+          </span>
+          <div>
+            <ThemeToggle withLabel />
           </div>
         </div>
       </aside>
       <main className="main" id="main">
         <div className="main-inner">
-          <div className="topbar">
-            <span className="row small muted">
-              <WaveIcon className="nav-icon" />
-              {system?.engines?.length
-                ? `${system.engines.length} motor${system.engines.length === 1 ? "" : "es"}`
-                : "Sin motores declarados"}
-            </span>
-            <div className="row">
-              <StatusPill />
-              <ThemeToggle />
-            </div>
-          </div>
           {status === "offline" ? (
             <div className="banner banner-warning" role="status" style={{ marginBottom: "1rem" }}>
               <div>
