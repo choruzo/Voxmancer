@@ -129,11 +129,32 @@ export function LivePage() {
       const all = await navigator.mediaDevices.enumerateDevices();
       const inputs = all.filter((device) => device.kind === "audioinput");
       setDevices(inputs);
-      setDeviceId((current) => current || inputs[0]?.deviceId || "");
+      // Keep the system default ("") unless the selected device disappeared.
+      setDeviceId((current) =>
+        inputs.some((device) => device.deviceId === current) ? current : "",
+      );
     } catch {
       // Device labels require permission; the list may be empty.
     }
   }, []);
+
+  const requestDeviceLabels = useCallback(async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError("Este navegador no expone captura de audio.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      await refreshDevices();
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? `No se pudo acceder al micrófono: ${reason.message}`
+          : "No se pudo acceder al micrófono.",
+      );
+    }
+  }, [refreshDevices]);
 
   useEffect(() => {
     void refreshDevices();
@@ -604,21 +625,26 @@ export function LivePage() {
             </Field>
 
             {source === "microphone" ? (
-              <Field label="Dispositivo" htmlFor="live-device" hint="Los nombres aparecen tras conceder permiso.">
-                <select
-                  id="live-device"
-                  className="select"
-                  value={deviceId}
-                  onChange={(event) => setDeviceId(event.target.value)}
-                  disabled={running}
-                >
-                  {devices.length === 0 ? <option value="">Micrófono predeterminado</option> : null}
-                  {devices.map((device, index) => (
-                    <option key={device.deviceId || index} value={device.deviceId}>
-                      {device.label || `Micrófono ${index + 1}`}
-                    </option>
-                  ))}
-                </select>
+              <Field label="Dispositivo" htmlFor="live-device" hint="Pulsa «Buscar micrófonos» para ver los nombres. El predeterminado del sistema ya está seleccionado.">
+                <div className="stack-sm">
+                  <select
+                    id="live-device"
+                    className="select"
+                    value={deviceId}
+                    onChange={(event) => setDeviceId(event.target.value)}
+                    disabled={running}
+                  >
+                    <option value="">Micrófono predeterminado del sistema</option>
+                    {devices.map((device, index) => (
+                      <option key={device.deviceId || index} value={device.deviceId}>
+                        {device.label || `Micrófono ${index + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                  <Button size="sm" onClick={() => void requestDeviceLabels()} disabled={running}>
+                    Buscar micrófonos
+                  </Button>
+                </div>
               </Field>
             ) : null}
 

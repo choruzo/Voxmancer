@@ -63,6 +63,8 @@ describe("LivePage", () => {
     expect(screen.getByRole("heading", { name: "Voxmancer Live" })).toBeInTheDocument();
     expect(screen.getByLabelText("Fuente de audio")).toBeInTheDocument();
     expect(screen.getByText("Sin voz")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Buscar micrófonos" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Micrófono predeterminado del sistema" })).toBeInTheDocument();
     expect(screen.getByRole("meter", { name: "Nivel de audio" })).toHaveAttribute(
       "aria-valuenow",
       "0",
