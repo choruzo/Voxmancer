@@ -538,3 +538,38 @@ def test_metrics_payload_filters_nan_and_reads_labelled_gauges() -> None:
     assert payload["data_dir_bytes_total"] == 1234.0
     assert payload["availability"] == {"cpu": 0}
     assert not math.isnan(payload["process_rss_bytes"])
+
+
+def test_system_payload_carries_split_rss_fields() -> None:
+    payload = oc._system_payload(
+        {
+            "resources": {
+                "process_rss_bytes": 1,
+                "inference_rss_bytes": 2,
+                "pipeline_rss_bytes": 3,
+                "ffmpeg_rss_bytes": 4,
+                "memory": {"total_bytes": 5, "available_bytes": 6},
+                "disk": {"utilization": 0.5},
+            }
+        },
+        1.0,
+    )
+    assert payload["inference_rss_bytes"] == 2
+    assert payload["pipeline_rss_bytes"] == 3
+    assert payload["ffmpeg_rss_bytes"] == 4
+
+
+def test_window_is_stable_rejects_engine_transition() -> None:
+    sample = {
+        "independent": {"tree": {"engine_rss_bytes": 100}},
+        "independent_after_system": {"tree": {"engine_rss_bytes": 200}},
+    }
+    assert not oc._window_is_stable(sample, "system.inference_rss_bytes")
+
+
+def test_window_is_stable_accepts_small_change() -> None:
+    sample = {
+        "independent": {"tree": {"engine_rss_bytes": 100}},
+        "independent_after_system": {"tree": {"engine_rss_bytes": 103}},
+    }
+    assert oc._window_is_stable(sample, "system.inference_rss_bytes")

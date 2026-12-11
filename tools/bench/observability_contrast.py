@@ -464,6 +464,43 @@ def aggregate_tree_memory(
     )
 
 
+def classify_tree_memory(proc_root: Path | str, pids: Iterable[int]) -> dict[str, int | None]:
+    """Split descendant RSS into engine, ffmpeg/ffprobe and other.
+
+    Classification uses ``/proc/<pid>/comm`` only, so it mirrors what an
+    operator sees in ``ps`` and does not depend on Voxmancer's registry.
+    """
+    root = Path(proc_root)
+    engine = 0
+    ffmpeg = 0
+    other = 0
+    seen_engine = False
+    seen_ffmpeg = False
+    seen_other = False
+    for pid in pids:
+        status = _read_text(root / str(pid) / "status")
+        if status is None:
+            continue
+        rss, _hwm = status_memory(status)
+        if rss is None:
+            continue
+        comm = (_read_text(root / str(pid) / "comm") or "").strip().lower()
+        if "crispasr" in comm:
+            engine += rss
+            seen_engine = True
+        elif comm in {"ffmpeg", "ffprobe"}:
+            ffmpeg += rss
+            seen_ffmpeg = True
+        else:
+            other += rss
+            seen_other = True
+    return {
+        "engine_rss_bytes": engine if seen_engine else None,
+        "ffmpeg_rss_bytes": ffmpeg if seen_ffmpeg else None,
+        "other_rss_bytes": other if seen_other else None,
+    }
+
+
 def dir_total_bytes(path: Path | str | None) -> int | None:
     """Recursively sum file sizes under ``path``; ``None`` if it cannot be read."""
     if path is None:
@@ -535,6 +572,10 @@ class IndependentSampler:
                 "descendant_rss_bytes": tree.descendant_rss_bytes,
                 "processes": tree.processes,
                 "descendant_pids": [pid for pid in tree.pids if pid != self.api_pid],
+                **classify_tree_memory(
+                    self.proc_root,
+                    [pid for pid in tree.pids if pid != self.api_pid],
+                ),
             },
             "disk_utilization": self._disk_utilization(),
             "data_dir_bytes_total": dir_total_bytes(self.data_dir),
@@ -575,6 +616,38 @@ class IndependentSampler:
 
     def _sample_tree(self) -> TreeMemory:
         return aggregate_tree_memory(self.proc_root, self.api_pid)
+
+    def memory_snapshot(self) -> dict[str, Any]:
+        """Memory-only reference read for the post-/metrics window.
+
+        Calling ``snapshot()`` again would advance the host-CPU delta and break
+        the next tick's window. This read intentionally touches only memory.
+        """
+        root = Path(self.proc_root)
+        api: dict[str, Any] = {"rss_bytes": None, "hwm_bytes": None}
+        if self.api_pid:
+            status = _read_text(root / str(self.api_pid) / "status")
+            if status is not None:
+                rss, hwm = status_memory(status)
+                api = {"rss_bytes": rss, "hwm_bytes": hwm}
+        meminfo_text = _read_text(root / "meminfo")
+        meminfo = parse_meminfo(meminfo_text) if meminfo_text is not None else {}
+        tree = aggregate_tree_memory(self.proc_root, self.api_pid)
+        return {
+            "memory_total_bytes": meminfo.get("MemTotal"),
+            "memory_available_bytes": meminfo.get("MemAvailable"),
+            "api": api,
+            "tree": {
+                "rss_bytes": tree.rss_bytes,
+                "pss_bytes": tree.pss_bytes,
+                "descendant_rss_bytes": tree.descendant_rss_bytes,
+                "processes": tree.processes,
+                "descendant_pids": [pid for pid in tree.pids if pid != self.api_pid],
+                **classify_tree_memory(
+                    self.proc_root, [pid for pid in tree.pids if pid != self.api_pid]
+                ),
+            },
+        }
 
     def _disk_utilization(self) -> float | None:
         if self.data_dir is None:
@@ -720,7 +793,7 @@ def metric_definitions(cfg: RunConfig) -> list[MetricDefinition]:
         MetricDefinition(
             key="system.process_rss_bytes",
             vox_path="voxmancer_system.process_rss_bytes",
-            indep_path="independent.api.rss_bytes",
+            indep_path="independent_after_system.api.rss_bytes",
             unit="bytes",
             description=(
                 "API process VmRSS reported by /api/v1/system vs VmRSS from /proc/<api_pid>/status"
@@ -732,7 +805,7 @@ def metric_definitions(cfg: RunConfig) -> list[MetricDefinition]:
         MetricDefinition(
             key="metrics.process_rss_bytes",
             vox_path="voxmancer_metrics.process_rss_bytes",
-            indep_path="independent.api.rss_bytes",
+            indep_path="independent_after_metrics.api.rss_bytes",
             unit="bytes",
             description=(
                 "voxmancer_process_resident_memory_bytes vs VmRSS from /proc/<api_pid>/status"
@@ -777,32 +850,62 @@ def metric_definitions(cfg: RunConfig) -> list[MetricDefinition]:
         MetricDefinition(
             key="system.inference_rss_bytes",
             vox_path="voxmancer_system.inference_rss_bytes",
-            indep_path="independent.tree.descendant_rss_bytes",
+            indep_path="independent_after_system.tree.engine_rss_bytes",
             unit="bytes",
             description=(
-                "Sum of VmRSS of registered inference children vs sum of VmRSS of all "
-                "descendants of the API pid"
+                "Sum of VmRSS of registered inference children vs sum of VmRSS of "
+                "descendants whose comm is crispasr"
             ),
             limitation=(
-                "unregistered children (a short-lived ffmpeg/ffprobe) inflate the reference; "
-                "with no inference child Voxmancer reports null and both sides are recorded "
-                "as unavailable, never 0"
+                "classification uses comm, so a renamed engine binary would not match; "
+                "with no inference child Voxmancer reports null and both sides are "
+                "recorded as unavailable, never 0"
             ),
             rel_tol=rel,
             abs_tol=cfg.abs_tol_bytes,
-            note="compare only while an inference is in flight",
+            note="compare only while an inference is in flight; ffmpeg is excluded",
             unavailable_hint="no_active_inference_process",
         ),
         MetricDefinition(
             key="metrics.inference_rss_bytes",
             vox_path="voxmancer_metrics.inference_rss_bytes",
-            indep_path="independent.tree.descendant_rss_bytes",
+            indep_path="independent_after_metrics.tree.engine_rss_bytes",
             unit="bytes",
-            description="voxmancer_inference_resident_memory_bytes vs descendant VmRSS sum",
+            description=("voxmancer_inference_resident_memory_bytes vs crispasr descendant VmRSS"),
             limitation="same as system.inference_rss_bytes",
             rel_tol=rel,
             abs_tol=cfg.abs_tol_bytes,
             unavailable_hint="no_active_inference_process",
+        ),
+        MetricDefinition(
+            key="system.pipeline_rss_bytes",
+            vox_path="voxmancer_system.pipeline_rss_bytes",
+            indep_path="independent_after_system.tree.descendant_rss_bytes",
+            unit="bytes",
+            description=(
+                "Sum of VmRSS of all API descendants vs the same descendant sum from /proc"
+            ),
+            limitation=(
+                "the API walk and the independent walk read /proc a few milliseconds "
+                "apart; a short-lived helper can appear in only one of them"
+            ),
+            rel_tol=rel,
+            abs_tol=cfg.abs_tol_bytes,
+            unavailable_hint="no_child_processes",
+        ),
+        MetricDefinition(
+            key="system.ffmpeg_rss_bytes",
+            vox_path="voxmancer_system.ffmpeg_rss_bytes",
+            indep_path="independent_after_system.tree.ffmpeg_rss_bytes",
+            unit="bytes",
+            description=("Sum of VmRSS of ffmpeg/ffprobe children vs the same classified sum"),
+            limitation=(
+                "ffmpeg/ffprobe are short-lived; samples where neither side saw one are "
+                "recorded as unavailable and do not count as a pass"
+            ),
+            rel_tol=rel,
+            abs_tol=cfg.abs_tol_bytes,
+            unavailable_hint="no_active_ffmpeg_process",
         ),
         MetricDefinition(
             key="system.memory_available_bytes",
@@ -823,7 +926,7 @@ def metric_definitions(cfg: RunConfig) -> list[MetricDefinition]:
         MetricDefinition(
             key="metrics.memory_available_bytes",
             vox_path="voxmancer_metrics.memory_available_bytes",
-            indep_path="independent.memory_available_bytes",
+            indep_path="independent_after_metrics.memory_available_bytes",
             unit="bytes",
             description="voxmancer_system_memory_available_bytes vs MemAvailable",
             limitation="same as system.memory_available_bytes",
@@ -844,7 +947,7 @@ def metric_definitions(cfg: RunConfig) -> list[MetricDefinition]:
         MetricDefinition(
             key="metrics.memory_total_bytes",
             vox_path="voxmancer_metrics.memory_total_bytes",
-            indep_path="independent.memory_total_bytes",
+            indep_path="independent_after_metrics.memory_total_bytes",
             unit="bytes",
             description="voxmancer_system_memory_total_bytes vs MemTotal",
             limitation="MemTotal is constant; this is a consistency check",
@@ -892,6 +995,38 @@ def metric_definitions(cfg: RunConfig) -> list[MetricDefinition]:
     ]
 
 
+_TREE_STABILITY_FIELD = {
+    "inference_rss_bytes": "engine_rss_bytes",
+    "pipeline_rss_bytes": "descendant_rss_bytes",
+    "ffmpeg_rss_bytes": "ffmpeg_rss_bytes",
+}
+
+
+def _window_is_stable(sample: dict[str, Any], key: str) -> bool:
+    """False when a short-lived process appears/disappears between the two reads.
+
+    A process-tree RSS number is not a point value: the engine or ffmpeg can
+    start or exit between the independent read and the API response. Such a
+    pair is reported as an unstable window, not as a metric error.
+    """
+    field = next(
+        (value for suffix, value in _TREE_STABILITY_FIELD.items() if key.endswith(suffix)),
+        None,
+    )
+    if field is None:
+        return True
+    before = as_number(get_path(sample, f"independent.tree.{field}"))
+    after_path = (
+        "independent_after_metrics" if key.startswith("metrics.") else "independent_after_system"
+    )
+    after = as_number(get_path(sample, f"{after_path}.tree.{field}"))
+    if before is None or after is None:
+        return True
+    if before == 0 and after == 0:
+        return True
+    return abs(after - before) / max(abs(before), abs(after)) <= 0.05
+
+
 def collect_pairs(
     samples: Iterable[dict[str, Any]], definition: MetricDefinition
 ) -> tuple[list[tuple[float | None, float | None, float | None]], int]:
@@ -899,7 +1034,7 @@ def collect_pairs(
     pairs: list[tuple[float | None, float | None, float | None]] = []
     unaligned = 0
     for sample in samples:
-        if sample.get("aligned") is False:
+        if sample.get("aligned") is False or not _window_is_stable(sample, definition.key):
             unaligned += 1
             continue
         vox = as_number(get_path(sample, definition.vox_path))
@@ -1167,6 +1302,8 @@ def _system_payload(payload: dict[str, Any], t_monotonic: float) -> dict[str, An
         "cpu_utilization": as_number(resources.get("cpu_utilization")),
         "process_rss_bytes": as_number(resources.get("process_rss_bytes")),
         "inference_rss_bytes": as_number(resources.get("inference_rss_bytes")),
+        "pipeline_rss_bytes": as_number(resources.get("pipeline_rss_bytes")),
+        "ffmpeg_rss_bytes": as_number(resources.get("ffmpeg_rss_bytes")),
         "memory": {
             "total_bytes": as_number(memory.get("total_bytes")),
             "available_bytes": as_number(memory.get("available_bytes")),
@@ -1234,6 +1371,7 @@ async def sample_tick(
             {"endpoint": "/api/v1/system", "error": f"{type(exc).__name__}: {exc}"}
         )
     memory_reads.append(meminfo_available_bytes(sampler.proc_root))
+    record["independent_after_system"] = sampler.memory_snapshot()
 
     try:
         response = await client.get("/metrics")
@@ -1242,6 +1380,7 @@ async def sample_tick(
     except (httpx.HTTPError, ValueError, TypeError) as exc:
         record["errors"].append({"endpoint": "/metrics", "error": f"{type(exc).__name__}: {exc}"})
     memory_reads.append(meminfo_available_bytes(sampler.proc_root))
+    record["independent_after_metrics"] = sampler.memory_snapshot()
 
     independent["memory_available_reads_bytes"] = memory_reads
     independent["memory_available_uncertainty_bytes"] = spread(memory_reads)
