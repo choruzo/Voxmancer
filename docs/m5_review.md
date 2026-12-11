@@ -3,16 +3,18 @@
 - **Fecha:** 2026-12-11
 - **Rama:** `feat/m5-live-transcription`
 - **Base revisada:** `d6bb09f8758a7631230b3097a8a779169344913c`
-- **Estado:** correcciones M5-R01…M5-R12 implementadas y verificadas en local;
-  **M5 no se declara cerrado** y no se autoriza el merge.
-- **Pendiente obligatorio:** M5-AC11, sesiones reales de ≥10 min con CrispASR,
-  comparación archivo completo / final-only / partial+final y carga mixta real. Se
-  ejecutará al final con audio y voz del propietario, como pidió.
+- **Estado:** correcciones M5-R01…M5-R12 implementadas y M5-AC11 ejecutado con voz
+  real, replay continuo de 10 min, comparación de modos, carga mixta y desconexión
+  durante inferencia real. **M5 no se declara cerrado** y no se autoriza el merge.
+- **Resultado de M5-AC11:** la sesión de micrófono fue completa para el audio enviado;
+  el replay continuo de 10 min tuvo 8 segmentos vacíos y es `completed_incomplete`.
+  No hay WER/CER por falta de referencia humana; el archivo completo es solo
+  consistencia.
 
-> **Regla de honestidad.** No se ha ejecutado todavía la sesión real de 10 minutos ni
-> la matriz Nano/2B. Todo resultado de esta página es de tests, motor falso o del
-> replay real de 6 s ya documentado. No se presenta ningún dato como WER, CER ni
-> streaming nativo.
+> **Regla de honestidad.** La sesión real de 10 minutos y la comparación de modos ya
+> se ejecutaron; la matriz Nano/2B sigue sin ejecutar. No se presenta ningún dato como
+> WER, CER ni streaming nativo. El replay continuo tuvo pérdidas explícitas (8
+> segmentos vacíos) y se reporta tal cual.
 
 ## 1. Resumen
 
@@ -171,11 +173,12 @@ envió por pausa/backpressure) y lo explica en la vista.
 
 ### M5-R11 — Captura real
 
-**Parcial.** La captura de micrófono, selección de dispositivo, fin de pista y
-liberación están cubiertos por E2E con un micrófono sintético y por el código de
-`PcmCapture`. El audio de pestaña/pantalla sigue etiquetado **experimental** y no se
-declara soporte universal de audio del sistema. La prueba con micrófono físico y voz
-del propietario es parte de M5-AC11 (pendiente).
+**Resuelto para micrófono; parcial para audio de pantalla.** El propietario realizó una
+sesión real desde Chrome con el micrófono reSpeaker XVF3800: 600 s de WAV local, 2 720
+frames aceptados, 60 segmentos completados, 0 pérdidas y `integrity=complete`. La
+pausa intencionada se registró como 336,2 s `paused`, no como pérdida. El audio de
+pestaña/pantalla sigue etiquetado **experimental** y no se declara soporte universal
+del sistema.
 
 ### M5-R12 — Pruebas E2E
 
@@ -185,7 +188,9 @@ parcial, pausa, reanudación, definitivo, cierre ordenado, exportación TXT, gra
 local y desconexión con liberación de sesión. El backpressure del servidor se cubre
 con tests unitarios de cola crítica y timeout de envío; provocarlo de forma fiable en
 un navegador real requeriría un proxy que bloquee el socket y se deja como prueba
-manual. El recorrido con CrispASR real queda para M5-AC11.
+manual. Además se hizo un recorrido real manual con Chrome + micrófono y un replay
+real de 10 min; la E2E automatizada con CrispASR real no se añade porque depende de
+dispositivo y modelo locales.
 
 ## 3. Matriz de criterios de aceptación
 
@@ -204,9 +209,9 @@ manual. El recorrido con CrispASR real queda para M5-AC11.
 | Cliente lento sin pérdida silenciosa | ✅ | cola crítica + send timeout |
 | Grabación acotada y liberada | ✅ | código + E2E |
 | E2E Live | ✅ | Playwright (2 tests) |
-| Sesión real ≥10 min CrispASR | ⏳ | pendiente M5-AC11 |
-| Comparación archivo/Live real | ⏳ | pendiente M5-AC11 |
-| Carga mixta real y fallos inyectados | ⏳ | pendiente M5-AC11 |
+| Sesión real ≥10 min CrispASR | ✅ | micrófono 600 s + replay continuo 600 s; replay `completed_incomplete` por 8 vacíos |
+| Comparación archivo/Live real | ✅ | 6 s idéntico; 10 min 16,1 % global / 9,4 % presentación; sin ground truth |
+| Carga mixta real y desconexión | ✅ | job de 61,4 s durante Live; cierre 0,15 s tras `stop`, sin procesos/temporales |
 | Matriz Nano/2B L1–L5 | ⏳ | experimental, no bloqueante |
 | Motor persistente `--server` | ⏳ | no adoptado; experimento no bloqueante |
 
@@ -219,19 +224,40 @@ Ya documentado en `docs/benchmarks/m5.md`:
 - Texto Live idéntico al archivo completo en ese clip.
 - Final-only: 1,09 s de latencia y mismo texto.
 
-**Pendiente y no inventado:** sesión real de ≥10 min, WER/CER contra referencias
-humanas (si existen), duplicaciones/omisiones, timestamps, frames perdidos, segmentos
-fallidos, RTF de motor y por audio único, amplificación, latencias de parciales
-sucesivos y definitivos, retraso acumulado, RAM/CPU y recursos residuales. Se usará el
-mismo audio y configuración comparables y se registrarán percentiles con `n`.
+**Ejecutado el 2026-12-11 con Nano Q4_K, español:**
+
+- Micrófono real con pausa intencionada: 600 s de WAV, 272 s enviados, 336,2 s
+  pausados, 60/60 segmentos, `complete`, RTF único 0,833, amplificación 3,09×.
+- Replay continuo de 10 min: 6 000 frames, 91 finales, 209 parciales, 8 vacíos,
+  0 rechazos/perdidos, p95 final 2,45 s, primer parcial 6,82 s, RTF único 0,462,
+  amplificación 1,61×, cola máxima 1,40 s.
+- Final-only: mismo texto exacto, p95 final 1,43 s, RTF único 0,141, sin parciales.
+- Archivo completo: 768 tokens frente a 796 del Live; edición normalizada 16,1 %
+  global y 9,4 % en la presentación; inicio 48/48. Sin referencia humana no se
+  declara WER/CER.
+- Carga mixta: un job por archivo de 61,4 s terminó durante el replay; cola máxima
+  0,807 s.
+- Desconexión durante una inferencia final real de 20 s: 0,15 s tras `stop`; sin
+  sesión activa, temporales ni proceso `crispasr`.
+
+**No medido:** RAM/CPU por sesión, WER/CER con referencia humana, matriz Nano/2B y
+audio de pestaña/pantalla. Los percentiles se reportan con su `n`; no se inventan.
 
 ## 5. Carga mixta y fallos
 
-Cubierto en tests: presupuesto compartido, cancelación durante inferencia, cola llena,
-timeout de envío, fallo de motor y fallo de almacenamiento (rama de error). **No** se
-ha ejecutado todavía la carga mixta con CrispASR real (Live + job por archivo,
-desconexión durante inferencia real, saturación controlada, recuperación y liberación
-de procesos/temporales). Forma parte de M5-AC11 y no se declara completado.
+**Ejecutado con CrispASR real:**
+
+- Un job por archivo de 61,4 s se ejecutó durante el replay final-only; terminó
+  correctamente y el Live siguió activo. La latencia de cola máxima del Live fue
+  0,807 s (el presupuesto global serializó ambos caminos).
+- Un segundo job de 6,0 s también terminó durante el replay partial+final.
+- La desconexión durante una inferencia final real de 20 s dejó `active_sessions=0`,
+  sin temporales y sin proceso `crispasr` residual 2 s después.
+
+Cubierto en tests: presupuesto compartido, cancelación, cola llena, timeout de envío,
+fallo de motor y rama de error de almacenamiento. **No ejecutado:** inyección real de
+fallo de almacenamiento, saturación sostenida con recuperación y reinicio del servicio
+durante una sesión. Se mantiene como deuda de validación, no como resultado.
 
 ## 6. Motor persistente experimental
 
@@ -249,9 +275,17 @@ añade arquitectura de doble modelo sin mediciones que la justifiquen.
 
 ## 8. Limitaciones y resultados negativos
 
-- La sesión de 10 min existente usa el motor falso; valida protocolo, buffers,
-  contadores y cierre, **no** calidad ni duplicación lingüística.
-- El primer parcial real (2,90 s) no cumple el objetivo experimental < 2 s.
+- El replay continuo de 10 min es `completed_incomplete`: 8 segmentos vacíos de 99.
+  La sesión de micrófono fue completa para el audio enviado, pero incluyó una pausa
+  intencionada de 336,2 s y solo 272 s de audio enviado.
+- El primer parcial real (2,90 s en 6 s; 6,82 s en 10 min) no cumple el objetivo
+  experimental < 2 s.
+- La grabación local está limitada a 600 s; en la sesión de micrófono el WAV perdió
+  los últimos ~5 s respecto al cierre Live, que llegó a 10:05.
+- La conversación cruzada y las voces lejanas producen falsos positivos de VAD y
+  segmentos vacíos; no se ha ajustado el umbral a este caso.
+- El texto Live y el archivo completo difieren un 16,1 % global y un 9,4 % en la
+  presentación; sin referencia humana no se puede atribuir a error real.
 - El audio de pestaña/pantalla no es universal; depende del navegador y del sistema.
 - La revocación de una API key no termina una sesión Live ya abierta.
 - Un motor que ignore `cancel_event` y su timeout podría retrasar la liberación; se
@@ -263,15 +297,17 @@ añade arquitectura de doble modelo sin mediciones que la justifiquen.
 
 | Tarea | Destino |
 |---|---|
-| Sesión real ≥10 min y comparación completa/Live | M5-AC11, con voz del propietario |
-| Carga mixta real y fallos inyectados con CrispASR | M5-AC11 |
+| WER/CER con referencia humana válida | M5.6/M7, si existe referencia |
+| RAM/CPU por sesión y recursos residuales sostenidos | M7 |
+| Fallo real de almacenamiento/saturación con recuperación | M5.11/M7 |
+| Audio de pestaña/pantalla en más navegadores | M5.11 |
 | Matriz Nano/2B L1–L5 | M5.6, experimental |
 | CrispASR `--server` | M4.5/M7, experimental |
 | Soak de 8 h y RSS sostenido | M7 |
 | Q-14/Q-15 | Validación humana pendiente |
 | M4-B GPU | Bloqueado por hardware R9700 |
 
-## 10. Runbook de M5-AC11 (voz del propietario)
+## 10. Runbook de M5-AC11 (ejecutado)
 
 1. Servidor con CrispASR real, sin motor falso:
 
@@ -298,10 +334,13 @@ añade arquitectura de doble modelo sin mediciones que la justifiquen.
    definitivos, retraso acumulado, frames perdidos, segmentos fallidos, RAM/CPU y
    recursos residuales. Nada se publica como WER/CER sin referencia válida.
 
-La sesión se ejecutará al final, con el propietario, y sus resultados se añadirán a
-`docs/benchmarks/m5.md` y a `docs/project_status.md` antes de pedir el merge.
+La sesión ya se ejecutó con el propietario: micrófono real con pausa intencionada y
+replay continuo de 10 min con el WAV resultante. Los resultados están en
+`docs/benchmarks/m5.md` §6.3–§6.6 y en `docs/project_status.md`.
 
 ## 11. Decisión
 
-Se solicita al propietario revisar estas correcciones y autorizar M5-AC11 con su voz.
-No se mergea a `main` ni se declara M5 cerrado hasta completar esa validación.
+M5.10 y M5-AC11 están ejecutados. El propietario debe decidir si acepta el cierre con
+las limitaciones documentadas (replay continuo incompleto por 8 segmentos vacíos,
+sin WER/CER humano, sin RAM/CPU por sesión y sin matriz Nano/2B) o si pide otra ronda.
+No se mergea a `main` ni se declara M5 cerrado sin esa decisión explícita.

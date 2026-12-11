@@ -458,13 +458,16 @@ opcional de sesiones).
   [benchmarks/m5.md](benchmarks/m5.md).
 - Suite: **486 backend passed / 8 skipped**, **61 web passed**, ruff/format/mypy
   limpios. E2E Live: 2 pruebas Playwright con micrófono sintético.
-- Validación: sesión de 10 min con motor falso sin rechazos ni warnings; replay real
-  de 6 s idéntico al archivo completo; final-only frente a partial+final comparados.
+- Validación: sesión de 10 min con motor falso; replay real de 6 s idéntico al
+  archivo completo; micrófono real de 600 s con pausa intencionada (`complete`,
+  336,2 s `paused`); replay continuo de 10 min con 91/99 finales y 8 vacíos
+  (`completed_incomplete`); final-only y partial+final con texto idéntico; un job de
+  61,4 s concurrente y desconexión durante inferencia real.
 - M5.10: presupuesto global, cancelación esperada, integridad, reloj con gaps/pausas,
   tickets/origin, cola crítica, límites de grabación y E2E Live. Ver
   [m5_review.md](m5_review.md).
-- Pendiente: sesión real de 10 min con CrispASR, carga mixta real, matriz de doble
-  modelo L1–L5 y revisión del propietario.
+- Pendiente: WER/CER con referencia humana, RAM/CPU por sesión, matriz de doble modelo
+  L1–L5, audio de pestaña/pantalla y decisión de cierre del propietario.
 
 ## 17. Entregables
 
