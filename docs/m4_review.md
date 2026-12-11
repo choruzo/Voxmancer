@@ -123,8 +123,10 @@ GC, tareas asyncio y los mapas de vida larga del `JobManager`. No llama a
 
 La prueba de carga/reposo (2 ciclos × 120 s de carga + 60 s de reposo, 2 jobs,
 `tools/bench/rss_investigate.py`) muestra un **escalón único** durante la primera
-carga y una meseta después; el detalle está en §M4-E09. El soak original se conserva
-con su `stable=False` y su umbral del 10 %; no se reevalúa a posteriori.
+carga y una meseta después; `tracemalloc` queda plano, los mapas del manager vuelven
+a 0 y los fds de SQLite pasan de 3 a 11 y bajan al vaciar la cola. El detalle está
+en §M4-E09. El soak original se conserva con su `stable=False` y su umbral del 10 %;
+no se reevalúa a posteriori.
 
 ### M4-R12 — Observabilidad de RSS por conjunto de procesos
 

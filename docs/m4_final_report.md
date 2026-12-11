@@ -57,7 +57,8 @@ Run limpio (`rss-loadrest-clean-20261211`, 2 ciclos × 120 s carga + 60 s reposo
 | `Private_Dirty` | 88,21 MiB | — | — | +1,28 MiB |
 | `tracemalloc` | 4,47 MiB | 6,46 MiB | 6,46 MiB | **+1,8 KiB** |
 | GC rastreado | 124 166 | — | 130 910 | estable tras la carga |
-| Hilos / fds | 2 / 18 | 12–15 / 29–31 | 12 / 29 | +10 / +11, una vez |
+| Hilos / fds | 2 / 18 | 12–15 / 29–31 | 12–13 / 29 | +10 / +11, una vez |
+| fds SQLite | 3 | — | 11 | `db`, `-wal`, `-shm`; hasta 11 conexiones bajo carga |
 | Tareas asyncio | 6 | 6 | 6 | sin crecimiento |
 
 - El escalón grande ocurre una vez (arranque + primera carga): +21,9 MiB. Después,
@@ -65,9 +66,10 @@ Run limpio (`rss-loadrest-clean-20261211`, 2 ciclos × 120 s carga + 60 s reposo
 - Los mapas del `JobManager` vuelven a 0 (`cancellation_tokens`, `running_jobs`,
   `terminal_events`); no retienen trabajos. Los tipos GC que más crecen son
   tuplas/dicts/listas/funciones del runtime, no estructuras por job.
-- Los fds abiertos incluyen `voxmancer.db`, `-wal` y `-shm`; los hilos pasan de 2 a
-  12–15 (`libuv-worker` y `python`). Es infraestructura reutilizable (pool,
-  conexiones, allocator), no una fuga por trabajo.
+- Los fds abiertos incluyen `voxmancer.db`, `-wal` y `-shm`; el contador de SQLite
+  pasa de 3 a 11 bajo carga y los hilos de 2 a 12–15 (`libuv-worker` y `python`). Es
+  infraestructura reutilizable (pool de conexiones, allocator), no una fuga por
+  trabajo; el número de conexiones vuelve a bajar al vaciar la cola.
 - El run estresado de 3 ciclos repite el patrón (+25,1 MiB en el primer ciclo,
   −3,85 MiB entre reposos, `tracemalloc` −11,3 KiB).
 - El soak de 2 h tiene meseta ~119,3 MiB desde el minuto 80–90; última hora

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-11T09:13:48.910726+00:00",
+  "generated_at": "2026-12-11T09:16:32.468912+00:00",
   "roots": [
     "docs/benchmarks/m4",
     "benchmarks/m4"
@@ -725,6 +725,21 @@
       "path": "benchmarks/m4/M4-E09/rss-fd-diagnostic-20261211/summary.json",
       "bytes": 5446,
       "sha256": "46b95a327b741658e5cb030be5440dd2380110bdd761649304e3ee581ef7e6e1"
+    },
+    {
+      "path": "benchmarks/m4/M4-E09/rss-fd-diagnostic2-20261211/fingerprint.json",
+      "bytes": 892,
+      "sha256": "7405577b47d80e070671bf3788163adb0fadbcbcd25c1d1ac1be84a61ca7f8a2"
+    },
+    {
+      "path": "benchmarks/m4/M4-E09/rss-fd-diagnostic2-20261211/manifest.json",
+      "bytes": 433,
+      "sha256": "8b728a70d721044ae52c5cfe1e1f40aeda56769f5f6514998879c65c60415493"
+    },
+    {
+      "path": "benchmarks/m4/M4-E09/rss-fd-diagnostic2-20261211/summary.json",
+      "bytes": 5441,
+      "sha256": "7076b195d56109e2d790e240fc9a914fec7323987703474ba786ddca5b7e1868"
     },
     {
       "path": "benchmarks/m4/M4-E09/rss-loadrest-20261211/fingerprint.json",
