@@ -6,18 +6,24 @@ Self-hosted, privacy-first speech-to-text engine. Voxmancer runs open-weight ASR
 models entirely on your own hardware: no cloud API, no telemetry, no audio leaving
 the machine.
 
-> **Status: M1 complete, M2 and M3 closed, M4-A approved and integrated; M5 live
-> transcription in progress.** The CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF
-> Q8_0/Q4_K) through CrispASR on CPU, with word-level timestamps, a persistent
-> scheduler, API keys, retention and exports. The React web interface (M3) is
-> closed; M4-A added the benchmark matrix, corrected per-run memory measurement,
-> the technical Spanish corpus and the residual dashboard fixes. M5 adds
-> incremental segmented live transcription over WebSocket (not native streaming).
-> M4-B (GPU) is blocked by hardware. See
+> **Status: M1–M3 closed, M4-A approved and integrated, M5 closed with the
+> documented M5-AC11 exception; M6 advanced features implemented on
+> `feat/m6-advanced-features` and awaiting review.** The CLI and the HTTP API run
+> Cohere Transcribe 2.0 Nano (GGUF Q8_0/Q4_K) through CrispASR on CPU, with
+> word-level timestamps, a persistent scheduler, API keys, retention and exports.
+> The React web interface (M3) is closed; M4-A added the benchmark matrix,
+> corrected per-run memory measurement, the technical Spanish corpus and the
+> residual dashboard fixes. M5 adds incremental segmented live transcription over
+> WebSocket (not native streaming). M6 adds optional local diarization, an
+> optional LLM analysis pipeline, batches with priority, explicit live-session
+> persistence, FTS5 history search and declarative export templates. M4-B (GPU) is
+> blocked by hardware. See
 > [`docs/m1_closure.md`](docs/m1_closure.md),
 > [`docs/m2_review.md`](docs/m2_review.md),
 > [`docs/m3_review.md`](docs/m3_review.md),
-> [`docs/m4_review.md`](docs/m4_review.md) and
+> [`docs/m4_review.md`](docs/m4_review.md),
+> [`docs/m5_review.md`](docs/m5_review.md),
+> [`docs/m6_plan.md`](docs/m6_plan.md) and
 > [`docs/project_status.md`](docs/project_status.md).
 
 ## What it is meant to be
@@ -32,6 +38,12 @@ the machine.
 - Live transcription in the browser with VAD, final segments by default and optional
   partial results, explicitly labelled as incremental segmented transcription (the
   model has no native streaming).
+- Optional local speaker clustering (diarization) as a post-process, with cluster
+  labels rather than identities.
+- Optional summaries and minutes through an OpenAI-compatible LLM endpoint that is
+  disabled by default and only leaves the host with an explicit opt-in.
+- Batch jobs with priority, opt-in persistence of live sessions, full-text history
+  search and declarative export templates.
 - A web UI that is independent from the inference backend.
 - Metrics and benchmarks that make performance claims reproducible.
 
@@ -172,6 +184,9 @@ see [Q-01](docs/open_questions.md).
 | [docs/host_target_r9700.md](docs/host_target_r9700.md) | Reproducible CPU-first procedure for the 9900X/R9700 target host |
 | [docs/m5_plan.md](docs/m5_plan.md) | M5 live design, versioned WebSocket protocol, limits and acceptance criteria |
 | [docs/benchmarks/m5.md](docs/benchmarks/m5.md) | M5 validation: VAD comparison, replay and latency results |
+| [docs/m6_plan.md](docs/m6_plan.md) | M6 design: diarization, LLM analysis, batches, search and templates |
+| [docs/benchmarks/m6.md](docs/benchmarks/m6.md) | M6 evaluation harnesses and pending reference work |
+| [docs/adr/0020-diarization.md](docs/adr/0020-diarization.md) | Diarization as optional local post-process, labels not identities |
 | [docs/benchmarks/m4.md](docs/benchmarks/m4.md) | M4 benchmark report (M4-A results) |
 | [docs/benchmarks/m4/natural_tech_README.md](docs/benchmarks/m4/natural_tech_README.md) | 60-clip CC0 natural technical corpus, pending human validation |
 | [docs/benchmarks/m4/tech_conversation_README.md](docs/benchmarks/m4/tech_conversation_README.md) | 30-clip real technical conversation set (CC BY-SA), ASR-draft references pending validation |
