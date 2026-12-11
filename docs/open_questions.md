@@ -286,13 +286,22 @@ no eliminada. No se comparan RTF internos entre runtimes.
 **Recomendación.** A + un pequeño B si hay voluntarios; C solo como complemento y
 etiquetado (dominio sintético). Nunca publicar audio privado.
 
-**Estado M4 (2026-12-11): parcial.** 60 clips naturales CC0 de Common Voice 17.0
-(384,02 s) con referencias humanas, pero son lectura de 4–14 s y están
-`pending_human_validation`; no hay conversación espontánea IT de 20–60 s con licencia
-compatible y transcripción humana. El conjunto sintético (30 clips) sigue separado.
-Ver [docs/benchmarks/m4/natural_tech_README.md](benchmarks/m4/natural_tech_README.md).
+**Estado M4 (2026-12-11): parcial y con procedimiento listo.** 60 clips naturales
+CC0 de Common Voice 17.0 (384,02 s), lectura de 4–14 s, siguen
+`pending_human_validation`. Se añadió un conjunto de **conversación técnica real**
+(30 extractos de 12 s, 360 s) de Bricolabs Podcast #07 (LoRa/LoRaWAN, CC BY-SA 4.0),
+pero sus referencias son **borradores de ASR** y llevan
+`pending_human_validation_model_draft`; no se usan para WER.
 
-**Bloquea:** M4 (calidad real). Requiere validación humana del propietario.
+El propietario puede revisar ambos con
+`tools/datasets/review_natural_tech.py` (página local con audio, decisiones
+aprobar/corregir/rechazar y manifiesto nuevo). No se valida nada automáticamente.
+Ver [natural_tech_README.md](benchmarks/m4/natural_tech_README.md) y
+[tech_conversation_README.md](benchmarks/m4/tech_conversation_README.md).
+
+**Bloquea:** M4 (calidad real) y cualquier afirmación sobre conversación. Requiere
+validación humana explícita del propietario; Q-14 no se cierra con TTS ni con lectura
+general.
 
 ### Q-15 — Verdad absoluta de timestamps en español
 

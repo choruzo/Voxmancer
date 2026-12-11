@@ -1,0 +1,203 @@
+{
+  "experiment_id": "M4-E09",
+  "run_id": "rss-fd-diagnostic-20261211",
+  "scenario": "rss-load-rest",
+  "generated_at": "2026-12-11T08:58:19.539082+00:00",
+  "fake": false,
+  "jobs": {
+    "completed": 32,
+    "failed": 0,
+    "submitted": 32
+  },
+  "duration_s": 85.455,
+  "analysis": {
+    "verdict": "one_time_plateau",
+    "reason": "RSS made a one-time step during the first load window and the later rest windows stayed flat or gave memory back; traced Python allocations did not grow",
+    "cycles": [
+      {
+        "cycle": 1,
+        "load_samples": 17,
+        "rest_samples": 5,
+        "load_start_api_rss": 141373440,
+        "load_end_api_rss": 166612992,
+        "rest_end_api_rss": 166801408,
+        "load_start_private_dirty": 118530048,
+        "load_end_private_dirty": 143769600,
+        "rest_end_private_dirty": 143945728,
+        "load_start_pss": 131997696,
+        "load_end_pss": 157233152,
+        "rest_end_pss": 157348864,
+        "load_max_pipeline_rss": 775360512,
+        "load_max_engine_rss": 775360512,
+        "load_max_ffmpeg_rss": 0,
+        "tracemalloc_load_end": 6854611,
+        "tracemalloc_rest_end": 6770635
+      }
+    ],
+    "summary": {
+      "rss_first_rest": 166801408,
+      "rss_last_rest": 166801408,
+      "rss_growth_bytes": 0,
+      "first_cycle_growth_bytes": 25427968,
+      "tracemalloc_first_rest": 6770635,
+      "tracemalloc_last_rest": 6770635,
+      "tracemalloc_growth_bytes": 0,
+      "private_dirty_growth_bytes": 0,
+      "rest_rss_deltas": [
+        188416
+      ],
+      "last_rest_rss_slope_bytes_per_min": 322471.2573624641
+    },
+    "tracemalloc_attribution": [],
+    "probe_series": {
+      "rss": {
+        "n": 12,
+        "first": 114806784.0,
+        "last": 166801408.0,
+        "delta": 51994624.0,
+        "min": 114806784.0,
+        "max": 166801408.0,
+        "median": 165214208.0,
+        "slope_per_min": 23853838.930439837
+      },
+      "private_dirty": {
+        "n": 12,
+        "first": 92377088.0,
+        "last": 143945728.0,
+        "delta": 51568640.0,
+        "min": 92377088.0,
+        "max": 143945728.0,
+        "median": 142354432.0,
+        "slope_per_min": 23723906.604146484
+      },
+      "tracemalloc": {
+        "n": 12,
+        "first": 4675686.0,
+        "last": 6770635.0,
+        "delta": 2094949.0,
+        "min": 4675686.0,
+        "max": 6942588.0,
+        "median": 6823392.0,
+        "slope_per_min": 641851.986824259
+      },
+      "gc_tracked": {
+        "n": 12,
+        "first": 124171.0,
+        "last": 130986.0,
+        "delta": 6815.0,
+        "min": 124171.0,
+        "max": 131967.0,
+        "median": 131116.0,
+        "slope_per_min": 2061.0110443712465
+      },
+      "threads": {
+        "n": 12,
+        "first": 2.0,
+        "last": 12.0,
+        "delta": 10.0,
+        "min": 2.0,
+        "max": 16.0,
+        "median": 14.5,
+        "slope_per_min": 3.0528967254408066
+      },
+      "fds": {
+        "n": 12,
+        "first": 18.0,
+        "last": 29.0,
+        "delta": 11.0,
+        "min": 18.0,
+        "max": 31.0,
+        "median": 29.0,
+        "slope_per_min": 4.593295872892851
+      },
+      "sqlite_fds": {
+        "n": 12,
+        "first": 0.0,
+        "last": 0.0,
+        "delta": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "slope_per_min": 0.0
+      },
+      "asyncio_tasks": {
+        "n": 12,
+        "first": 6.0,
+        "last": 6.0,
+        "delta": 0.0,
+        "min": 6.0,
+        "max": 8.0,
+        "median": 6.0,
+        "slope_per_min": -0.8556481302073241
+      }
+    },
+    "external_series": {
+      "api_rss": {
+        "n": 23,
+        "first": 133558272.0,
+        "last": 166801408.0,
+        "delta": 33243136.0,
+        "min": 133558272.0,
+        "max": 166805504.0,
+        "median": 165343232.0,
+        "slope_per_min": 12827234.362529082
+      },
+      "api_pss": {
+        "n": 23,
+        "first": 124257280.0,
+        "last": 157348864.0,
+        "delta": 33091584.0,
+        "min": 124257280.0,
+        "max": 157374464.0,
+        "median": 155924480.0,
+        "slope_per_min": 13026703.820785824
+      },
+      "private_dirty": {
+        "n": 23,
+        "first": 110825472.0,
+        "last": 143945728.0,
+        "delta": 33120256.0,
+        "min": 110825472.0,
+        "max": 143949824.0,
+        "median": 142483456.0,
+        "slope_per_min": 12801006.231367161
+      },
+      "pipeline_rss": {
+        "n": 14,
+        "first": 415199232.0,
+        "last": 377192448.0,
+        "delta": -38006784.0,
+        "min": 377192448.0,
+        "max": 775360512.0,
+        "median": 415580160.0,
+        "slope_per_min": -228373071.26207626
+      },
+      "engine_rss": {
+        "n": 14,
+        "first": 415199232.0,
+        "last": 377192448.0,
+        "delta": -38006784.0,
+        "min": 377192448.0,
+        "max": 775360512.0,
+        "median": 415580160.0,
+        "slope_per_min": -228373071.26207626
+      },
+      "ffmpeg_rss": {
+        "n": 14,
+        "first": 0.0,
+        "last": 0.0,
+        "delta": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "slope_per_min": 0.0
+      }
+    }
+  },
+  "limitations": [
+    "The API probe is enabled for this run; it adds tracemalloc/gc sampling overhead.",
+    "RSS is sampled discretely; short spikes between samples are not measured.",
+    "This experiment does not re-run the two-hour soak and does not change its verdict."
+  ],
+  "notes": ""
+}

@@ -199,7 +199,7 @@ CC0/CC-BY**. Resultado de la prospección (comprobado en las fichas de cada fuen
 | Fuente | Licencia verificada | Motivo de descarte |
 |---|---|---|
 | KDE Express (`archive.org/details/62-kde-express`) | CC BY-SA 4.0 | SA fuera de la allow-list |
-| Bricolabs Podcast (`archive.org/details/BricolabsPodcast`) | CC BY-SA 4.0 | SA fuera de la allow-list |
+| Bricolabs Podcast (`archive.org/details/BricolabsPodcast`) | CC BY-SA 4.0 | Se usa **solo** en el conjunto de conversación separado, con atribución y sin redistribuir audio; ver `tech_conversation_README.md` |
 | Taller ISOC LAC (`archive.org/details/isoc-latam-rd`) | CC BY-SA 4.0 | SA fuera de la allow-list |
 | El DJ Informático, cap. Linux (`archive.org`, ítem `012LinuxParaNovatos…`) | CC BY-NC-ND 3.0 | NC y ND fuera de la allow-list |
 | Libre Base Radio S01E02 y S01E04 (`archive.org/details/librebaseradios01e02`) | **CC BY 4.0** | Licencia válida, pero el ítem no publica transcripción; la referencia tendría que ser ASR (`pending`), así que no se usa como verdad |
@@ -211,6 +211,12 @@ CC0/CC-BY**. Resultado de la prospección (comprobado en las fichas de cada fuen
 No se encontró ninguna fuente pública con las tres condiciones a la vez (habla
 técnica espontánea + transcripción humana + licencia permitida). Ese es el bloqueo
 real de Q-14, no la falta de audio en español.
+
+En la revisión final se preparó un conjunto separado de **conversación técnica
+real** con Bricolabs Podcast #07 (LoRa/LoRaWAN, CC BY-SA 4.0): 30 extractos de 12 s,
+audio fuera de Git y referencias **borrador de ASR**. No es oro y no se usa para WER
+hasta que el propietario lo valide. Ver
+[`tech_conversation_README.md`](tech_conversation_README.md).
 
 ## 10. Uso previsto y qué falta para cerrar Q-14
 
@@ -232,9 +238,10 @@ real de Q-14, no la falta de audio en español.
   ```
 
 - **No cerrar Q-14/D-02/M4-AC06 con este conjunto.** Para ello falta:
-  1. validación humana de las 60 referencias (y corregir el diff si aparece);
-  2. un subconjunto de habla espontánea de 20–60 s con jerga IT, que hoy no existe
-     con licencia compatible y transcripción humana;
+  1. validación humana de las 60 referencias con
+     `tools/datasets/review_natural_tech.py` (y corregir el diff si aparece);
+  2. validar las referencias del conjunto de conversación técnica real (30 extractos
+     de 12 s) y, si se necesita, ampliar a diálogos de 20–60 s;
   3. cobertura de comandos, acrónimos, IPs y versiones, ausente en Common Voice.
 
 ## 11. Ficheros entregados

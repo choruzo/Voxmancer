@@ -6,8 +6,8 @@ Self-hosted, privacy-first speech-to-text engine. Voxmancer runs open-weight ASR
 models entirely on your own hardware: no cloud API, no telemetry, no audio leaving
 the machine.
 
-> **Status: M1 complete, M2 and M3 closed, M4-A evidence executed and awaiting
-> final review.** The CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF
+> **Status: M1 complete, M2 and M3 closed, M4-A corrections executed and awaiting
+> approval.** The CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF
 > Q8_0/Q4_K) through CrispASR on CPU, with word-level timestamps, a persistent
 > scheduler, API keys, retention and exports. The React web interface (M3) is
 > closed; M4-A added the benchmark matrix, corrected per-run memory measurement,
@@ -161,9 +161,13 @@ see [Q-01](docs/open_questions.md).
 | [docs/m3_review.md](docs/m3_review.md) | M3 closure and residual findings (M3-R01..R07) |
 | [docs/m4_plan.md](docs/m4_plan.md) | M4 experimental design, experiments and acceptance criteria |
 | [docs/observability.md](docs/observability.md) | Prometheus metric families, availability semantics and PromQL |
-| [docs/m4_review.md](docs/m4_review.md) | M4-A experiment matrix, findings M4-R01..R10 and closure evidence |
+| [docs/m4_review.md](docs/m4_review.md) | M4-A experiment matrix, findings M4-R01..R16 and closure evidence |
+| [docs/m4_final_report.md](docs/m4_final_report.md) | Final M4-A revision report: resolved points, human decisions and limitations |
+| [docs/profiles.md](docs/profiles.md) | Candidate CPU profiles (Eco, Balanced, Quality Lite, Quality, Benchmark) |
+| [docs/host_target_r9700.md](docs/host_target_r9700.md) | Reproducible CPU-first procedure for the 9900X/R9700 target host |
 | [docs/benchmarks/m4.md](docs/benchmarks/m4.md) | M4 benchmark report (M4-A results) |
 | [docs/benchmarks/m4/natural_tech_README.md](docs/benchmarks/m4/natural_tech_README.md) | 60-clip CC0 natural technical corpus, pending human validation |
+| [docs/benchmarks/m4/tech_conversation_README.md](docs/benchmarks/m4/tech_conversation_README.md) | 30-clip real technical conversation set (CC BY-SA), ASR-draft references pending validation |
 | [docs/benchmarks/m4/dataset_README.md](docs/benchmarks/m4/dataset_README.md) | Reproducible 40-clip FLEURS es_419 evaluation subset |
 | [docs/benchmarks/m4/synthetic_tech_README.md](docs/benchmarks/m4/synthetic_tech_README.md) | Labelled synthetic Spanish technical complement (not Q-14 natural data) |
 | [docs/openapi.json](docs/openapi.json) | Versioned OpenAPI 3.1 document |

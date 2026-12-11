@@ -1,0 +1,24 @@
+{
+  "generated_at": "2026-12-11T08:47:18.468709+00:00",
+  "source": {
+    "page": "https://archive.org/details/BricolabsPodcast",
+    "url": "https://archive.org/download/BricolabsPodcast/07%20-%20Especial%20tecnolog%C3%ADa%20LoRa%20y%20LoRaWAN%20con%20Alex.mp3",
+    "sha256": "a765fe0b872cc5e05d3f2b51031e41624906f3a22f3e8d9164cb8deb46d2232e",
+    "episode": "Bricolabs Podcast #07 — LoRa y LoRaWAN",
+    "license": "CC-BY-SA-4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "attribution": "Bricolabs Podcast #07, 'Especial tecnología LoRa y LoRaWAN con Alex TC' (2019-08-04). Hosts: @caligari_pub, @SantiRey_TICs, @pepdiz. Guest: Alex TC. Producer: Jorge Lama (@raivenra). CC BY-SA 4.0. Excerpts edited for length."
+  },
+  "clips": 30,
+  "total_duration_s": 360.0,
+  "categories": {
+    "networking": 30
+  },
+  "reference_status": "pending_human_validation_model_draft",
+  "limitations": [
+    "References are model drafts, not human transcripts.",
+    "Excerpts are conversational and may contain crosstalk, laughter and music.",
+    "Not gold: do not use for quality claims before human review.",
+    "Audio stays outside the repository; only the manifest and hashes are versioned."
+  ]
+}

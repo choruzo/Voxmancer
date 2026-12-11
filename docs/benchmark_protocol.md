@@ -465,3 +465,69 @@ Estas reglas son obligatorias para cualquier resultado de M4 en adelante.
   espacio recuperable, pero no sustituyen al cociente por job.
 - El antiguo tope de 5 MiB sobre DB+WAL queda como comprobación informativa: el
   crecimiento legítimo de filas no es una fuga.
+
+### 19.5. Crecimiento de RSS de la API (M4-R11)
+
+- Un RSS creciente no es una fuga por sí mismo. Se separa **escalón único** de
+  **crecimiento monótono**: se comparan ventanas de carga y reposo y se reporta el
+  delta entre el final de reposo de la primera y la última ventana.
+- Se mide con un probe opt-in en el proceso de la API: RSS/PSS/`Private_Dirty`/
+  `Anonymous`, hilos, fds, `tracemalloc` (actual y pico), GC, tareas asyncio y los
+  mapas de vida larga. El probe está desactivado por defecto, no expone HTTP y no se
+  incluye en producción.
+- **Prohibido** añadir `gc.collect()` periódico como «arreglo» antes de identificar la
+  causa. El probe observa; no muta el recolector.
+- Si `tracemalloc` crece >1 MiB entre ventanas de reposo, se atribuye por
+  fichero:línea. Si RSS/`Private_Dirty` crecen mientras `tracemalloc` está plano, se
+  reporta como memoria no-Python (asignador, hilos, cachés) y se busca el conjunto de
+  procesos. Si el RSS vuelve a una meseta o cae en reposo, se describe como reutilizable
+  y acotado, sin cambiar el umbral original del soak.
+
+### 19.6. Conjuntos de procesos en observabilidad (M4-R12)
+
+- `inference_rss_bytes` cuenta **solo** los hijos de inferencia registrados.
+- `pipeline_rss_bytes` cuenta todos los descendientes de la API; `ffmpeg_rss_bytes`
+  separa `ffmpeg`/`ffprobe`; `process_rss_bytes` es la API.
+- El observador independiente clasifica por `comm` y compara **el mismo conjunto**:
+  motor con motor, pipeline con pipeline, ffmpeg con ffmpeg, API con API. Nunca se
+  compara el motor registrado contra un árbol que incluye `ffmpeg`.
+- Las ventanas deben ser comparables (misma cadencia, alineación declarada). Un
+  proceso de vida corta que aparece en un solo lado se reporta como diferencia de
+  ventana, no como error de la métrica.
+
+### 19.7. Hilos (M4-R14)
+
+- No basta con leer el flag: se registra el número real de hilos y la CPU por hilo
+  desde `/proc/<pid>/task/<tid>/stat`.
+- Se prueba con audio corto y largo, y se registran los runtimes enlazados
+  (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, overrides del backend) por proceso.
+- Si el flag no cambia los hilos calientes ni los cores, la conclusión es
+  «sin efecto medible»; la causa (build, backend, runtime o hardware) se deja abierta
+  si no se puede determinar. No se tocan afinidades, gobernadores ni configuración
+  global.
+
+### 19.8. Fronteras de RTF (M4-R13)
+
+- `RTF de motor` = tiempo de la llamada al modelo, sin carga de pesos. Es la única
+  RTF que se compara entre motores.
+- `RTF de pared por job` incluye lo que el runtime haga en cada job; en un CLI con
+  carga por job no es comparable con un motor residente.
+- Se publica también `RTF e2e del primer job` = carga + primera llamada, y el tiempo
+  de pared absoluto. Nunca se presenta una media sin la frontera.
+
+### 19.9. Corpus y validación humana (M4-R15)
+
+- Las referencias de un corpus nuevo no se validan automáticamente. Un borrador de
+  ASR se marca `pending_human_validation_model_draft` y no se usa para WER/CER.
+- La revisión humana es explícita (aprobar/corregir/rechazar) y produce un manifiesto
+  nuevo con `reference_status=human_validated` o `rejected`.
+- Un conjunto de conversación real no se sustituye por TTS ni por lectura general.
+  Common Voice sigue siendo lectura; la conversación técnica se documenta aparte.
+- Q-14 no se cierra hasta que el propietario revise las referencias.
+
+### 19.10. Separación de hosts (M4-R16)
+
+- Cada ejecución lleva `host_id`; los resultados de hosts distintos no se promedian.
+- En un host nuevo: fingerprint → baseline CPU-only → AVX-512/build → ROCm/Vulkan.
+- Una GPU detectada no es aceleración validada. `gpu_acceleration_validated` solo
+  cambia con una ejecución M4-B en ese host, build, modelo y dispositivo.

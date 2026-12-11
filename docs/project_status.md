@@ -195,25 +195,29 @@ Plan experimental y criterios: [docs/m4_plan.md](m4_plan.md). Método:
 | Subtarea | Estado | Evidencia |
 |---|---|---|
 | M4.0 Diseño experimental | ✅ | hipótesis, variables, registro M4-E01..E10, manifiesto, fingerprint |
-| M4.1 Observabilidad avanzada | ✅ | sistema, fases, RTF ponderado, RTFx, GPU no disponible honesta, tests |
+| M4.1 Observabilidad avanzada | ✅ | sistema, fases, RTF ponderado, RTFx, GPU no disponible honesta; contraste independiente 13/13 (motor/pipeline separados, `ffmpeg` no disponible) |
 | M4.2 Benchmark modelos/cuantizaciones | ✅ | Nano F16/Q8_0/Q4_K, 2B Q4_K/Q8_0 y Whisper turbo int8 sobre 40 FLEURS + 30 sintéticos + 60 naturales; IC bootstrap y RSS por ejecución |
-| M4.3 Dataset técnico español (Q-14) | 🔄 | FLEURS 40 + sintético 30 + natural 60 (CC0, pendiente de validación humana); Q-14 no cerrada |
+| M4.3 Dataset técnico español (Q-14) | 🔄 | FLEURS 40 + sintético 30 + natural 60 (CC0) + conversación real 30 extractos (CC BY-SA, borradores ASR); procedimiento de revisión listo; Q-14 no cerrada |
 | M4.4 Concurrencia y recursos | ✅ | 12 configuraciones × 5 reps: 420 jobs, 0 fallos; escala hasta 4 jobs, hilos sin efecto, codo práctico en 2 |
 | M4.5 Motores persistentes | ✅ | Servidor `--server` **sí existe** y se midió; no conserva cancelación/timeout/métricas → ADR 0015 mantiene CLI |
-| M4.6 Perfiles de ejecución | ✅ | Eco/Balanced/Performance separables por concurrencia; cuantización independiente; recomendación específica del 7730U |
+| M4.6 Perfiles de ejecución | ✅ | Eco/Balanced/Quality Lite/Quality/Benchmark en `deploy/profiles/`; modelo, quant, hilos y concurrencia independientes; default sin cambiar |
 | M4.7 Dashboard y frontend | ✅ | Player Range con token de un solo job (ADR 0014), histórico persistente separado de retenido, lease acceso/borrado, RTF aritmético y ponderado etiquetados |
-| M4.8 Validación prolongada | ✅ | soak 2 h: 4 756 jobs, 0 fallos, DB 10,8 KiB/job, WAL 0 tras checkpoint, integridad/retención OK; `stable=False` solo por RSS de API con meseta; recuperación y fallos/timeouts verificados |
+| M4.8 Validación prolongada | ✅ | soak 2 h: 4 756 jobs, 0 fallos, DB 10,8 KiB/job, WAL 0 tras checkpoint, integridad/retención OK; `stable=False` solo por RSS de API; investigación posterior: escalón temprano + meseta, `tracemalloc` plano, sin fuga lineal; recuperación y fallos/timeouts verificados |
+| M4.9 Revisión final M4-A | 🔄 | RSS investigado, observabilidad corregida, hilos caracterizados, RTF acotado, 2B Q4_K natural, perfiles y host objetivo; pendiente aprobación del propietario |
 | M4-B GPU/hardware objetivo | ⏸️ | bloqueado por hardware; ADR 0012 listo |
 
-**Estado:** M4-A ejecutado con evidencia real y **no publicado**. Resumen:
+**Estado:** M4-A ejecutado con evidencia real, publicado en la rama
+`feat/m4-a-evidence` y **pendiente de aprobación**; no hay PR. Resumen:
 40 FLEURS + 30 técnicos sintéticos + 60 naturales; Nano F16/Q8_0/Q4_K, 2B Q4_K/Q8_0 y
 Whisper turbo int8; 420 jobs de concurrencia; contraste independiente de observabilidad;
 soak de 2 h; recuperación tras crash; fallos y timeouts inyectados. **Resultados
 principales:** Q4_K no es inferior en WER en los tres conjuntos y ahorra ~42 % de RSS,
 pero la no inferioridad de términos en el natural es inconclusa; el 2B mejora en el
-dominio técnico y no en FLEURS; el flag `--threads` no tiene efecto medible; el RSS de
-inferencia de la API no coincide con un observador independiente (deuda M4-R07); 2B F16
-y Transformers Whisper no son viables en 11 GiB. Informe completo:
+dominio técnico y no en FLEURS; el flag `--threads` no controla la paralelización real (4 hilos fijos del backend); el
+RSS de la API hace un escalón temprano y una meseta, sin fuga Python; la observabilidad
+separa motor, pipeline y ffmpeg y pasa 13/13; 2B F16 y Transformers Whisper no son
+viables en 11 GiB. Queda la validación humana de corpus, la aprobación del perfil
+Balanced y el hardware para M4-B. Informe completo:
 [docs/m4_review.md](m4_review.md).
 
 ## 8. Bloqueos
@@ -225,8 +229,8 @@ y Transformers Whisper no son viables en 11 GiB. Informe completo:
 | Corpus natural sin validación humana | Q-14/D-02/M4-AC06 no pueden cerrarse | Propietario |
 | 2B F16 no viable en 11 GiB | Comparación F16 del 2B no medible | M4-B / hardware futuro |
 | Transformers Whisper no viable | Fila S9 bloqueada en este host | M4-B / hardware futuro |
-| RSS de API en el soak | `stable=False` por +26,3 % con meseta; sin fuga lineal demostrada | Revisar criterio RSS en M7 |
-| RSS de inferencia de la API no contrasta | M4-R07 parcialmente abierto | M4-A revisión / M7 |
+| RSS de API en el soak | `stable=False` por +26,3 % con meseta; investigado como escalón/allocator, sin fuga Python; criterio a revisar en M7 | M7 |
+| Host objetivo no disponible | Sin baseline 9900X/R9700 ni GPU | Propietario (cuando exista) |
 
 ## 9. Evidencias consultadas
 
@@ -274,3 +278,10 @@ y Transformers Whisper no son viables en 11 GiB. Informe completo:
 | 2026-12-11 | M4.7: token de reproducción de audio (ADR 0014), histórico persistente, lease acceso/borrado y player con Range; 82 tests API + 39 web. |
 | 2026-12-11 | M4-E09: recuperación tras crash (2 jobs fallidos, nuevo job completado, integridad OK, 0 huérfanos) y fallos/timeouts inyectados (67+34) sin caída del servicio. |
 | 2026-12-11 | M4-E09 soak 2 h: 4 756 jobs, 3 566 completados, 1 190 cancelados, 0 fallos; DB 10 805 B/job, WAL 0 tras checkpoint, integridad y retención OK; `stable=False` solo por RSS de API (+26,3 %, meseta desde el minuto 90). |
+| 2026-12-11 | Revisión final M4-A: probe de memoria opt-in y prueba carga/reposo. RSS de API: escalón +21,9 MiB y meseta; +1,28 MiB entre reposos, `tracemalloc` +1,8 KiB, mapas del manager a 0. Sin fuga lineal; `stable=False` se conserva. |
+| 2026-12-11 | Observabilidad corregida: `inference_rss_bytes` (motor), `pipeline_rss_bytes` (descendientes), `ffmpeg_rss_bytes`, `process_rss_bytes`; contraste independiente 13/13, `ffmpeg` no disponible por vida corta. |
+| 2026-12-11 | Hilos: clip de 128,8 s, `--threads` 1/2/4/8 → 8,72–8,96 s, 4,43–4,46 cores, 4 hilos calientes fijos; OMP/OpenBLAS no lo cambian. Causa exacta abierta; no se tocó el host. |
+| 2026-12-11 | 2B Q4_K en natural: 0,45 % WER, 0,28 % CER, 98,84 % `term_recall`, 2 431 MiB; no inferior a 2B Q8_0 y mejor que Nano. Se corrige el signo de `term_recall` (tasa de fallo; natural +1,16 pp = recall −1,16 pp, inconcluso). |
+| 2026-12-11 | Perfiles candidatos Eco/Balanced/Quality Lite/Quality/Benchmark en `deploy/profiles/` + validador; default sin cambiar. Host objetivo documentado con baseline CPU-only y separación por `host_id`; sin mediciones del 9900X/R9700. |
+| 2026-12-11 | Q-14: procedimiento de revisión humana y conjunto de conversación técnica real (30 extractos de 12 s, Bricolabs #07, CC BY-SA 4.0) con referencias borrador ASR; no es oro. |
+| 2026-12-11 | Gates finales: 417 backend passed / 8 skipped, 40 web, ruff/format/mypy/Alembic limpios. M4-A pendiente de aprobación; M4-B bloqueado. |
