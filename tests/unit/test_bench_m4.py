@@ -134,6 +134,7 @@ def make_config(
         "seed": 7,
         "out": tmp_path / "out",
         "run_id": "2026-01-01T00-00-00Z",
+        "cold_probe": False,
     }
     values.update(overrides)
     return m4.RunConfig(**values)
@@ -230,14 +231,18 @@ def test_warmups_are_discarded_and_reps_recorded(tmp_path: Path) -> None:
     assert len(fake.calls) == 3  # 1 warmup + 2 measured
     records = read_jsonl(run_dir_for(cfg) / "results.jsonl")
     assert [record["rep"] for record in records] == [1, 2]
-    assert [record["run_kind"] for record in records] == ["cold", "cold"]
+    assert [record["run_kind"] for record in records] == [
+        "warm_page_cache_uncontrolled",
+        "warm_page_cache_uncontrolled",
+    ]
     assert all(record["text"] == "hola mundo" for record in records)
-    assert records[0]["cold_start_s"] is not None
-    assert records[1]["cold_start_s"] is not None
+    assert records[0]["cold_start_s"] is None
+    assert records[1]["cold_start_s"] is None
     assert records[0]["process_time_s"] == 1.5
     assert records[0]["wall_time_s"] == 2.0
     assert records[0]["rtf"] == pytest.approx(0.25)
-    assert records[0]["run_kind"] == "cold"
+    assert records[0]["model_resident"] is False
+    assert records[0]["page_cache_controlled"] is False
 
 
 def test_failed_clip_is_recorded_and_run_continues(tmp_path: Path) -> None:
@@ -286,7 +291,8 @@ def test_resume_skips_completed_pairs(tmp_path: Path) -> None:
 
     resume_cfg = make_config(tmp_path, manifest, audio_root, warmups=1, reps=2, resume=True)
     m4.run_experiment(resume_cfg, engine_factory=lambda: fake)
-    assert len(calls) == 3  # no new engine calls
+    # A resume re-runs the run-level warm-up but records no new measured rep.
+    assert len(calls) == 4
     assert read_jsonl(run_dir_for(cfg) / "results.jsonl") == first
 
 
@@ -446,3 +452,123 @@ def test_limit_restricts_the_clip_subset(tmp_path: Path) -> None:
     m4.run_experiment(cfg, engine_factory=lambda: fake)
     records = read_jsonl(run_dir_for(cfg) / "results.jsonl")
     assert [record["clip_id"] for record in records] == ["c1"]
+
+
+# --------------------------------------------------------------------------- #
+# M4-R01 / M4-R02 / M4-R06 methodology tests
+# --------------------------------------------------------------------------- #
+
+
+def test_non_inferiority_verdicts() -> None:
+    below = {"point": 0.002, "ci_low": 0.0005, "ci_high": 0.004, "paired_clips": 40}
+    verdict = m4.non_inferiority(below, margin_pp=0.5, metric="wer")
+    assert verdict["conclusion"] == "non_inferior"
+
+    above = {"point": 0.02, "ci_low": 0.012, "ci_high": 0.03, "paired_clips": 40}
+    verdict = m4.non_inferiority(above, margin_pp=0.5, metric="wer")
+    assert verdict["conclusion"] == "inferior"
+
+    straddle = {"point": 0.004, "ci_low": -0.001, "ci_high": 0.009, "paired_clips": 40}
+    verdict = m4.non_inferiority(straddle, margin_pp=0.5, metric="wer")
+    assert verdict["conclusion"] == "inconclusive"
+
+    empty = {"point": None, "ci_low": None, "ci_high": None, "paired_clips": 0}
+    verdict = m4.non_inferiority(empty, margin_pp=0.5, metric="wer")
+    assert verdict["conclusion"] == "inconclusive"
+    assert verdict["reason"] == "no paired CI available"
+
+
+def test_score_clip_counts_terms() -> None:
+    sample = m4.score_clip(
+        "c1",
+        "hola mundo y la api",
+        "hola mundo y la api",
+        ["mundo", "api", "docker"],
+    )
+    assert sample.term_expected == 3
+    assert sample.term_missed == 1
+    missing = m4.score_clip("c2", "hola", "adios", ["hola"])
+    assert missing.term_expected == 1
+    assert missing.term_missed == 1
+
+
+def test_term_recall_in_summary(tmp_path: Path) -> None:
+    audio_root = tmp_path / "dataset"
+    (audio_root / "clips").mkdir(parents=True)
+    payload = b"audio"
+    (audio_root / "clips" / "c1.wav").write_bytes(payload)
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text(
+        json.dumps(
+            {
+                "clip_id": "c1",
+                "audio_path": "clips/c1.wav",
+                "audio_sha256": hashlib.sha256(payload).hexdigest(),
+                "duration_s": 6.0,
+                "reference": "hola mundo y la api",
+                "terms": ["mundo", "api"],
+                "license": "CC-BY-4.0",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    cfg = make_config(tmp_path, manifest, audio_root, warmups=0, reps=1, cold_probe=False)
+    fake = FakeEngine(warmup_text="hola mundo y la api", measured_text="hola mundo y la api")
+    assert m4.run_experiment(cfg, engine_factory=lambda: fake) == 0
+    records = read_jsonl(run_dir_for(cfg) / "results.jsonl")
+    assert records[0]["term_recall"] == 1.0
+    summary = json.loads((run_dir_for(cfg) / "summary.json").read_text(encoding="utf-8"))
+    assert summary["term_recall_micro"] == 1.0
+    assert summary["term_miss_ci"]["point"] == 0.0
+
+
+def test_cold_probe_is_labelled_uncontrolled(tmp_path: Path) -> None:
+    manifest, audio_root = write_dataset(tmp_path, [("c1", "hola mundo", 6.0)])
+    cfg = make_config(tmp_path, manifest, audio_root, warmups=0, reps=1, cold_probe=True)
+    fake = FakeEngine()
+    assert m4.run_experiment(cfg, engine_factory=lambda: fake) == 0
+    probe = json.loads((run_dir_for(cfg) / "cold_probe.json").read_text(encoding="utf-8"))
+    assert probe["run_kind"] == "cold_uncontrolled"
+    assert probe["page_cache_controlled"] is False
+    assert probe["page_cache_state"] == "cold_uncontrolled"
+    assert "not a cold-cache measurement" in probe["caveat"]
+    assert len(fake.calls) == 2  # one probe + one measured rep
+
+
+def test_rss_measurement_is_per_run_not_cumulative(tmp_path: Path, monkeypatch: Any) -> None:
+    manifest, audio_root = write_dataset(tmp_path, [("c1", "hola mundo", 6.0)])
+    cfg = make_config(tmp_path, manifest, audio_root, warmups=0, reps=2, cold_probe=False)
+
+    class Sampling:
+        def __init__(self, peak: int) -> None:
+            self.peak_rss_bytes = peak
+            self.peak_pss_bytes = None
+            self.root_peak_hwm_bytes = None
+            self.baseline_rss_bytes = None
+            self.peak_inference_rss_bytes = None
+            self.method = "proc-tree-sampler"
+
+        def as_dict(self) -> dict[str, Any]:
+            return {
+                "method": self.method,
+                "peak_rss_bytes": self.peak_rss_bytes,
+                "peak_pss_bytes": self.peak_pss_bytes,
+                "root_peak_hwm_bytes": self.root_peak_hwm_bytes,
+                "baseline_rss_bytes": self.baseline_rss_bytes,
+                "peak_inference_rss_bytes": self.peak_inference_rss_bytes,
+            }
+
+    peaks = iter([1_000_000_000, 2_000_000_000])
+
+    def fake_stop(self: Any) -> Any:  # noqa: ANN001
+        return Sampling(next(peaks))
+
+    monkeypatch.setattr(m4.ProcessTreeSampler, "stop", fake_stop)
+    fake = FakeEngine()
+    assert m4.run_experiment(cfg, engine_factory=lambda: fake) == 0
+    records = read_jsonl(run_dir_for(cfg) / "results.jsonl")
+    assert records[0]["peak_rss_bytes"] == 1_000_000_000
+    assert records[1]["peak_rss_bytes"] == 2_000_000_000
+    assert records[0]["rss_sampling"]["method"] == "proc-tree-sampler"
+    assert records[0]["child_peak_rss_crosscheck_bytes"] is not None

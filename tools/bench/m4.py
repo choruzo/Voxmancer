@@ -69,10 +69,12 @@ REPO_ROOT = BENCH_DIR.parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 sys.path.insert(0, str(BENCH_DIR))
 
+from procmon import MEMORY_FLOOR_MIB, MemoryGuard, ProcessTreeSampler  # noqa: E402
 from run import cpu_model, mem_total_gib, percentile  # noqa: E402
 from scoring import cer as score_cer  # noqa: E402
 from scoring import edit_distance, normalize  # noqa: E402
 from scoring import wer as score_wer  # noqa: E402
+from term_recall import clip_recall  # noqa: E402
 
 from voxmancer.audio.probe import sha256_file  # noqa: E402
 from voxmancer.engines.crispasr import CrispAsrEngine  # noqa: E402
@@ -124,6 +126,13 @@ class RunConfig:
     transcript_mode: str = "verbatim"
     run_id: str | None = None
     compare: Path | None = None
+    engine: str = "crispasr"
+    dtype: str = "float32"
+    min_free_mib: float = MEMORY_FLOOR_MIB
+    rss_interval_s: float = 0.05
+    ni_wer_margin_pp: float = 0.5
+    ni_term_margin_pp: float = 2.0
+    cold_probe: bool = True
 
 
 @dataclass(frozen=True)
@@ -135,6 +144,8 @@ class ScoreSample:
     ref_tokens: int
     char_errors: int
     ref_chars: int
+    term_missed: int = 0
+    term_expected: int = 0
 
 
 # --------------------------------------------------------------------------- #
@@ -282,8 +293,13 @@ def gpu_fingerprint() -> list[dict[str, Any]]:
     return [payload]
 
 
-def child_peak_rss_bytes() -> int:
-    """Max RSS of any engine child so far, in bytes (Linux reports KiB)."""
+def child_peak_rss_crosscheck_bytes() -> int:
+    """Legacy cumulative max RSS of any reaped child, bytes (Linux KiB).
+
+    Kept only as a cross-check. It is NOT a per-run measurement: it is a
+    high-water mark across every child the benchmark process ever reaped, so it
+    must never be attached to an individual run. M4-R02 replaced its use.
+    """
     usage = resource.getrusage(resource.RUSAGE_CHILDREN)
     return int(usage.ru_maxrss) * 1024
 
@@ -337,10 +353,14 @@ def build_fingerprint(
             "version": _safe_version(engine),
             "binary_sha256": _safe_sha256(getattr(engine, "binary", None)),
             "threads": cfg.threads,
+            "process_mode": getattr(engine, "process_mode", "subprocess"),
+            "load_seconds": getattr(engine, "last_load_seconds", None),
+            "model_format": getattr(engine, "model_format", None),
             "flags": {
                 "language": cfg.language,
                 "transcript_mode": cfg.transcript_mode,
                 "timeout_s": cfg.timeout_s,
+                "dtype": cfg.dtype,
             },
         },
         "model": {
@@ -390,9 +410,10 @@ def build_experiment_manifest(
             "audio_seconds": round(sum(float(c["duration_s"]) for c in clips), 3),
         },
         "variables": {
-            "engine": "crispasr-cli",
+            "engine": cfg.engine,
             "model": cfg.model_label,
             "quant": cfg.quant,
+            "dtype": cfg.dtype,
             "threads": cfg.threads,
             "language": cfg.language,
             "concurrency": 1,
@@ -403,12 +424,21 @@ def build_experiment_manifest(
             "no_other_jobs": True,
             "governor_recorded": _read_governor() is not None,
             "loadavg_max": None,
+            "min_free_mib": cfg.min_free_mib,
+            "rss_sampling_interval_s": cfg.rss_interval_s,
+            "rss_method": "per-run-process-tree-sampler",
+            "page_cache_controlled": False,
         },
         "seed": cfg.seed,
         "bootstrap": {"resamples": cfg.bootstrap, "ci": CI_LEVEL, "paired_by": "clip"},
+        "non_inferiority": {
+            "wer_margin_pp": cfg.ni_wer_margin_pp,
+            "term_miss_margin_pp": cfg.ni_term_margin_pp,
+        },
         "warmup": cfg.warmups,
         "reps": cfg.reps,
-        "run_kind": ["cold"],
+        "run_kind": ["cold_uncontrolled_probe", "warm_page_cache_uncontrolled"],
+        "cold_probe": cfg.cold_probe,
         "order": "clip-major",
         "outputs": {
             "results": "results.jsonl",
@@ -425,7 +455,12 @@ def build_experiment_manifest(
 # --------------------------------------------------------------------------- #
 
 
-def score_clip(clip_id: str, reference: str, hypothesis: str) -> ScoreSample:
+def score_clip(
+    clip_id: str,
+    reference: str,
+    hypothesis: str,
+    terms: list[str] | None = None,
+) -> ScoreSample:
     """Per-clip error counts using the shared benchmark normalizer."""
     ref_tokens = normalize(reference).split()
     hyp_tokens = normalize(hypothesis).split()
@@ -433,12 +468,15 @@ def score_clip(clip_id: str, reference: str, hypothesis: str) -> ScoreSample:
     hyp_chars = normalize(hypothesis).replace(" ", "")
     errors = edit_distance(ref_tokens, hyp_tokens) if ref_tokens else 0
     char_errors = edit_distance(ref_chars, hyp_chars) if ref_chars else 0
+    present, expected, _, _ = clip_recall(terms or [], hypothesis)
     return ScoreSample(
         clip_id=clip_id,
         errors=errors,
         ref_tokens=len(ref_tokens),
         char_errors=char_errors,
         ref_chars=len(ref_chars),
+        term_missed=max(0, expected - present),
+        term_expected=expected,
     )
 
 
@@ -451,7 +489,12 @@ def score_samples(records: list[dict[str, Any]]) -> list[ScoreSample]:
         clip_id = str(record["clip_id"])
         first_ok.setdefault(clip_id, record)
     return [
-        score_clip(clip_id, record.get("reference") or "", record.get("text") or "")
+        score_clip(
+            clip_id,
+            record.get("reference") or "",
+            record.get("text") or "",
+            record.get("terms") or [],
+        )
         for clip_id, record in sorted(first_ok.items())
     ]
 
@@ -506,6 +549,17 @@ def bootstrap_ci(
     }
 
 
+def _sample_errors_units(sample: ScoreSample, errors_attr: str, units_attr: str) -> tuple[int, int]:
+    """Return (errors, units) for the requested metric of one sample."""
+    if errors_attr == "errors":
+        return sample.errors, sample.ref_tokens
+    if errors_attr == "char_errors":
+        return sample.char_errors, sample.ref_chars
+    if errors_attr == "term_missed":
+        return sample.term_missed, sample.term_expected
+    return int(getattr(sample, errors_attr)), int(getattr(sample, units_attr))
+
+
 def paired_bootstrap(
     samples_a: list[ScoreSample],
     samples_b: list[ScoreSample],
@@ -518,32 +572,35 @@ def paired_bootstrap(
     """Paired (clip-matched) bootstrap of the difference A - B.
 
     A positive difference means A has the higher error rate (worse). If the CI
-    includes zero, no difference is claimed.
+    includes zero, no difference is claimed. This is a difference test; it does
+    not by itself prove equivalence (see ``non_inferiority``).
     """
     by_clip_b = {s.clip_id: s for s in samples_b}
     pairs = [(s, by_clip_b[s.clip_id]) for s in samples_a if s.clip_id in by_clip_b]
     all_clip_ids = {s.clip_id for s in samples_a} | {s.clip_id for s in samples_b}
+    metric = {
+        "errors": "wer",
+        "char_errors": "cer",
+        "term_missed": "term_miss_rate",
+    }.get(errors_attr, errors_attr)
     result: dict[str, Any] = {
         "paired_clips": len(pairs),
         "unpaired_clips": len(all_clip_ids) - len(pairs),
         "resamples": resamples,
         "ci_level": CI_LEVEL,
         "difference": "A_minus_B",
-        "error_metric": "wer" if errors_attr == "errors" else "cer",
+        "error_metric": metric,
     }
     if len(pairs) < 2 or resamples <= 0:
         result.update({"point": None, "mean": None, "ci_low": None, "ci_high": None})
         result["conclusion"] = "sin diferencia demostrable"
         return result
-    errors_a = [p[0].errors for p in pairs]
-    units_a = [p[0].ref_tokens for p in pairs]
-    errors_b = [p[1].errors for p in pairs]
-    units_b = [p[1].ref_tokens for p in pairs]
-    if errors_attr == "char_errors":
-        errors_a = [p[0].char_errors for p in pairs]
-        units_a = [p[0].ref_chars for p in pairs]
-        errors_b = [p[1].char_errors for p in pairs]
-        units_b = [p[1].ref_chars for p in pairs]
+    values_a = [_sample_errors_units(p[0], errors_attr, units_attr) for p in pairs]
+    values_b = [_sample_errors_units(p[1], errors_attr, units_attr) for p in pairs]
+    errors_a = [v[0] for v in values_a]
+    units_a = [v[1] for v in values_a]
+    errors_b = [v[0] for v in values_b]
+    units_b = [v[1] for v in values_b]
     count = len(pairs)
     differences: list[float] = []
     for _ in range(resamples):
@@ -575,6 +632,55 @@ def paired_bootstrap(
     return result
 
 
+def non_inferiority(
+    comparison: dict[str, Any],
+    *,
+    margin_pp: float,
+    metric: str,
+) -> dict[str, Any]:
+    """Judge a paired difference A - B against a pre-declared margin.
+
+    ``margin_pp`` is in percentage points (0.5 pp -> 0.005). Higher differences
+    mean A is worse (WER, missed terms). The rule is deliberately conservative:
+
+    - ``non_inferior`` only when the whole 95 % paired CI lies below the margin.
+    - ``inferior`` only when the whole CI lies above the margin.
+    - ``inconclusive`` otherwise (including a CI that straddles the margin).
+
+    A non-significant difference test is NOT equivalence; this function is the
+    one that decides non-inferiority.
+    """
+    margin = margin_pp / 100.0
+    low = comparison.get("ci_low")
+    high = comparison.get("ci_high")
+    point = comparison.get("point")
+    payload: dict[str, Any] = {
+        "metric": metric,
+        "margin_pp": margin_pp,
+        "margin_absolute": margin,
+        "difference": "A_minus_B",
+        "ci_low": low,
+        "ci_high": high,
+        "point": point,
+        "ci_level": CI_LEVEL,
+        "paired_clips": comparison.get("paired_clips"),
+    }
+    if low is None or high is None:
+        payload["conclusion"] = "inconclusive"
+        payload["reason"] = "no paired CI available"
+        return payload
+    if high < margin:
+        payload["conclusion"] = "non_inferior"
+        payload["reason"] = "the whole CI is below the non-inferiority margin"
+    elif low > margin:
+        payload["conclusion"] = "inferior"
+        payload["reason"] = "the whole CI is above the non-inferiority margin"
+    else:
+        payload["conclusion"] = "inconclusive"
+        payload["reason"] = "the CI straddles the non-inferiority margin"
+    return payload
+
+
 # --------------------------------------------------------------------------- #
 # Measurement
 # --------------------------------------------------------------------------- #
@@ -588,14 +694,21 @@ def _base_record(
     clip: dict[str, Any],
     rep: int,
     audio_sha256: str | None,
+    run_kind: str = "warm_page_cache_uncontrolled",
+    page_cache_state: str = "warm_uncontrolled",
 ) -> dict[str, Any]:
+    process_mode = str(engine_meta.get("process_mode") or "subprocess")
     return {
         "experiment_id": cfg.experiment_id,
         "run_id": run_id,
         "system": cfg.system,
         "clip_id": clip["clip_id"],
         "rep": rep,
-        "run_kind": "cold",
+        "run_kind": run_kind,
+        "process_kind": ("fresh_process" if process_mode == "subprocess" else "resident_process"),
+        "model_resident": process_mode == "in_process",
+        "page_cache_controlled": False,
+        "page_cache_state": page_cache_state,
         "seed": cfg.seed,
         "engine": engine_meta["id"],
         "engine_version": engine_meta["version"],
@@ -608,11 +721,17 @@ def _base_record(
         "audio_duration_s": None,
         "process_time_s": None,
         "wall_time_s": None,
-        "load_time_s": None,
+        "load_time_s": engine_meta.get("load_seconds"),
+        "load_time_reason": (
+            None
+            if engine_meta.get("load_seconds") is not None
+            else "cli reloads weights per job; not separable without a persistent engine"
+        ),
         "cold_start_s": None,
+        "startup_overhead_s": None,
         "phase_s": {
             "preprocessing": None,
-            "model_load": None,
+            "model_load": engine_meta.get("load_seconds"),
             "inference": None,
             "postprocessing": None,
         },
@@ -620,9 +739,18 @@ def _base_record(
         "rtfx": None,
         "ttfs_s": None,
         "peak_rss_bytes": None,
+        "peak_pss_bytes": None,
+        "root_peak_hwm_bytes": None,
+        "baseline_rss_bytes": None,
+        "peak_inference_rss_bytes": None,
+        "min_mem_available_bytes": None,
+        "rss_sampling": None,
+        "memory_guard": None,
+        "child_peak_rss_crosscheck_bytes": None,
         "energy_j": None,
         "text": None,
         "reference": clip.get("reference") or clip.get("reference_raw") or "",
+        "terms": list(clip.get("terms") or []),
         "wer": None,
         "cer": None,
         "term_recall": None,
@@ -645,6 +773,8 @@ def _measure(
     audio_sha256: str,
     rep: int,
     cancel_event: Event,
+    run_kind: str = "warm_page_cache_uncontrolled",
+    page_cache_state: str = "warm_uncontrolled",
 ) -> dict[str, Any]:
     record = _base_record(
         cfg,
@@ -653,6 +783,8 @@ def _measure(
         clip=clip,
         rep=rep,
         audio_sha256=audio_sha256,
+        run_kind=run_kind,
+        page_cache_state=page_cache_state,
     )
     request = TranscriptionRequest(
         audio_path=audio_path,
@@ -661,56 +793,91 @@ def _measure(
         transcript_mode=cfg.transcript_mode,
         word_timestamps=True,
     )
+    sampler = ProcessTreeSampler(interval_s=cfg.rss_interval_s)
+    guard = MemoryGuard(floor_mib=cfg.min_free_mib, cancel_event=cancel_event)
+    in_process = getattr(engine, "process_mode", "subprocess") == "in_process"
+    if in_process:
+        sampler.start()
+    elif hasattr(engine, "on_child_start"):
+        # Started by the adapter as soon as the child process exists.
+        engine.on_child_start = sampler.start_for_pid
     started = time.perf_counter()
+    guard.start()
     try:
         result: TranscriptionResult = engine.transcribe_controlled(
             request, cancel_event=cancel_event, timeout_s=cfg.timeout_s
         )
     except VoxmancerError as exc:
+        sampling = sampler.stop()
+        guard_state = guard.stop()
+        code = "memory_floor" if guard.tripped else exc.code
         record.update(
-            status="failed",
-            error_code=exc.code,
+            status="aborted" if guard.tripped else "failed",
+            error_code=code,
             error_reason=exc.message,
             wall_time_s=round(time.perf_counter() - started, 3),
+            rss_sampling=sampling.as_dict(),
+            memory_guard=guard_state,
         )
         return record
     except Exception as exc:  # noqa: BLE001 - B-05: one clip must not abort the manifest
+        sampling = sampler.stop()
+        guard_state = guard.stop()
         record.update(
             status="failed",
             error_code="unexpected_error",
             error_reason=f"{type(exc).__name__}: {exc}",
             wall_time_s=round(time.perf_counter() - started, 3),
+            rss_sampling=sampling.as_dict(),
+            memory_guard=guard_state,
         )
         return record
 
+    sampling = sampler.stop()
+    guard_state = guard.stop()
     engine_s = getattr(engine, "last_engine_seconds", None)
     wall_s = getattr(engine, "last_wall_seconds", None) or (time.perf_counter() - started)
     effective_s = engine_s if engine_s is not None else wall_s
     duration_s = result.duration_s or float(clip["duration_s"])
+    load_s = getattr(engine, "last_load_seconds", None)
+    overhead_s = max(0.0, wall_s - effective_s)
     notes = (
-        "each CLI call is a fresh cold process; model load is outside process_time_s; "
-        "no persistent warm mode exists; peak_rss_bytes is cumulative"
+        "fresh process after warm-ups; OS page cache is warm but uncontrolled "
+        "(cache dropping is not authorized); model weights are reloaded per job; "
+        "peak_rss_bytes is measured per run by process-tree sampling, not RUSAGE_CHILDREN"
     )
-    if engine_s is None:
+    if in_process:
         notes = (
-            "engine reported no inference timing; process_time_s is wall time and "
-            "therefore includes per-call model load; peak_rss_bytes is cumulative"
+            "resident in-process model after a single load; page cache uncontrolled; "
+            "peak_rss_bytes samples the benchmark process tree and includes the runtime"
         )
+    if engine_s is None:
+        notes += "; engine reported no inference timing, process_time_s is wall time"
     record.update(
         status="ok",
         audio_duration_s=round(duration_s, 3),
         process_time_s=round(effective_s, 3),
         wall_time_s=round(wall_s, 3),
-        cold_start_s=round(wall_s, 3),
+        cold_start_s=round(wall_s, 3) if run_kind.startswith("cold") else None,
+        startup_overhead_s=round(overhead_s, 3),
+        load_time_s=load_s,
         phase_s={
             "preprocessing": None,
-            "model_load": None,
+            "model_load": round(load_s, 3) if load_s is not None else None,
             "inference": round(engine_s, 3) if engine_s is not None else None,
             "postprocessing": None,
         },
         rtf=round(effective_s / duration_s, 4),
         rtfx=round(duration_s / effective_s, 2),
-        peak_rss_bytes=child_peak_rss_bytes(),
+        peak_rss_bytes=sampling.peak_rss_bytes,
+        peak_pss_bytes=sampling.peak_pss_bytes,
+        root_peak_hwm_bytes=sampling.root_peak_hwm_bytes,
+        baseline_rss_bytes=sampling.baseline_rss_bytes,
+        peak_inference_rss_bytes=sampling.peak_inference_rss_bytes,
+        min_mem_available_bytes=guard_state.get("min_available_bytes"),
+        rss_sampling=sampling.as_dict(),
+        memory_guard=guard_state,
+        child_peak_rss_crosscheck_bytes=child_peak_rss_crosscheck_bytes(),
         text=result.text,
         wer=None,
         cer=None,
@@ -727,6 +894,8 @@ def _measure(
     if reference:
         record["wer"] = score_wer(reference, result.text)
         record["cer"] = score_cer(reference, result.text)
+    present, expected, _, _ = clip_recall(record["terms"], result.text)
+    record["term_recall"] = round(present / expected, 4) if expected else None
     return record
 
 
@@ -775,13 +944,31 @@ def summarize(
         errors_attr="char_errors",
         units_attr="ref_chars",
     )
+    term_ci = bootstrap_ci(
+        samples,
+        resamples=cfg.bootstrap,
+        rng=bootstrap_rng,
+        errors_attr="term_missed",
+        units_attr="term_expected",
+    )
     wall_values = [r["wall_time_s"] for r in ok if r.get("wall_time_s") is not None]
     process_values = [r["process_time_s"] for r in ok if r.get("process_time_s") is not None]
+    rss_values = [r["peak_rss_bytes"] for r in ok if r.get("peak_rss_bytes") is not None]
+    pss_values = [r["peak_pss_bytes"] for r in ok if r.get("peak_pss_bytes") is not None]
+    memory_min_values = [
+        r["min_mem_available_bytes"] for r in ok if r.get("min_mem_available_bytes") is not None
+    ]
     audio_seconds = sum(r["audio_duration_s"] or 0.0 for r in ok)
     engine_seconds = sum(r["process_time_s"] or 0.0 for r in ok)
     wall_seconds = sum(wall_values)
     all_run_samples = [
-        score_clip(str(r["clip_id"]), r.get("reference") or "", r.get("text") or "") for r in ok
+        score_clip(
+            str(r["clip_id"]),
+            r.get("reference") or "",
+            r.get("text") or "",
+            r.get("terms") or [],
+        )
+        for r in ok
     ]
     failure_codes: dict[str, int] = {}
     for record in failed:
@@ -842,8 +1029,54 @@ def summarize(
         "wer_ci": wer_ci,
         "cer_micro": cer_ci["point"],
         "cer_ci": cer_ci,
+        "term_recall_micro": (
+            None if term_ci.get("point") is None else round(1.0 - float(term_ci["point"]), 4)
+        ),
+        "term_miss_ci": term_ci,
+        "term_recall_ci": (
+            None
+            if term_ci.get("ci_low") is None or term_ci.get("ci_high") is None
+            else {
+                "point": round(1.0 - float(term_ci["point"]), 4),
+                "ci_low": round(1.0 - float(term_ci["ci_high"]), 4),
+                "ci_high": round(1.0 - float(term_ci["ci_low"]), 4),
+                "ci_level": term_ci["ci_level"],
+            }
+        ),
         "wer_micro_all_runs": _round(_micro(all_run_samples, "errors", "ref_tokens"), 4),
         "cer_micro_all_runs": _round(_micro(all_run_samples, "char_errors", "ref_chars"), 4),
+        "resources": {
+            "rss_method": "per-run-process-tree-sampler",
+            "rss_interval_s": cfg.rss_interval_s,
+            "peak_rss_bytes_max": max(rss_values) if rss_values else None,
+            "peak_rss_bytes_median": _round(percentile(rss_values, 0.5), 0) if rss_values else None,
+            "peak_pss_bytes_max": max(pss_values) if pss_values else None,
+            "peak_pss_available": bool(pss_values),
+            "min_mem_available_bytes": min(memory_min_values) if memory_min_values else None,
+            "memory_guard_floor_mib": cfg.min_free_mib,
+            "memory_guard_trips": sum(
+                1 for r in records if (r.get("memory_guard") or {}).get("tripped")
+            ),
+            "child_peak_rss_crosscheck_bytes": max(
+                (
+                    r["child_peak_rss_crosscheck_bytes"]
+                    for r in ok
+                    if r.get("child_peak_rss_crosscheck_bytes") is not None
+                ),
+                default=None,
+            ),
+            "child_peak_rss_note": (
+                "RUSAGE_CHILDREN high-water mark across all reaped children; "
+                "cross-check only, never attributed to one run"
+            ),
+        },
+        "methodology": {
+            "process_mode": sorted({str(r.get("process_kind") or "unknown") for r in records}),
+            "run_kinds": sorted({str(r.get("run_kind")) for r in records if r.get("run_kind")}),
+            "page_cache_controlled": False,
+            "ni_wer_margin_pp": cfg.ni_wer_margin_pp,
+            "ni_term_margin_pp": cfg.ni_term_margin_pp,
+        },
         "percentiles": {
             "wall_s": {
                 "p50": _round(percentile(wall_values, 0.50), 3),
@@ -872,22 +1105,45 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
 
 
 def _default_engine_factory(cfg: RunConfig) -> Callable[[], Any]:
-    if cfg.binary is None or cfg.model is None:
-        raise BenchmarkError(
-            "--binary and --model are required to run the benchmark",
-            code="missing_engine_paths",
-        )
+    if cfg.engine == "crispasr":
+        if cfg.binary is None or cfg.model is None:
+            raise BenchmarkError(
+                "--binary and --model are required to run the crispasr benchmark",
+                code="missing_engine_paths",
+            )
 
-    def factory() -> Any:
-        return CrispAsrEngine(
-            binary=cfg.binary,
-            model_path=cfg.model,
-            model_id=cfg.model_label,
-            threads=cfg.threads,
-            timeout_s=cfg.timeout_s,
-        )
+        def factory() -> Any:
+            return CrispAsrEngine(
+                binary=cfg.binary,
+                model_path=cfg.model,
+                model_id=cfg.model_label,
+                threads=cfg.threads,
+                timeout_s=cfg.timeout_s,
+            )
 
-    return factory
+        return factory
+
+    if cfg.engine in ("faster-whisper", "transformers-whisper", "transformers-cohere"):
+        if cfg.model is None:
+            raise BenchmarkError(
+                "--model is required for an in-process benchmark engine",
+                code="missing_engine_paths",
+            )
+        from bench_engines import build_engine
+
+        def factory() -> Any:
+            return build_engine(
+                cfg.engine,
+                model_path=cfg.model,
+                model_id=cfg.model_label,
+                threads=cfg.threads,
+                quant=cfg.quant,
+                dtype=cfg.dtype,
+            )
+
+        return factory
+
+    raise BenchmarkError(f"unknown engine: {cfg.engine}", code="unknown_engine")
 
 
 def _engine_meta(engine: Any, cfg: RunConfig) -> dict[str, Any]:
@@ -896,6 +1152,9 @@ def _engine_meta(engine: Any, cfg: RunConfig) -> dict[str, Any]:
         "version": _safe_version(engine),
         "binary_sha256": _safe_sha256(getattr(engine, "binary", None)),
         "threads": cfg.threads,
+        "process_mode": getattr(engine, "process_mode", "subprocess"),
+        "load_seconds": getattr(engine, "last_load_seconds", None),
+        "model_format": getattr(engine, "model_format", None),
     }
 
 
@@ -974,6 +1233,68 @@ def run_experiment(
         print(f"[resume] {len(done)} pairs already recorded in {results_path}", file=out)
 
     cancel = cancel_event or Event()
+    cold_probe: dict[str, Any] | None = None
+    if cfg.cold_probe and clips:
+        first = clips[0]
+        try:
+            probe_audio, probe_sha = verify_clip_audio(first, cfg.audio_root)
+        except BenchmarkError as exc:
+            cold_probe = {
+                "status": "unavailable",
+                "error_code": exc.code,
+                "error_reason": exc.message,
+            }
+        else:
+            probe_request_started = time.perf_counter()
+            cold_probe = _measure(
+                meta_engine,
+                cfg,
+                run_id=effective_run_id,
+                engine_meta=engine_meta,
+                clip=first,
+                audio_path=probe_audio,
+                audio_sha256=probe_sha,
+                rep=0,
+                cancel_event=cancel,
+                run_kind="cold_uncontrolled",
+                page_cache_state="cold_uncontrolled",
+            )
+            cold_probe["probe_kind"] = "first_call_after_process_start"
+            cold_probe["probe_wall_s"] = round(time.perf_counter() - probe_request_started, 3)
+            cold_probe["caveat"] = (
+                "OS page cache was not controlled (dropping caches needs root and is "
+                "not authorized); this is not a cold-cache measurement"
+            )
+            if (cold_probe.get("memory_guard") or {}).get("tripped"):
+                cancel.set()
+    # Protocol v0.2: 3 discarded warm-ups per configuration, not per clip.
+    # Every CrispASR call is a fresh process, so a run-level warm-up is enough
+    # to warm the OS page cache and any in-process kernels.
+    if cfg.warmups > 0 and clips:
+        first = clips[0]
+        try:
+            warm_audio, _ = verify_clip_audio(first, cfg.audio_root)
+        except BenchmarkError:
+            warm_audio = None
+        if warm_audio is not None:
+            for warmup in range(cfg.warmups):
+                if cancel.is_set():
+                    break
+                try:
+                    meta_engine.transcribe_controlled(
+                        TranscriptionRequest(
+                            audio_path=warm_audio,
+                            model=cfg.model_label,
+                            language=None if cfg.language == "auto" else cfg.language,
+                            transcript_mode=cfg.transcript_mode,
+                            word_timestamps=True,
+                        ),
+                        cancel_event=cancel,
+                        timeout_s=cfg.timeout_s,
+                    )
+                except (VoxmancerError, OSError) as exc:
+                    print(f"warmup {warmup + 1} failed: {exc}", file=out)
+
     new_records: list[dict[str, Any]] = []
     mode = "a" if cfg.resume else "w"
     with results_path.open(mode, encoding="utf-8") as sink:
@@ -983,6 +1304,9 @@ def run_experiment(
             if not needed:
                 print(f"[skip] {clip_id}: all reps already recorded", file=out)
                 continue
+            if cancel.is_set():
+                print("[cancel] stop requested before starting a clip", file=out)
+                break
             try:
                 audio_path, audio_sha256 = verify_clip_audio(clip, cfg.audio_root)
             except BenchmarkError as exc:
@@ -1002,25 +1326,8 @@ def run_experiment(
                 print(f"[fail] {clip_id}: {exc.code}", file=out)
                 continue
 
-            engine = factory()
-            clip_meta = _engine_meta(engine, cfg)
-            if not any((clip_id, rep) in done for rep in range(1, cfg.reps + 1)):
-                for warmup in range(cfg.warmups):
-                    try:
-                        engine.transcribe_controlled(
-                            TranscriptionRequest(
-                                audio_path=audio_path,
-                                model=cfg.model_label,
-                                language=None if cfg.language == "auto" else cfg.language,
-                                transcript_mode=cfg.transcript_mode,
-                                word_timestamps=True,
-                            ),
-                            cancel_event=cancel,
-                            timeout_s=cfg.timeout_s,
-                        )
-                    except (VoxmancerError, OSError) as exc:
-                        print(f"warmup {warmup + 1} failed for {clip_id}: {exc}", file=out)
-
+            engine = meta_engine
+            clip_meta = engine_meta
             for rep in needed:
                 if cancel.is_set():
                     print("[cancel] stop requested; remaining reps skipped", file=out)
@@ -1045,16 +1352,27 @@ def run_experiment(
                         f"{clip_id} rep {rep}/{cfg.reps}: "
                         f"process={record['process_time_s']}s "
                         f"wall={record['wall_time_s']}s rtf={record['rtf']} "
-                        f"wer={record['wer']}",
+                        f"wer={record['wer']} "
+                        f"rss={record['peak_rss_bytes']}",
                         file=out,
                     )
                 else:
                     print(
-                        f"{clip_id} rep {rep}/{cfg.reps}: failed ({record['error_code']})",
+                        f"{clip_id} rep {rep}/{cfg.reps}: {record['status']} "
+                        f"({record['error_code']})",
                         file=out,
                     )
+                if (record.get("memory_guard") or {}).get("tripped"):
+                    print(
+                        f"[abort] memory floor {cfg.min_free_mib} MiB tripped during "
+                        f"{clip_id}; stopping the run",
+                        file=out,
+                    )
+                    break
             if cancel.is_set():
                 break
+    if cold_probe is not None:
+        _write_json(run_dir / "cold_probe.json", cold_probe)
 
     records = new_records
     if cfg.resume:
@@ -1065,24 +1383,47 @@ def run_experiment(
         other_records, other_system = _load_comparison(cfg.compare)
         other_samples = score_samples(other_records)
         current_samples = score_samples(records)
-        rng = random.Random(cfg.seed)
-        summary["comparisons"] = [
-            {
-                "system_a": cfg.system,
-                "system_b": other_system,
-                "wer": paired_bootstrap(
-                    current_samples, other_samples, resamples=cfg.bootstrap, rng=rng
-                ),
-                "cer": paired_bootstrap(
-                    current_samples,
-                    other_samples,
-                    resamples=cfg.bootstrap,
-                    rng=rng,
-                    errors_attr="char_errors",
-                    units_attr="ref_chars",
-                ),
-            }
-        ]
+        summary["comparisons"] = []
+        for metric in ("wer", "cer", "term"):
+            if metric == "wer":
+                errors_attr, units_attr = "errors", "ref_tokens"
+            elif metric == "cer":
+                errors_attr, units_attr = "char_errors", "ref_chars"
+            else:
+                errors_attr, units_attr = "term_missed", "term_expected"
+            comparison = paired_bootstrap(
+                current_samples,
+                other_samples,
+                resamples=cfg.bootstrap,
+                rng=random.Random(cfg.seed + {"wer": 1, "cer": 2, "term": 3}[metric]),
+                errors_attr=errors_attr,
+                units_attr=units_attr,
+            )
+            if metric == "wer":
+                comparison["non_inferiority"] = non_inferiority(
+                    comparison, margin_pp=cfg.ni_wer_margin_pp, metric="wer"
+                )
+            elif metric == "term":
+                comparison["non_inferiority"] = non_inferiority(
+                    comparison, margin_pp=cfg.ni_term_margin_pp, metric="term_miss_rate"
+                )
+            summary["comparisons"].append(
+                {
+                    "system_a": cfg.system,
+                    "system_b": other_system,
+                    "metric": metric,
+                    **comparison,
+                }
+            )
+        summary["non_inferiority_rule"] = {
+            "difference": "A_minus_B (A = this run, B = --compare run)",
+            "wer_margin_pp": cfg.ni_wer_margin_pp,
+            "term_miss_margin_pp": cfg.ni_term_margin_pp,
+            "rule": (
+                "non_inferior only when the whole 95% paired CI is below the margin; "
+                "a non-significant difference is NOT equivalence"
+            ),
+        }
 
     _write_json(run_dir / "summary.json", summary)
     fingerprint_path = run_dir / "fingerprint.json"
@@ -1147,6 +1488,23 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--audio-root", type=Path, required=True)
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--model", type=Path)
+    parser.add_argument(
+        "--engine",
+        default="crispasr",
+        choices=["crispasr", "faster-whisper", "transformers-whisper", "transformers-cohere"],
+    )
+    parser.add_argument("--dtype", default="float32", choices=["float32", "bfloat16"])
+    parser.add_argument("--min-free-mib", type=float, default=MEMORY_FLOOR_MIB)
+    parser.add_argument("--rss-interval-s", type=float, default=0.05)
+    parser.add_argument("--ni-wer-margin-pp", type=float, default=0.5)
+    parser.add_argument("--ni-term-margin-pp", type=float, default=2.0)
+    parser.add_argument(
+        "--no-cold-probe",
+        dest="cold_probe",
+        action="store_false",
+        help="skip the first-call probe written to cold_probe.json",
+    )
+    parser.set_defaults(cold_probe=True)
     parser.add_argument("--experiment-id", required=True)
     parser.add_argument("--system", default="S1")
     parser.add_argument("--model-label", default="nano")
@@ -1203,6 +1561,13 @@ def _config_from_args(args: argparse.Namespace) -> RunConfig:
         transcript_mode=args.transcript_mode,
         run_id=args.run_id,
         compare=args.compare,
+        engine=args.engine,
+        dtype=args.dtype,
+        min_free_mib=args.min_free_mib,
+        rss_interval_s=args.rss_interval_s,
+        ni_wer_margin_pp=args.ni_wer_margin_pp,
+        ni_term_margin_pp=args.ni_term_margin_pp,
+        cold_probe=args.cold_probe,
     )
 
 
