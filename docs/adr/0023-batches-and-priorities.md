@@ -39,9 +39,12 @@ Alternativas:
 4. Un **lote** (`batches`) agrupa jobs ya creados y les asigna nombre, prioridad y
    estado agregado. No cambia el contrato del job: `batch_id` es una referencia
    opcional y la prioridad efectiva se copia al job en el momento de crear el lote.
-5. `POST /api/v1/batches` exige que todos los jobs estén en `queued` y sin lote; si
-   alguno no lo está, la operación es atómica y devuelve `batch_invalid_job`. Límite
-   de jobs por lote configurable (`BATCH_MAX_JOBS`, 500 por defecto).
+5. `POST /api/v1/batches` exige que todos los jobs estén activos (`queued`,
+   `preprocessing`, `running` o `postprocessing`), sin lote y sin cancelación en
+   curso; si alguno no cumple, la operación es atómica y devuelve
+   `batch_invalid_job`. Los jobs ya en ejecución se agrupan y cuentan, pero la
+   prioridad solo reordena los que siguen en cola. Límite de jobs por lote
+   configurable (`BATCH_MAX_JOBS`, 500 por defecto).
 6. Cancelar un lote cancela solo sus jobs no terminales; los terminados y sus
    resultados se conservan.
 7. El estado del lote se deriva de sus jobs (`queued` mientras haya pendientes,

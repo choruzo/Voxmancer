@@ -232,7 +232,9 @@ Esquema común (`schema_version=1`):
 - Tabla `batches`: `id`, `name`, `status`, `priority`, `total_jobs`, contadores,
   timestamps. `jobs.batch_id` nullable y `jobs.priority` (ya existente) ordena la
   cola.
-- `POST /api/v1/batches` con `job_ids` (jobs `queued`), nombre y prioridad.
+- `POST /api/v1/batches` con `job_ids` activos (en cola o en ejecución), nombre y
+  prioridad. La prioridad solo reordena los que siguen en cola; los que ya corren
+  se agrupan y cuentan.
   `POST /api/v1/batches/{id}/cancel` cancela los jobs no terminados del lote.
   `GET /api/v1/batches` y `GET /api/v1/batches/{id}` con progreso agregado.
 - La cola del scheduler pasa a **prioridad + FIFO**: mayor prioridad primero; dentro
@@ -427,6 +429,32 @@ plantillas), Q-33 (conjunto de referencia para actas).
 5. **M6.4** Búsqueda FTS5.
 6. **M6.5** Plantillas y exportaciones avanzadas.
 7. **M6.6** Validación integral y revisión.
+
+## 16. Estado de implementación (2026-12-11)
+
+- **M6.0–M6.5 implementados en `feat/m6-advanced-features`.** M6.6 en curso:
+  gates verdes, pendientes los benchmarks reales y la revisión humana.
+- Backend:
+  - `voxmancer.analysis` (diarización con adaptador sintético y `sherpa-onnx`
+    opcional; LLM con segmentación semántica, consolidación jerárquica, esquema y
+    citas validadas; manager con presupuesto, timeout y cancelación propios).
+  - `voxmancer.batches` y cola prioridad+FIFO en `voxmancer.jobs`.
+  - Persistencia Live opt-in en `voxmancer.live.persist` (job `source=live`, sin
+    audio, con `integrity_json`).
+  - `voxmancer.search` (FTS5 con triggers y modo `LIKE` declarado).
+  - `voxmancer.export.templates` (plantillas declarativas, MD/TXT/HTML, hablantes
+    y derivados con citas).
+- API y UI: endpoints de §10; página `/search`; panel de análisis en el visor;
+  selección de lote y prioridad en `/jobs`; casilla de persistencia en `/live`;
+  selector de plantilla y exportación HTML.
+- Migración `a1c9e5b7d2f4`: tablas nuevas, columnas de jobs, `audio_id` nullable e
+  índice FTS5; upgrade y downgrade probados.
+- Gates: **536 backend passed / 9 skipped**, **61 web passed**,
+  `ruff check`, `ruff format --check`, `mypy` y Alembic limpios.
+- Pendiente para M6.6: DER de diarización con modelos reales, evaluación de
+  resúmenes con referencias humanas (D-09/D-10), benchmarks controlados y
+  revisión del propietario. No se declara ninguna calidad no medida.
+- Sin merge: la rama espera revisión.
 
 ## 17. Entregables
 

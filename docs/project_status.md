@@ -270,13 +270,18 @@ decisiones: ADR 0020–0025.
 
 | Tarea | Estado | Evidencia / criterio |
 |---|---|---|
-| M6.0 Diseño y contratos | 🔄 | `m6_plan.md`, ADR 0020–0025, FR-80..FR-91, NFR-17..20, riesgos R-33..R-39 |
-| M6.1 Diarización local | ⏳ | post-proceso CPU opcional, `S1..Sn`, sin identidades; DER pendiente |
-| M6.2 Integración LLM | ⏳ | API OpenAI-compatible/LiteLLM, pipeline propio, esquema y citas |
-| M6.3 Lotes, prioridades y Live persistente | ⏳ | lote+prioridad FIFO; persistencia opt-in con integridad |
-| M6.4 Búsqueda FTS5 | ⏳ | índice, filtros, snippets, degradación declarada |
-| M6.5 Plantillas y exportaciones | ⏳ | JSON declarativo, HTML escapado, hablantes y resumen |
-| M6.6 Validación integral | ⏳ | referencias verificables, automático y humano separados |
+| M6.0 Diseño y contratos | ✅ | `m6_plan.md`, ADR 0020–0025, FR-80..FR-91, NFR-17..20, riesgos R-33..R-39 |
+| M6.1 Diarización local | ✅ con pendiente experimental | post-proceso CPU opcional, adaptador sintético y `sherpa-onnx` opcional, `S1..Sn`, sin identidades; DER real pendiente (D-09) |
+| M6.2 Integración LLM | ✅ con pendiente experimental | API OpenAI-compatible, pipeline propio, esquema y citas validadas, cancelación y timeout; evaluación con referencias pendiente (D-10) |
+| M6.3 Lotes, prioridades y Live persistente | ✅ | cola prioridad+FIFO, lotes atómicos y cancelación; persistencia opt-in con integridad y búsqueda posterior |
+| M6.4 Búsqueda FTS5 | ✅ | índice con triggers, filtros, snippets y modo `LIKE` declarado |
+| M6.5 Plantillas y exportaciones | ✅ | plantillas JSON cerradas, HTML escapado, hablantes y resumen con citas |
+| M6.6 Validación integral | 🔄 | 536 backend / 9 skipped, 61 web, ruff/format/mypy/Alembic limpios; faltan benchmarks reales de LLM/diarización y revisión humana |
+
+**Decisiones implementadas:** diarización post-proceso sin GPU obligatoria; LLM
+independiente del ASR y desactivado por defecto; persistencia Live solo opt-in;
+datos derivados con la misma retención y borrado que el resto. **No hay merge**:
+la rama espera revisión del propietario.
 
 **Decisiones aprobadas para M6:** diarización como post-proceso sin GPU
 obligatoria; LLM independiente del ASR y desactivado por defecto; persistencia Live
@@ -360,3 +365,4 @@ solo opt-in; datos derivados con la misma retención y borrado que el resto.
 | 2026-12-11 | M5-AC11 con voz real: micrófono 600 s, 272 s enviados, pausa intencionada 336,2 s registrada como `paused` y sesión `complete` (60/60); WAV local de 600 s. Replay continuo de 10 min: 6000 frames, 91/99 finales, 8 vacíos, 209 parciales, 0 rechazos/errores, p95 final 2,45 s, primer parcial 6,82 s, RTF único 0,462, amplificación 1,61×. Final-only: mismo texto, p95 1,43 s, RTF único 0,141. Job de 61,4 s concurrente y desconexión durante inferencia real sin residuos. Sin WER/CER humano ni RAM/CPU. |
 | 2026-12-11 | **M5 cerrado** con la excepción explícita de M5-AC11; PR #4 y PR #5 integrados en `main` (`1d33c2c`). Se aceptan M5-R13–R16, final-only por defecto, VAD de energía por defecto, Silero como adaptador opcional no adoptado y la conservación de resultados negativos. |
 | 2026-12-11 | **M6 autorizado** en `feat/m6-advanced-features`. M6.0: `docs/m6_plan.md`, ADR 0020–0025 (diarización, LLM, ciclo de vida de derivados, lotes/prioridades, persistencia Live, búsqueda/plantillas), FR-80..FR-91, NFR-17..NFR-20 y riesgos R-33–R-39. |
+| 2026-12-11 | M6.1–M6.5 implementados en `feat/m6-advanced-features`: diarización opcional, LLM con esquema/citas/cancelación, lotes con prioridad, persistencia Live opt-in, búsqueda FTS5, plantillas/exportaciones y UI asociada. Migración `a1c9e5b7d2f4` con upgrade/downgrade; **536 backend / 9 skipped, 61 web**; ruff/format/mypy/Alembic limpios. M6.6 pendiente de benchmarks reales y revisión; sin merge. |
