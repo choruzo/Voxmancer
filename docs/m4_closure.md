@@ -85,5 +85,6 @@ registradas para que no se presenten como resueltas.
 - Checks finales antes de integrar: `ruff`, `ruff format --check`, `mypy`, `pytest`,
   `alembic check`, typecheck/test/build web.
 
-El identificador del PR y el commit de integración se registran en
-[project_status.md](project_status.md) al completarse la fusión.
+Integración completada: **PR #3** (https://github.com/choruzo/Voxmancer/pull/3),
+merge `c869e7a68a3eac27f4e261d3b9fb7ebe8bb859d4` en `main`. Registro en
+[project_status.md](project_status.md).
