@@ -15,6 +15,12 @@ lista no se considera resuelta sin su criterio de aceptación y su evidencia.
 | D-03 | Evaluar Cohere Transcribe 2.0 (2B) | M4 / Fase B | Afirmaciones sobre 2B |
 | D-04 | ROCm, Vulkan e Intel Arc | Fase B / M4 | Afirmaciones sobre GPU |
 | D-05 | Medición de energía | M4 | Afirmaciones de eficiencia energética |
+| D-06 | Validación sostenida de Voxmancer Live | M5 (cerrada con excepción) | Afirmaciones de integridad live |
+| D-07 | Arquitectura de doble modelo (Nano + 2B) | M7 | Afirmaciones sobre doble modelo |
+| D-08 | Utilización del presupuesto global con varios motores | M7 | Afirmaciones de eficiencia del scheduler |
+| D-09 | Calidad de diarización | M6 | Afirmaciones sobre hablantes |
+| D-10 | Evaluación de resúmenes y actas | M6 | Afirmaciones sobre calidad del LLM |
+| D-11 | Solapamiento y deduplicación de cortes live | M6 | Afirmaciones sobre continuidad del texto |
 
 ## D-01 — Muestra de evaluación e intervalos de confianza
 
@@ -109,12 +115,12 @@ registrado como tal. Faltan GPU (M4-B) y la validación humana del set natural.
 
 ## D-06 — Validación sostenida de Voxmancer Live
 
-**Estado:** ejecutada con excepción. La sesión real de micrófono fue completa para el
-audio enviado (60/60, pausa intencionada de 336,2 s) y el replay continuo de 10 min
-con Nano Q4_K se ejecutó, pero tuvo 8 segmentos vacíos de 99 y es
-`completed_incomplete`. Hay comparación con archivo completo, final-only/partial+final
-y carga mixta; no hay WER/CER con referencia humana. La excepción se mantiene en la
-matriz de M5.
+**Estado:** cerrada con excepción aceptada por el propietario (2026-12-11). La
+sesión real de micrófono fue completa para el audio enviado (60/60, pausa
+intencionada de 336,2 s) y el replay continuo de 10 min con Nano Q4_K se ejecutó,
+pero tuvo 8 segmentos vacíos de 99 y es `completed_incomplete`. La excepción es
+explícita (M5-AC11) y no se oculta: el sistema emite `segment_dropped`/`integrity`.
+Siguen sin medirse WER/CER humano, RAM/CPU por sesión y la matriz Nano/2B (D-07).
 
 **Criterio de aceptación:**
 
@@ -161,6 +167,53 @@ motor libre podría quedar ocioso.
 
 **Hito:** M7. No bloquea M5; el comportamiento actual es correcto, solo posiblemente
 subóptimo.
+
+## D-09 — Calidad de diarización
+
+**Estado:** abierta. El adaptador `sherpa-onnx` es opcional y no hay medición propia
+de DER todavía. Cualquier afirmación sobre «quién habla» queda bloqueada hasta
+medirla.
+
+**Criterio de aceptación:**
+
+- Conjunto sintético con solapamiento, pausas y ruido, con referencia conocida.
+- Conjunto real consentido (reuniones propias) con etiquetas humanas.
+- DER, confusión de hablantes y tasa de turnos sin hablante; caso peor incluido.
+- Backend, versión y modelos registrados; nada de nombres ni embeddings biométricos.
+- Si la calidad no es suficiente, se declara y se mantiene como experimental.
+
+**Hito:** M6. No bloquea el contrato ni el pipeline; sí cualquier afirmación de
+calidad.
+
+## D-10 — Evaluación de resúmenes y actas
+
+**Estado:** abierta. M6 define el esquema y las métricas, pero no existe aún un
+conjunto de referencia con revisión humana.
+
+**Criterio de aceptación:**
+
+- Referencias humanas de reuniones propias consentidas (decisiones, tareas,
+  responsables y fechas).
+- Métricas de §9 de `m6_plan.md`: fidelidad, cobertura, responsables, fechas,
+  omisiones, afirmaciones no sustentadas y trazabilidad.
+- Resultados automáticos y revisión humana separados; ningún LLM como juez único.
+- Informe con el caso peor y con los fallos observados, no solo medias.
+
+**Hito:** M6. No bloquea la implementación; sí cualquier afirmación de calidad.
+
+## D-11 — Solapamiento y deduplicación de cortes live
+
+**Estado:** abierta. El segmentador de M5 cierra a 25 s sin solapamiento; puede
+partir una palabra. M6 evalúa 100–200 ms de solapamiento con deduplicación antes de
+persistir o diarizar.
+
+**Criterio de aceptación:**
+
+- Medir la frecuencia de palabras partidas en el replay de 10 min.
+- Comparar sin solapamiento y con solapamiento + dedup, sin duplicar texto.
+- Demostrar que no se pierde audio ni se duplican timestamps.
+
+**Hito:** M6. Experimental; no bloquea el cierre de M5 ni la persistencia opt-in.
 
 ## Revisión
 

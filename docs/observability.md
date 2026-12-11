@@ -130,6 +130,29 @@ denominador para afirmar tiempo real.
 `pending_connections`, `max_pending_connections` y un resumen acotado por sesión (id,
 estado, motor, modelo y si usa parciales). No incluye audio ni texto.
 
+## 3.2. Derivados (M6)
+
+Diarización, análisis LLM, lotes y búsqueda tienen métricas propias. No se mezclan
+con `voxmancer_jobs_*` ni con el RTF de ASR, de modo que las series de M2–M5 siguen
+siendo comparables. Etiquetas acotadas: `kind`, `status`, `outcome`, `direction`.
+
+| Métrica | Tipo | Etiquetas | Unidad | Nota |
+|---|---|---|---|---|
+| `voxmancer_analysis_jobs_total` | counter | `kind`, `status` | jobs | `kind`: `diarization`, `llm` |
+| `voxmancer_analysis_jobs_active` | gauge | `kind` | jobs | Derivados en ejecución |
+| `voxmancer_analysis_duration_seconds` | histogram | `kind` | s | Duración del derivado |
+| `voxmancer_llm_requests_total` | counter | `outcome` | peticiones | `ok`, `invalid`, `timeout`, `error`, `cancelled` |
+| `voxmancer_llm_tokens_total` | counter | `direction` | tokens | Solo si el proveedor informa `usage`; `input`/`output` |
+| `voxmancer_llm_chunks_total` | counter | `phase` | bloques | `map`/`reduce` |
+| `voxmancer_diarization_speakers` | histogram | — | hablantes | `speaker_count` por derivado |
+| `voxmancer_batches_total` | counter | `status` | lotes | Estado agregado |
+| `voxmancer_batch_jobs_total` | counter | `status` | jobs | Jobs por estado dentro de lotes |
+| `voxmancer_search_queries_total` | counter | `outcome` | consultas | `ok`, `empty`, `invalid`, `degraded` |
+
+Nunca se usan como etiquetas textos, prompts, respuestas, rutas, `job_id`,
+`analysis_id` ni nombres de hablante. Los logs de derivados registran código,
+duración, contadores y host redactado; nunca el contenido.
+
 ## 4. GPU
 
 `src/voxmancer/gpu.py` define `GpuMetricsProvider`: devuelve `GpuSnapshot` con valores

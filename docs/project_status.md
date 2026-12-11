@@ -1,11 +1,14 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-11
-**Hito actual:** M5 — Voxmancer Live (transcripción incremental segmentada). M4-A cerrado y aprobado; M4-B bloqueado por hardware.
+**Hito actual:** M6 — Funcionalidades avanzadas (autorizado; M6.0 en curso). M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
 **M3:** cerrado y publicado el 2026-12-10 en `2ef4a80`; ver `docs/m3_review.md`
+**M4:** M4-A cerrado y aprobado el 2026-12-11; M4-B bloqueado por hardware
+**M5:** cerrado con la excepción explícita de M5-AC11 el 2026-12-11; PR #4 y #5
+integrados en `main` (`1d33c2c`)
 
 ## 1. Resumen
 
@@ -222,7 +225,7 @@ se ejecutaron. Quedan abiertos Q-14/Q-15, la causa de los 4 hilos y el hardware 
 M4-B; ninguno bloquea M5. Informe completo:
 [docs/m4_review.md](m4_review.md).
 
-## 7.3. M5 — Voxmancer Live (en ejecución)
+## 7.3. M5 — Voxmancer Live (cerrado con excepción)
 
 Diseño, protocolo y criterios: [docs/m5_plan.md](m5_plan.md). ADR:
 [0016](adr/0016-live-transcription-protocol.md),
@@ -250,14 +253,34 @@ Diseño, protocolo y criterios: [docs/m5_plan.md](m5_plan.md). ADR:
 sigue siendo real, pero el servidor no conserva cancelación, timeout, concurrencia ni
 observabilidad equivalentes (ADR 0015). Cualquier adaptador futuro debe preservarlas.
 
-**Estado:** M5 implementado y endurecido en la rama `feat/m5-live-transcription`.
-M5.10 y la revisión final están aprobados; **cierre de ingeniería aceptado con la
-excepción de M5-AC11** (replay continuo `completed_incomplete` por 8 segmentos
-vacíos). Final-only es la modalidad predeterminada y Silero queda como adaptador
-opcional, no adoptado. **Integrado en `main`** con el merge
-`9925dc9c0a23c3590389229850b87ecdb22e44e2` (PR #4). No se declara streaming
-nativo:
-la UI y la documentación lo llaman transcripción incremental segmentada.
+**Estado:** M5 **cerrado** el 2026-12-11 con la **excepción explícita de M5-AC11**
+(replay continuo `completed_incomplete` por 8 segmentos vacíos). El cierre de
+ingeniería fue aceptado; se conservan los resultados negativos (Silero no adoptado)
+y las deudas experimentales D-06/D-07/D-08. Final-only es la modalidad
+predeterminada. **Integrado en `main`** con el merge
+`9925dc9c0a23c3590389229850b87ecdb22e44e2` (PR #4) y el registro de cierre del
+PR #5 (`1d33c2c`). No se declara streaming nativo: la UI y la documentación lo
+llaman transcripción incremental segmentada.
+
+## 7.4. M6 — Funcionalidades avanzadas (autorizado, en curso)
+
+**Estado:** autorizado el 2026-12-11; rama `feat/m6-advanced-features` desde `main`
+(`1d33c2ca794463e74db32b55701a1998d47baa0f`). Plan: [m6_plan.md](m6_plan.md);
+decisiones: ADR 0020–0025.
+
+| Tarea | Estado | Evidencia / criterio |
+|---|---|---|
+| M6.0 Diseño y contratos | 🔄 | `m6_plan.md`, ADR 0020–0025, FR-80..FR-91, NFR-17..20, riesgos R-33..R-39 |
+| M6.1 Diarización local | ⏳ | post-proceso CPU opcional, `S1..Sn`, sin identidades; DER pendiente |
+| M6.2 Integración LLM | ⏳ | API OpenAI-compatible/LiteLLM, pipeline propio, esquema y citas |
+| M6.3 Lotes, prioridades y Live persistente | ⏳ | lote+prioridad FIFO; persistencia opt-in con integridad |
+| M6.4 Búsqueda FTS5 | ⏳ | índice, filtros, snippets, degradación declarada |
+| M6.5 Plantillas y exportaciones | ⏳ | JSON declarativo, HTML escapado, hablantes y resumen |
+| M6.6 Validación integral | ⏳ | referencias verificables, automático y humano separados |
+
+**Decisiones aprobadas para M6:** diarización como post-proceso sin GPU
+obligatoria; LLM independiente del ASR y desactivado por defecto; persistencia Live
+solo opt-in; datos derivados con la misma retención y borrado que el resto.
 
 ## 8. Bloqueos
 
@@ -333,5 +356,7 @@ la UI y la documentación lo llaman transcripción incremental segmentada.
 | 2026-12-11 | M5 sesión sostenida: 600 s con motor falso, 6 000 frames, 86 finales, 344 parciales, 0 rechazos/errores, p95 final 0,155 s; texto live idéntico al archivo completo en el clip real de 6 s. Falta sesión real de 10 min. |
 | 2026-12-11 | M5.10 revisión técnica: M5-R01…R12 resueltos en código y tests. Presupuesto global+por motor, finalización esperada, integridad `completed_incomplete`, reloj con gaps/pausas, tickets/origin/proxy, cola crítica, límites de grabación y E2E Live con micrófono sintético. Gates: 486 backend / 8 skipped, 61 web, 2 E2E Live; ruff/format/mypy limpios. M5 no cerrado. |
 | 2026-12-11 | M5 integrado en `main` con el merge `9925dc9c0a23c3590389229850b87ecdb22e44e2` (PR #4), sin force push. Cierre de ingeniería con la excepción de M5-AC11. |
-| 2026-12-11 | Revisión final M5.10: R13 tickets consumidos acotados; R14 revisión de 8 vacíos (candidatos ruido/voz de fondo, sin reclasificar); R15 deuda D-08 por orden global→motor; R16 latencia separada sesión/voz/inicio de inferencia/cola/definitivo. Final-only pasa a modalidad predeterminada. Silero V5 opcional comparado en 10 min: 70/3 vacíos frente a 99/8, pero 47,5 % de edición vs 16,1 % y más CPU/RSS; no adoptado. Gates: 491 backend / 8 skipped, 61 web, E2E Live; ruff/format/mypy/Alembic limpios. Cierre de ingeniería aceptado con la excepción de M5-AC11; PR pendiente. |
+| 2026-12-11 | Revisión final M5.10: R13 tickets consumidos acotados; R14 revisión de 8 vacíos (candidatos ruido/voz de fondo, sin reclasificar); R15 deuda D-08 por orden global→motor; R16 latencia separada sesión/voz/inicio de inferencia/cola/definitivo. Final-only pasa a modalidad predeterminada. Silero V5 opcional comparado en 10 min: 70/3 vacíos frente a 99/8, pero 47,5 % de edición vs 16,1 % y más CPU/RSS; no adoptado. Gates: 491 backend / 8 skipped, 61 web, E2E Live; ruff/format/mypy/Alembic limpios. Cierre de ingeniería aceptado con la excepción de M5-AC11; PR #5 integrado en `main` (`1d33c2c`). |
 | 2026-12-11 | M5-AC11 con voz real: micrófono 600 s, 272 s enviados, pausa intencionada 336,2 s registrada como `paused` y sesión `complete` (60/60); WAV local de 600 s. Replay continuo de 10 min: 6000 frames, 91/99 finales, 8 vacíos, 209 parciales, 0 rechazos/errores, p95 final 2,45 s, primer parcial 6,82 s, RTF único 0,462, amplificación 1,61×. Final-only: mismo texto, p95 1,43 s, RTF único 0,141. Job de 61,4 s concurrente y desconexión durante inferencia real sin residuos. Sin WER/CER humano ni RAM/CPU. |
+| 2026-12-11 | **M5 cerrado** con la excepción explícita de M5-AC11; PR #4 y PR #5 integrados en `main` (`1d33c2c`). Se aceptan M5-R13–R16, final-only por defecto, VAD de energía por defecto, Silero como adaptador opcional no adoptado y la conservación de resultados negativos. |
+| 2026-12-11 | **M6 autorizado** en `feat/m6-advanced-features`. M6.0: `docs/m6_plan.md`, ADR 0020–0025 (diarización, LLM, ciclo de vida de derivados, lotes/prioridades, persistencia Live, búsqueda/plantillas), FR-80..FR-91, NFR-17..NFR-20 y riesgos R-33–R-39. |

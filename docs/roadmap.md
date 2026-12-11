@@ -230,10 +230,31 @@ la diferencia entre "parcial" y "definitivo".
 
 ## M6 — Funcionalidades avanzadas
 
-- Diarización externa (licencia y calidad a evaluar).
-- Procesamiento por lotes y prioridades.
-- Integración opcional con LLM local para resúmenes/actas (fuera del camino crítico).
-- Búsqueda en historial, plantillas de exportación.
+**Estado:** autorizado y en ejecución (2026-12-11) en
+`feat/m6-advanced-features`, desde `main` (`1d33c2c`). Plan y contratos:
+[m6_plan.md](m6_plan.md); ADR 0020–0025.
+
+**Objetivo:** diarización local, análisis LLM opcional, lotes con prioridad,
+persistencia explícita de sesiones Live, búsqueda y exportaciones avanzadas, con
+datos derivados tratados como sensibles.
+
+Alcance:
+
+- Diarización post-proceso, CPU-capable, etiquetas `S1..Sn` (no identidades).
+- LLM vía API compatible con OpenAI/LiteLLM, desactivado por defecto, con citas a
+  segmentos y validación de esquema.
+- Lotes, prioridades y cancelación; persistencia Live opt-in.
+- Búsqueda FTS5 y plantillas/exportaciones con hablantes y resumen.
+- Evaluación con referencias verificables y revisión humana separada.
+
+Suborden: 0 diseño/contratos, 1 diarización, 2 LLM, 3 lotes/prioridades y
+persistencia Live, 4 búsqueda, 5 plantillas/exportes, 6 validación integral.
+
+Restricción: ningún servicio externo obligatorio; sin GPU obligatoria; sin
+publicar audios ni textos privados.
+
+Salida: funcionalidades implementadas con tests, migración, documentación y
+evidencia; revisión del propietario antes de cualquier merge.
 
 ## M7 — Distribución
 

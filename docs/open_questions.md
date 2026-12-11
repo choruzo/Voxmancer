@@ -331,13 +331,19 @@ general.
 | Q-25 | Prioridad de sesiones live frente a jobs por archivo | Medir cola y latencia; evaluar prioridad interactiva sin romper cancelación/timeout en M5.6/M7 |
 | Q-26 | Solapamiento de segmentos y deduplicación de palabras | Sin solapamiento en v1; evaluar 100–200 ms con dedup en M6 |
 | Q-27 | Captura de audio del sistema en Linux | Navegador (experimental) primero; cliente PipeWire/PulseAudio si no cubre los casos reales |
-| Q-28 | Persistencia opcional de sesiones live | No persistir por defecto; decidir retención y exportación si se pide historial |
+| Q-28 | Persistencia opcional de sesiones live | No persistir por defecto; opt-in explícito en `hello`, materializar como job (ADR 0024) |
+| Q-29 | Backend de diarización | `sherpa-onnx` opcional para evaluar; `pyannote` como alternativa pesada; medir DER antes de adoptar |
+| Q-30 | Perfil LLM y proveedor de referencia | `summary`/`minutes` sobre API OpenAI-compatible; servidor local (llama.cpp/vLLM) como referencia, sin proveedor obligatorio |
+| Q-31 | Persistencia Live por defecto | Desactivada; solo `persist=true` explícito (ADR 0024) |
+| Q-32 | Formato de plantillas de exportación | JSON declarativo con secciones cerradas; sin Jinja ni ejecución (ADR 0025) |
+| Q-33 | Conjunto de referencia para actas | Reuniones propias consentidas, referencias humanas; automático y humano separados; sin LLM como juez único |
 
 ## Estado de aprobación
 
 **M0 cerrado (2026-12-08); M1 cerrado (2026-12-09).** Q-01 a Q-10 resueltas y
 registradas en ADR 0002–0010. M2 y M3 cerrados; **M4-A cerrado y aprobado el
-2026-12-11**; M5 en ejecución.
+2026-12-11**; **M5 cerrado con la excepción de M5-AC11 el 2026-12-11**; M6
+autorizado en `feat/m6-advanced-features`.
 
 Pendiente:
 
@@ -348,8 +354,10 @@ Pendiente:
 - **Q-12** (gestión de procesos): provisional A (solo conexión) en M1/M2.
 - **Q-13, Q-14, Q-15**: M4, con datasets y alineaciones propias
   (`docs/experimental_debt.md`).
-- **Q-25..Q-28**: decisiones de M5 que no bloquean la primera versión; se resuelven
-  con la validación sostenida y la revisión del propietario.
+- **Q-25..Q-28**: decisiones de M5; Q-28 se resuelve en M6 con persistencia opt-in
+  (ADR 0024).
+- **Q-29..Q-33**: decisiones de M6; las propuestas están en ADR 0020–0025 y se
+  confirman con la validación.
 
 Las decisiones con impacto significativo en producto se registran como ADR y requieren
 aprobación explícita.
