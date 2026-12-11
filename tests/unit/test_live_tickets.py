@@ -91,3 +91,35 @@ def test_prune_returns_the_number_removed() -> None:
     clock.now += 2
     assert store.prune() == 1
     assert store.prune() == 0
+
+
+def test_repeated_issue_and_consume_keeps_the_store_bounded() -> None:
+    store = LiveTicketStore(
+        ttl_s=30, max_pending=2, max_per_principal=2, max_consumed=8, clock=Clock()
+    )
+    tokens = []
+    for _ in range(500):
+        token, _ = store.issue("p")
+        tokens.append(token)
+        assert store.consume(token) == "p"
+        assert len(store) <= 8
+        assert store.pending == 0
+    with pytest.raises(TicketError) as excinfo:
+        store.consume(tokens[-1])
+    assert excinfo.value.code == "ticket_used"
+    # An old token was evicted from the bounded used store; reuse is still
+    # rejected, now as invalid rather than used.
+    with pytest.raises(TicketError) as excinfo:
+        store.consume(tokens[0])
+    assert excinfo.value.code == "ticket_invalid"
+
+
+def test_used_entries_expire() -> None:
+    clock = Clock()
+    store = LiveTicketStore(ttl_s=5, max_consumed=8, clock=clock)
+    token, _ = store.issue("p")
+    store.consume(token)
+    assert len(store) == 1
+    clock.now += 6
+    assert store.prune() == 1
+    assert len(store) == 0

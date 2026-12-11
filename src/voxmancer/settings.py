@@ -92,6 +92,7 @@ class Settings(BaseSettings):
     live_ticket_ttl_s: float = 30.0
     live_max_pending_tickets: int = 128
     live_max_tickets_per_principal: int = 8
+    live_max_consumed_tickets: int = 256
     live_max_pending_connections: int = 16
     live_min_frame_ms: int = 20
     live_max_frame_ms: int = 200
@@ -104,9 +105,13 @@ class Settings(BaseSettings):
     live_ws_max_message_bytes: int = 1024 * 1024
     live_max_frame_bytes: int = 65536
     live_partial_interval_ms: int = 1200
-    live_partials_default: bool = True
+    live_partials_default: bool = False
     live_segment_max_s: float = 25.0
     live_overload_grace_s: float = 15.0
+    # VAD selection: "energy" (default) or the optional "silero" adapter.
+    live_vad: str = "energy"
+    live_silero_model: Path | None = None
+    live_silero_threshold: float = 0.5
     # Energy VAD thresholds; see ADR 0017.
     live_vad_threshold: float = 0.006
     live_vad_noise_floor: float = 0.0025
@@ -132,6 +137,7 @@ class Settings(BaseSettings):
         "live_max_sessions",
         "live_max_pending_tickets",
         "live_max_tickets_per_principal",
+        "live_max_consumed_tickets",
         "live_max_pending_connections",
         "live_min_frame_ms",
         "live_max_frame_ms",
@@ -176,6 +182,7 @@ class Settings(BaseSettings):
         "live_vad_threshold",
         "live_vad_noise_floor",
         "live_vad_noise_ratio",
+        "live_silero_threshold",
     )
     @classmethod
     def _positive_float(cls, value: float) -> float:
@@ -189,6 +196,19 @@ class Settings(BaseSettings):
         if value < 0:
             raise ValueError("must be zero or positive")
         return value
+
+    @field_validator("live_vad")
+    @classmethod
+    def _vad_kind(cls, value: str) -> str:
+        if value not in {"energy", "silero"}:
+            raise ValueError("live_vad must be 'energy' or 'silero'")
+        return value
+
+    @model_validator(mode="after")
+    def _silero_model(self) -> Settings:
+        if self.live_vad == "silero" and self.live_silero_model is None:
+            raise ValueError("live_vad=silero requires live_silero_model")
+        return self
 
     @model_validator(mode="after")
     def _auth_policy(self) -> Settings:

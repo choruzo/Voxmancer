@@ -364,9 +364,21 @@ LIVE_QUEUE_LATENCY = Histogram(
 )
 LIVE_FIRST_PARTIAL = Histogram(
     "voxmancer_live_first_partial_seconds",
-    "Time from session start to the first partial result",
+    "Time from session start to the first partial result (includes initial silence)",
     ["engine"],
     buckets=(0.25, 0.5, 1, 2, 3, 5, 10, 30),
+)
+LIVE_VOICE_FIRST_PARTIAL = Histogram(
+    "voxmancer_live_voice_first_partial_seconds",
+    "Time from the first detected voice to the first partial result",
+    ["engine"],
+    buckets=(0.25, 0.5, 1, 2, 3, 5, 10, 30),
+)
+LIVE_INFERENCE_START_DELAY = Histogram(
+    "voxmancer_live_inference_start_delay_seconds",
+    "Time from segment close to the start of the engine call (slot wait included)",
+    ["engine"],
+    buckets=(0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30),
 )
 LIVE_FINAL_LATENCY = Histogram(
     "voxmancer_live_final_latency_seconds",

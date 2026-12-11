@@ -201,6 +201,7 @@ def make_ticket_store(settings: Settings) -> LiveTicketStore:
         ttl_s=settings.live_ticket_ttl_s,
         max_pending=settings.live_max_pending_tickets,
         max_per_principal=settings.live_max_tickets_per_principal,
+        max_consumed=settings.live_max_consumed_tickets,
     )
 
 

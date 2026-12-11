@@ -68,12 +68,13 @@ export function LivePage() {
   const [engineId, setEngineId] = useState("");
   const [model, setModel] = useState("");
   const [language, setLanguage] = useState("es");
-  const [partials, setPartials] = useState(true);
+  const [partials, setPartials] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const partialsTouchedRef = useRef(false);
 
   const wsRef = useRef<WebSocket | null>(null);
   const captureRef = useRef<PcmCapture | null>(null);
@@ -111,7 +112,7 @@ export function LivePage() {
             firstEngine.languages.includes(current) ? current : firstEngine.languages[0] ?? "es",
           );
         }
-        setPartials(payload.partials_default);
+        if (!partialsTouchedRef.current) setPartials(payload.partials_default);
       })
       .catch((reason: unknown) => {
         if (!cancelled) {
@@ -701,7 +702,10 @@ export function LivePage() {
               <input
                 type="checkbox"
                 checked={partials}
-                onChange={(event) => setPartials(event.target.checked)}
+                onChange={(event) => {
+                  partialsTouchedRef.current = true;
+                  setPartials(event.target.checked);
+                }}
                 disabled={running}
               />
               Resultados provisionales (experimental; pueden cambiar)
@@ -791,6 +795,36 @@ export function LivePage() {
                   : view.metrics.work_amplification.toFixed(2)}
               </span>
               <span>{view.sessionId ? `Sesión ${view.sessionId.slice(0, 8)}` : "Sin sesión"}</span>
+            </div>
+            <div className="row small muted">
+              <span>
+                1er parcial: sesión{" "}
+                {view.metrics?.first_partial_from_session_s == null
+                  ? "—"
+                  : `${view.metrics.first_partial_from_session_s.toFixed(2)} s`}{" "}
+                / voz{" "}
+                {view.metrics?.first_partial_from_voice_s == null
+                  ? "—"
+                  : `${view.metrics.first_partial_from_voice_s.toFixed(2)} s`}
+              </span>
+              <span>
+                Inicio inferencia{" "}
+                {view.metrics == null
+                  ? "—"
+                  : `${view.metrics.inference_start_delay_s.toFixed(2)} s`}{" "}
+                (local{" "}
+                {view.metrics == null
+                  ? "—"
+                  : `${view.metrics.inference_local_delay_s.toFixed(2)} s`})
+              </span>
+              <span>
+                Cola{" "}
+                {view.metrics == null ? "—" : `${view.metrics.queue_latency_s.toFixed(2)} s`}
+              </span>
+              <span>
+                Cierre→final{" "}
+                {view.metrics == null ? "—" : `${view.metrics.final_latency_s.toFixed(2)} s`}
+              </span>
             </div>
             {view.status === "completed" && recordingUrl ? (
               <div className="stack-sm">

@@ -112,10 +112,17 @@ export type LiveConfigResponse = {
     max_sessions: number;
     max_session_s: number;
     max_frame_ms: number;
+    max_frame_bytes: number;
     buffer_s: number;
     max_segment_queue: number;
+    max_pending_tickets: number;
+    max_tickets_per_principal: number;
+    max_consumed_tickets: number;
+    max_pending_connections: number;
+    send_timeout_s: number;
   };
   vad: {
+    kind: string;
     threshold: number;
     min_speech_ms: number;
     min_silence_ms: number;

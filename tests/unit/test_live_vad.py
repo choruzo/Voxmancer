@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import array
 import math
+import os
+from pathlib import Path
 
 import pytest
 
 from voxmancer.live.pcm import VAD_FRAME_BYTES, VAD_FRAME_SAMPLES
-from voxmancer.live.vad import EnergyVad
+from voxmancer.live.vad import EnergyVad, SileroVad
 
 
 def frame(amplitude: float = 0.0, freq: float = 220.0, noise: float = 0.0) -> bytes:
@@ -53,3 +55,26 @@ def test_wrong_frame_size() -> None:
     vad = EnergyVad()
     with pytest.raises(ValueError, match="expected"):
         vad.decide(b"\x00" * (VAD_FRAME_BYTES - 2))
+
+
+def test_silero_requires_a_model_path() -> None:
+    from pydantic import ValidationError
+
+    from voxmancer.settings import Settings
+
+    with pytest.raises(ValidationError, match="live_silero_model"):
+        Settings(live_vad="silero", engine="fake", allow_fake_engine=True)
+
+
+@pytest.mark.integration
+def test_silero_adapter_loads_and_rejects_silence() -> None:
+    pytest.importorskip("onnxruntime")
+    model = os.environ.get("VOXMANCER_SILERO_MODEL")
+    if not model or not Path(model).is_file():
+        pytest.skip("set VOXMANCER_SILERO_MODEL to the Silero V5 ONNX model")
+    vad = SileroVad(Path(model))
+    decision = vad.decide(frame(0.0))
+    assert not decision.speech
+    assert decision.rms == 0.0
+    assert decision.threshold == 0.5
+    vad.reset()

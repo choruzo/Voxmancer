@@ -190,6 +190,7 @@ class LiveLimitsOut(BaseModel):
     max_segment_queue: int
     max_pending_tickets: int
     max_tickets_per_principal: int
+    max_consumed_tickets: int
     max_pending_connections: int
     send_timeout_s: float
 

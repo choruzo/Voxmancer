@@ -337,11 +337,17 @@ def _register_routes(app: FastAPI) -> None:
                 max_segment_queue=settings.live_max_segment_queue,
                 max_pending_tickets=settings.live_max_pending_tickets,
                 max_tickets_per_principal=settings.live_max_tickets_per_principal,
+                max_consumed_tickets=settings.live_max_consumed_tickets,
                 max_pending_connections=settings.live_max_pending_connections,
                 send_timeout_s=settings.live_send_timeout_s,
             ),
             vad={
-                "threshold": settings.live_vad_threshold,
+                "kind": settings.live_vad,
+                "threshold": (
+                    settings.live_silero_threshold
+                    if settings.live_vad == "silero"
+                    else settings.live_vad_threshold
+                ),
                 "min_speech_ms": settings.live_vad_min_speech_ms,
                 "min_silence_ms": settings.live_vad_min_silence_ms,
                 "pre_roll_ms": settings.live_vad_pre_roll_ms,

@@ -235,6 +235,8 @@ def test_live_config_endpoint(client: TestClient) -> None:
     assert payload["sample_rate"] == 16_000
     assert payload["frame_ms_min"] == 20
     assert payload["limits"]["max_sessions"] >= 1
+    assert payload["partials_default"] is False
+    assert payload["vad"]["kind"] == "energy"
     assert payload["engines"][0]["id"] == "fake"
 
 

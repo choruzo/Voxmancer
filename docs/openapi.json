@@ -1529,6 +1529,10 @@
             "type": "integer",
             "title": "Max Tickets Per Principal"
           },
+          "max_consumed_tickets": {
+            "type": "integer",
+            "title": "Max Consumed Tickets"
+          },
           "max_pending_connections": {
             "type": "integer",
             "title": "Max Pending Connections"
@@ -1548,6 +1552,7 @@
           "max_segment_queue",
           "max_pending_tickets",
           "max_tickets_per_principal",
+          "max_consumed_tickets",
           "max_pending_connections",
           "send_timeout_s"
         ],

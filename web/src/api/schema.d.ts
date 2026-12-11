@@ -603,6 +603,8 @@ export interface components {
             max_pending_tickets: number;
             /** Max Tickets Per Principal */
             max_tickets_per_principal: number;
+            /** Max Consumed Tickets */
+            max_consumed_tickets: number;
             /** Max Pending Connections */
             max_pending_connections: number;
             /** Send Timeout S */

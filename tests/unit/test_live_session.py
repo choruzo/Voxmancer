@@ -101,7 +101,31 @@ async def test_complete_session_reports_integrity(tmp_path: Path) -> None:
     assert completed["integrity"]["failed_segments"] == 0
     assert completed["integrity"]["missing_segments"] == 0
     assert session.state is LiveState.COMPLETED
+    metrics = completed["metrics"]
+    assert metrics["first_partial_from_session_s"] is None  # final-only
+    assert metrics["first_partial_from_voice_s"] is None
+    assert metrics["inference_start_delay_s"] >= 0
+    assert metrics["inference_start_delay_max_s"] >= metrics["inference_start_delay_s"]
+    assert 0 <= metrics["inference_local_delay_s"] <= metrics["inference_start_delay_s"]
     assert list((settings.work_dir / "live").glob("*.wav")) == []
+
+
+@pytest.mark.asyncio
+async def test_latency_metrics_separate_session_voice_and_inference(tmp_path: Path) -> None:
+    settings = live_settings(tmp_path)
+    session, _ = make_session(settings, FakeEngine(), partials=True)
+    await session.start()
+    await feed(session, silence(0.1) + tone(2.0))
+    await asyncio.sleep(0.5)
+    await session.stop()
+    assert await session.wait_finished(5.0)
+    events = await collect(session)
+    completed = [event for event in events if event["type"] == "completed"][-1]
+    metrics = completed["metrics"]
+    assert metrics["first_partial_from_session_s"] is not None
+    assert metrics["first_partial_from_voice_s"] is not None
+    assert metrics["first_partial_from_voice_s"] <= metrics["first_partial_from_session_s"]
+    assert metrics["inference_start_delay_s"] >= 0
 
 
 @pytest.mark.asyncio

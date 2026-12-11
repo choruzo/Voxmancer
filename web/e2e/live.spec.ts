@@ -42,10 +42,16 @@ async function useSyntheticMicrophone(page: Page): Promise<void> {
   });
 }
 
-async function startLive(page: Page, options: { record?: boolean } = {}): Promise<void> {
+async function startLive(
+  page: Page,
+  options: { record?: boolean; partials?: boolean } = {},
+): Promise<void> {
   await connect(page);
   await page.goto("/live");
   await expect(page.getByRole("heading", { name: "Voxmancer Live" })).toBeVisible();
+  const partials = page.getByLabel(/Resultados provisionales/);
+  await expect(partials).not.toBeChecked();
+  if (options.partials) await partials.check();
   if (options.record) await page.getByLabel(/Grabar localmente/).check();
   await page.getByRole("button", { name: "Iniciar" }).click();
   await expect(page.getByText("En directo")).toBeVisible({ timeout: 20_000 });
@@ -55,7 +61,7 @@ test("captures audio, shows partials/finals, pauses, resumes, exports and record
   page,
 }) => {
   await useSyntheticMicrophone(page);
-  await startLive(page, { record: true });
+  await startLive(page, { record: true, partials: true });
 
   await expect(page.locator(".live-partial .badge")).toHaveText("Provisional", {
     timeout: 20_000,

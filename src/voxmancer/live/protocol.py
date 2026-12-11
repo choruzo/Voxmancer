@@ -36,7 +36,7 @@ class LiveConfig(BaseModel):
     engine: str | None = None
     model: str = Field(min_length=1, max_length=200)
     language: str | None = Field(default=None, max_length=32)
-    partials: bool = True
+    partials: bool = False
     frame_ms: int = Field(default=100, ge=20, le=200)
 
     @field_validator("frame_ms")

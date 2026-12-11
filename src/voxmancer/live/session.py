@@ -44,7 +44,7 @@ from voxmancer.live.segmenter import (
     SegmenterConfig,
     VadChanged,
 )
-from voxmancer.live.vad import EnergyVad
+from voxmancer.live.vad import EnergyVad, SileroVad, Vad
 from voxmancer.metrics import (
     INFERENCE_ERRORS,
     LIVE_AUDIO_INFERRED_SECONDS_TOTAL,
@@ -57,6 +57,7 @@ from voxmancer.metrics import (
     LIVE_FIRST_PARTIAL,
     LIVE_FRAMES_TOTAL,
     LIVE_INFERENCE_SECONDS_TOTAL,
+    LIVE_INFERENCE_START_DELAY,
     LIVE_PARTIALS_TOTAL,
     LIVE_PROTOCOL_ERRORS,
     LIVE_QUEUE_LATENCY,
@@ -67,6 +68,7 @@ from voxmancer.metrics import (
     LIVE_SESSION_WALL_SECONDS_TOTAL,
     LIVE_SESSIONS_TOTAL,
     LIVE_VAD_LATENCY,
+    LIVE_VOICE_FIRST_PARTIAL,
 )
 from voxmancer.models import (
     EngineCancelledError,
@@ -188,6 +190,11 @@ class LiveSession:
     _interval_count: int = field(init=False, default=0)
     _last_partial_at: float = field(init=False, default=0.0)
     _first_partial_at: float | None = field(init=False, default=None)
+    _first_voice_at: float | None = field(init=False, default=None)
+    _last_inference_start_delay: float = field(init=False, default=0.0)
+    _max_inference_start_delay: float = field(init=False, default=0.0)
+    _last_inference_local_delay: float = field(init=False, default=0.0)
+    _max_inference_local_delay: float = field(init=False, default=0.0)
     _last_warning_at: dict[str, float] = field(init=False, default_factory=dict)
     _overload_since: float | None = field(init=False, default=None)
     _last_queue_latency: float = field(init=False, default=0.0)
@@ -213,11 +220,7 @@ class LiveSession:
                 min_silence_ms=self.settings.live_vad_min_silence_ms,
                 max_segment_s=self.settings.live_segment_max_s,
             ),
-            vad=EnergyVad(
-                threshold=self.settings.live_vad_threshold,
-                noise_floor=self.settings.live_vad_noise_floor,
-                noise_ratio=self.settings.live_vad_noise_ratio,
-            ),
+            vad=_make_vad(self.settings),
         )
 
     # -- lifecycle -----------------------------------------------------
@@ -278,11 +281,17 @@ class LiveSession:
                 "max_segment_queue": self.settings.live_max_segment_queue,
                 "max_pending_tickets": self.settings.live_max_pending_tickets,
                 "max_tickets_per_principal": self.settings.live_max_tickets_per_principal,
+                "max_consumed_tickets": self.settings.live_max_consumed_tickets,
                 "max_pending_connections": self.settings.live_max_pending_connections,
                 "send_timeout_s": self.settings.live_send_timeout_s,
             },
             "vad": {
-                "threshold": self.settings.live_vad_threshold,
+                "kind": self.settings.live_vad,
+                "threshold": (
+                    self.settings.live_silero_threshold
+                    if self.settings.live_vad == "silero"
+                    else self.settings.live_vad_threshold
+                ),
                 "min_speech_ms": self.settings.live_vad_min_speech_ms,
                 "min_silence_ms": self.settings.live_vad_min_silence_ms,
                 "pre_roll_ms": self.settings.live_vad_pre_roll_ms,
@@ -642,6 +651,8 @@ class LiveSession:
     async def _handle_events(self, events: list[Any]) -> None:
         for event in events:
             if isinstance(event, VadChanged):
+                if event.speech and self._first_voice_at is None:
+                    self._first_voice_at = time.monotonic()
                 if event.speech != self._state_vad:
                     self._state_vad = event.speech
                     self._emit_state()
@@ -725,6 +736,10 @@ class LiveSession:
                 if final:
                     self._pending_ids.discard(audio.segment_id)
                 return
+            inference_delay = max(0.0, time.monotonic() - audio.closed_at)
+            self._last_inference_start_delay = inference_delay
+            self._max_inference_start_delay = max(self._max_inference_start_delay, inference_delay)
+            LIVE_INFERENCE_START_DELAY.labels(engine=self.config.engine_id).observe(inference_delay)
             path = self._segment_path(audio.segment_id, final=final)
             try:
                 try:
@@ -821,6 +836,10 @@ class LiveSession:
             LIVE_FIRST_PARTIAL.labels(engine=self.config.engine_id).observe(
                 self._first_partial_at - self._started_at
             )
+            if self._first_voice_at is not None:
+                LIVE_VOICE_FIRST_PARTIAL.labels(engine=self.config.engine_id).observe(
+                    self._first_partial_at - self._first_voice_at
+                )
         LIVE_PARTIALS_TOTAL.inc()
         self._emit(self._result_event("partial", audio, result, revision=revision))
 
@@ -970,6 +989,20 @@ class LiveSession:
             "queue_latency_max_s": round(self._max_queue_latency, 4),
             "final_latency_s": round(self._last_final_latency, 4),
             "final_latency_max_s": round(self._max_final_latency, 4),
+            "first_partial_from_session_s": (
+                round(self._first_partial_at - self._started_at, 4)
+                if self._first_partial_at is not None and self._started_at
+                else None
+            ),
+            "first_partial_from_voice_s": (
+                round(self._first_partial_at - self._first_voice_at, 4)
+                if self._first_partial_at is not None and self._first_voice_at is not None
+                else None
+            ),
+            "inference_start_delay_s": round(self._last_inference_start_delay, 4),
+            "inference_start_delay_max_s": round(self._max_inference_start_delay, 4),
+            "inference_local_delay_s": round(self._last_inference_local_delay, 4),
+            "inference_local_delay_max_s": round(self._max_inference_local_delay, 4),
         }
 
     async def _stats_loop(self) -> None:
@@ -1136,6 +1169,21 @@ class LiveSession:
                 path.unlink(missing_ok=True)
             except OSError:
                 log.warning("could not remove a live temporary file; startup cleanup will retry")
+
+
+def _make_vad(settings: Settings) -> Vad:
+    if settings.live_vad == "silero":
+        if settings.live_silero_model is None:
+            raise ValueError("live_vad=silero requires live_silero_model")
+        return SileroVad(
+            settings.live_silero_model,
+            threshold=settings.live_silero_threshold,
+        )
+    return EnergyVad(
+        threshold=settings.live_vad_threshold,
+        noise_floor=settings.live_vad_noise_floor,
+        noise_ratio=settings.live_vad_noise_ratio,
+    )
 
 
 __all__ = [

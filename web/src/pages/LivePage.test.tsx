@@ -24,7 +24,7 @@ const config = {
   format: "s16le",
   frame_ms_min: 20,
   frame_ms_max: 200,
-  partials_default: true,
+  partials_default: false,
   limits: {
     max_sessions: 2,
     max_session_s: 3600,
@@ -64,6 +64,7 @@ describe("LivePage", () => {
     expect(screen.getByLabelText("Fuente de audio")).toBeInTheDocument();
     expect(screen.getByText("Sin voz")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Buscar micrófonos" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Resultados provisionales/)).not.toBeChecked();
     expect(screen.getByRole("option", { name: "Micrófono predeterminado del sistema" })).toBeInTheDocument();
     expect(screen.getByRole("meter", { name: "Nivel de audio" })).toHaveAttribute(
       "aria-valuenow",

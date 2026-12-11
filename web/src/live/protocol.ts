@@ -55,6 +55,12 @@ export type LiveMetrics = {
   queue_latency_max_s: number;
   final_latency_s: number;
   final_latency_max_s: number;
+  first_partial_from_session_s: number | null;
+  first_partial_from_voice_s: number | null;
+  inference_start_delay_s: number;
+  inference_start_delay_max_s: number;
+  inference_local_delay_s: number;
+  inference_local_delay_max_s: number;
 };
 
 export type ServerEvent =
@@ -120,6 +126,12 @@ export type ServerEvent =
       queue_latency_max_s?: number;
       final_latency_s?: number;
       final_latency_max_s?: number;
+      first_partial_from_session_s?: number | null;
+      first_partial_from_voice_s?: number | null;
+      inference_start_delay_s?: number;
+      inference_start_delay_max_s?: number;
+      inference_local_delay_s?: number;
+      inference_local_delay_max_s?: number;
     }
   | {
       type: "segment_dropped";
@@ -373,6 +385,12 @@ export function liveReducer(state: LiveViewState, action: LiveAction): LiveViewS
           queue_latency_max_s: event.queue_latency_max_s ?? 0,
           final_latency_s: event.final_latency_s ?? 0,
           final_latency_max_s: event.final_latency_max_s ?? 0,
+          first_partial_from_session_s: event.first_partial_from_session_s ?? null,
+          first_partial_from_voice_s: event.first_partial_from_voice_s ?? null,
+          inference_start_delay_s: event.inference_start_delay_s ?? 0,
+          inference_start_delay_max_s: event.inference_start_delay_max_s ?? 0,
+          inference_local_delay_s: event.inference_local_delay_s ?? 0,
+          inference_local_delay_max_s: event.inference_local_delay_max_s ?? 0,
         },
       };
     case "warning": {

@@ -51,7 +51,7 @@ def test_parse_hello() -> None:
     assert isinstance(message, HelloMessage)
     validate_hello(message)
     assert message.config.frame_ms == 100
-    assert message.config.partials is True
+    assert message.config.partials is False
 
 
 def test_hello_rejects_wrong_version() -> None:

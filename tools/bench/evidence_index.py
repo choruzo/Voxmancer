@@ -28,6 +28,8 @@ PATTERNS = (
     "analysis*.json",
     "*-summary.json",
     "*compare*.json",
+    "vad-*.json",
+    "empty-segments*.json",
     "cold_probe.json",
     "models_manifest.json",
 )
