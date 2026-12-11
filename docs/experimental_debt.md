@@ -180,6 +180,7 @@ medirla.
 - Conjunto real consentido (reuniones propias) con etiquetas humanas.
 - DER, confusión de hablantes y tasa de turnos sin hablante; caso peor incluido.
 - Backend, versión y modelos registrados; nada de nombres ni embeddings biométricos.
+- Herramienta: `tools/bench/m6_diarization_eval.py` (ver `docs/benchmarks/m6.md`).
 - Si la calidad no es suficiente, se declara y se mantiene como experimental.
 
 **Hito:** M6. No bloquea el contrato ni el pipeline; sí cualquier afirmación de
@@ -197,6 +198,7 @@ conjunto de referencia con revisión humana.
 - Métricas de §9 de `m6_plan.md`: fidelidad, cobertura, responsables, fechas,
   omisiones, afirmaciones no sustentadas y trazabilidad.
 - Resultados automáticos y revisión humana separados; ningún LLM como juez único.
+- Herramienta: `tools/bench/m6_summary_eval.py` (ver `docs/benchmarks/m6.md`).
 - Informe con el caso peor y con los fallos observados, no solo medias.
 
 **Hito:** M6. No bloquea la implementación; sí cualquier afirmación de calidad.

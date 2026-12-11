@@ -276,7 +276,7 @@ decisiones: ADR 0020–0025.
 | M6.3 Lotes, prioridades y Live persistente | ✅ | cola prioridad+FIFO, lotes atómicos y cancelación; persistencia opt-in con integridad y búsqueda posterior |
 | M6.4 Búsqueda FTS5 | ✅ | índice con triggers, filtros, snippets y modo `LIKE` declarado |
 | M6.5 Plantillas y exportaciones | ✅ | plantillas JSON cerradas, HTML escapado, hablantes y resumen con citas |
-| M6.6 Validación integral | 🔄 | 536 backend / 9 skipped, 61 web, ruff/format/mypy/Alembic limpios; faltan benchmarks reales de LLM/diarización y revisión humana |
+| M6.6 Validación integral | 🔄 | 536 backend / 9 skipped (más 3 del arnés de evaluación), 61 web; ruff/format/mypy/Alembic limpios; arneses `m6_summary_eval.py`/`m6_diarization_eval.py`; faltan benchmarks reales de LLM/diarización y revisión humana |
 
 **Decisiones implementadas:** diarización post-proceso sin GPU obligatoria; LLM
 independiente del ASR y desactivado por defecto; persistencia Live solo opt-in;

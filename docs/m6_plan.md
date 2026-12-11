@@ -313,6 +313,9 @@ Criterios verificables, separados de la revisión humana:
 - Los resultados automáticos (esquema, citas válidas, formato de fecha, solapamiento
   léxico) no se presentan como calidad semántica. Un LLM puede usarse como
   herramienta auxiliar, nunca como única fuente de verdad.
+- Arneses: `tools/bench/m6_summary_eval.py` y
+  `tools/bench/m6_diarization_eval.py`; uso y límites en
+  [benchmarks/m6.md](benchmarks/m6.md). Sin resultados medidos todavía.
 - La evaluación de diarización usa DER y confusión de hablantes sobre un conjunto
   sintético y, si existe, uno real consentido. Se reporta también el caso peor.
 - Los números que no se hayan medido no se publican.
