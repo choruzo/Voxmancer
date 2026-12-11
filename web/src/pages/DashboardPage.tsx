@@ -309,8 +309,10 @@ export function DashboardPage() {
             Métricas operativas
           </h2>
           {stats ? (
+            <>
+            <h3 className="small muted">Retenido (trabajos que aún conserva la retención)</h3>
             <div className="grid-3">
-              <Metric label="Trabajos totales" value={formatNumber(stats.total_jobs, 0)} />
+              <Metric label="Trabajos totales" value={formatNumber(stats.total_jobs, 0)} hint="Solo trabajos aún retenidos" />
               <Metric
                 label="Trabajos activos"
                 value={formatNumber(activeJobs, 0)}
@@ -318,28 +320,31 @@ export function DashboardPage() {
               />
               <Metric
                 label="Completados"
-                value={formatNumber(stats.by_status.completed ?? 0, 0)}
+                value={formatNumber(stats.retained.by_status.completed ?? 0, 0)}
               />
-              <Metric label="Fallidos" value={formatNumber(stats.by_status.failed ?? 0, 0)} />
+              <Metric
+                label="Fallidos"
+                value={formatNumber(stats.retained.by_status.failed ?? 0, 0)}
+              />
               <Metric
                 label="Audio procesado"
                 value={formatDuration(stats.audio_seconds)}
-                hint={`${formatNumber(stats.audio_seconds, 1)} s`}
+                hint={`Retenido: ${formatNumber(stats.audio_seconds, 1)} s`}
               />
               <Metric
                 label="RTF medio"
-                value={formatNumber(stats.average_rtf, 3)}
-                hint="Media aritmética del tiempo de inferencia por segundo de audio"
+                value={formatNumber(stats.retained.average_rtf, 3)}
+                hint="Retenido: media aritmética por job; no pondera duración"
               />
               <Metric
                 label="RTF ponderado"
-                value={formatNumber(stats.weighted_rtf, 3)}
-                hint="Σ inferencia / Σ audio; pondera por duración, no es la media"
+                value={formatNumber(stats.retained.weighted_rtf, 3)}
+                hint="Retenido: Σ inferencia / Σ audio; no es la media aritmética"
               />
               <Metric
                 label="Segundos de motor"
-                value={formatNumber(stats.inference_seconds, 1)}
-                hint="Tiempo total de inferencia de los trabajos conservados"
+                value={formatNumber(stats.retained.inference_seconds, 1)}
+                hint="Retenido: segundos de inferencia de los trabajos conservados"
               />
               <Metric label="Profundidad de cola" value={formatNumber(stats.queue_depth, 0)} />
               <Metric
@@ -348,9 +353,56 @@ export function DashboardPage() {
               />
               <Metric
                 label="Fallidos últimas 24 h"
-                value={formatNumber(stats.failed_last_24h, 0)}
+                value={formatNumber(stats.retained.failed_last_24h, 0)}
               />
             </div>
+
+            <h3 className="small muted" style={{ marginTop: "1rem" }}>
+              Histórico (todos los trabajos, aunque la retención los borre)
+            </h3>
+            <div className="grid-3">
+              <Metric
+                label="Trabajos históricos"
+                value={formatNumber(stats.historical.total_jobs, 0)}
+                hint={
+                  stats.historical.since
+                    ? `Contadores registrados desde ${formatDate(stats.historical.since)}`
+                    : "Solo trabajos que llegaron a estado terminal"
+                }
+              />
+              <Metric
+                label="Completados históricos"
+                value={formatNumber(stats.historical.completed_jobs, 0)}
+              />
+              <Metric
+                label="Fallidos históricos"
+                value={formatNumber(stats.historical.failed_jobs, 0)}
+              />
+              <Metric
+                label="Cancelados históricos"
+                value={formatNumber(stats.historical.cancelled_jobs, 0)}
+              />
+              <Metric
+                label="Audio histórico"
+                value={formatDuration(stats.historical.audio_seconds)}
+              />
+              <Metric
+                label="Motor histórico"
+                value={formatNumber(stats.historical.inference_seconds, 1)}
+                hint="Σ inferencia de todos los trabajos"
+              />
+              <Metric
+                label="RTF medio histórico"
+                value={formatNumber(stats.historical.average_rtf, 3)}
+                hint="Media aritmética por job"
+              />
+              <Metric
+                label="RTF ponderado histórico"
+                value={formatNumber(stats.historical.weighted_rtf, 3)}
+                hint="Σ inferencia / Σ audio"
+              />
+            </div>
+            </>
           ) : showUpdateError ? null : (
             <div className="grid-3">
               {Array.from({ length: 11 }, (_, index) => (
@@ -363,9 +415,10 @@ export function DashboardPage() {
             </div>
           )}
           <p className="small muted" style={{ marginTop: "0.75rem" }}>
-            Las cifras de <code>/api/v1/stats</code> se calculan sobre los trabajos
-            conservados por la retención, no sobre el histórico completo, hasta que se
-            separen los agregados históricos (M3-R04).
+            «Retenido» se calcula sobre los trabajos que aún conserva la retención;
+            «histórico» usa contadores persistidos antes de que la retención borre un
+            trabajo. El RTF medio (aritmético por job) y el ponderado (Σ inferencia /
+            Σ audio) se muestran siempre etiquetados y nunca se sustituyen entre sí.
           </p>
         </section>
 

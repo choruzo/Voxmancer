@@ -20,9 +20,11 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from voxmancer.api.audio_access import RECENT_ACCESS_GRACE_S, AudioLeaseRegistry
+from voxmancer.jobs.aggregates import reconcile_all
 from voxmancer.jobs.state import ACTIVE_STATUSES, JobStatus
 from voxmancer.models_db import Artifact, AudioAsset, Job, Segment, Word
 from voxmancer.settings import Settings
@@ -32,8 +34,14 @@ log = logging.getLogger(__name__)
 ORPHAN_GRACE_S = 60.0
 
 
-async def sweep(sessionmaker: async_sessionmaker[AsyncSession], settings: Settings) -> None:
+async def sweep(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    leases: AudioLeaseRegistry | None = None,
+) -> None:
     now = datetime.now(UTC)
+    active_lease_paths = leases.active_paths() if leases is not None else set()
+    recent_cutoff = now - timedelta(seconds=RECENT_ACCESS_GRACE_S)
     async with sessionmaker() as session:
         active_jobs = set(
             await session.scalars(
@@ -50,10 +58,17 @@ async def sweep(sessionmaker: async_sessionmaker[AsyncSession], settings: Settin
                 AudioAsset.expires_at.is_not(None),
                 AudioAsset.expires_at <= now,
                 AudioAsset.path != "",
+                # Never race a response that is still streaming this file.
+                or_(
+                    AudioAsset.last_accessed_at.is_(None),
+                    AudioAsset.last_accessed_at < recent_cutoff,
+                ),
             )
         )
         for asset in expired_audio:
             if asset.id in active_audio:
+                continue
+            if _resolved(asset.path) in active_lease_paths:
                 continue
             if _unlink(asset.path):
                 asset.path = ""
@@ -97,6 +112,15 @@ async def sweep(sessionmaker: async_sessionmaker[AsyncSession], settings: Settin
         known_audio,
         older_than=time.time() - max(ORPHAN_GRACE_S, float(settings.retention_sweep_s)),
     )
+
+    # Count terminal jobs that were not recorded (crash between committing the
+    # transition and updating the aggregate). Idempotent: a counted job is
+    # skipped by its marker.
+    async with sessionmaker() as session:
+        try:
+            await reconcile_all(session)
+        except Exception:
+            log.exception("historical aggregate reconciliation failed; will retry")
 
 
 async def cleanup_orphans(
@@ -149,12 +173,16 @@ def _resolved(path: str) -> str:
         return str(Path(path).absolute())
 
 
-async def run_sweeper(sessionmaker: async_sessionmaker[AsyncSession], settings: Settings) -> None:
+async def run_sweeper(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    leases: AudioLeaseRegistry | None = None,
+) -> None:
     # Startup cleanup is run by the application lifespan before requests are
     # accepted; doing it here as a background task could race with an upload.
     while True:
         try:
-            await sweep(sessionmaker, settings)
+            await sweep(sessionmaker, settings, leases)
         except asyncio.CancelledError:
             raise
         except Exception:

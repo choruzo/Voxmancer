@@ -34,6 +34,9 @@ class AudioAsset(Base):
     channels: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_accessed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class Job(Base):
@@ -116,6 +119,45 @@ class JobEvent(Base):
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     type: Mapped[str] = mapped_column(String(48))
     payload_json: Mapped[str] = mapped_column(Text, default="{}")
+
+
+class JobAggregate(Base):
+    """Single-row all-time counters, independent of retention (M3-R04).
+
+    The row is updated only when a job reaches a terminal state and a matching
+    ``JobStatEvent`` marker exists, so a replay cannot count a job twice.
+    """
+
+    __tablename__ = "job_aggregates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    total_jobs: Mapped[int] = mapped_column(Integer, default=0)
+    completed_jobs: Mapped[int] = mapped_column(Integer, default=0)
+    failed_jobs: Mapped[int] = mapped_column(Integer, default=0)
+    cancelled_jobs: Mapped[int] = mapped_column(Integer, default=0)
+    audio_seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    inference_seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    rtf_sum: Mapped[float] = mapped_column(Float, default=0.0)
+    rtf_count: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class JobStatEvent(Base):
+    """One row per terminal job that has been counted in ``job_aggregates``.
+
+    The ``job_id`` primary key makes counting idempotent: a second insert is
+    ignored, so a restart, a retry or a reconciliation pass can be replayed
+    without double counting. The row is intentionally not linked with a foreign
+    key so it survives manual job deletion and keeps the audit trail.
+    """
+
+    __tablename__ = "job_stat_events"
+
+    job_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    status: Mapped[str] = mapped_column(String(24))
+    counted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
 
 
 class ApiKey(Base):

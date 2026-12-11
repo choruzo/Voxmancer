@@ -143,6 +143,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/audio-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue Audio Token
+         * @description Mint a short-lived, single-job playback URL for the media element.
+         */
+        post: operations["issue_audio_token_api_v1_jobs__job_id__audio_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}/cancel": {
         parameters: {
             query?: never;
@@ -369,6 +389,36 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HistoricalStats
+         * @description All-time counters persisted before retention can delete a job.
+         */
+        HistoricalStats: {
+            /** Total Jobs */
+            total_jobs: number;
+            /** Completed Jobs */
+            completed_jobs: number;
+            /** Failed Jobs */
+            failed_jobs: number;
+            /** Cancelled Jobs */
+            cancelled_jobs: number;
+            /** Audio Seconds */
+            audio_seconds: number;
+            /** Inference Seconds */
+            inference_seconds: number;
+            /** Average Rtf */
+            average_rtf: number | null;
+            /** Weighted Rtf */
+            weighted_rtf: number | null;
+            /** Completed Last 24H */
+            completed_last_24h: number;
+            /** Failed Last 24H */
+            failed_last_24h: number;
+            /** Since */
+            since?: string | null;
+            /** As Of */
+            as_of?: string | null;
+        };
         /** JobCreated */
         JobCreated: {
             /** Id */
@@ -475,6 +525,18 @@ export interface components {
             /** Revoked At */
             revoked_at: string | null;
         };
+        /** PlaybackTokenOut */
+        PlaybackTokenOut: {
+            /** Token */
+            token: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Url */
+            url: string;
+        };
         /** ResultEdit */
         ResultEdit: {
             /** Segments */
@@ -511,6 +573,30 @@ export interface components {
             warnings?: {
                 [key: string]: unknown;
             }[];
+        };
+        /**
+         * RetainedStats
+         * @description Figures computed from the jobs that are still retained.
+         */
+        RetainedStats: {
+            /** Total Jobs */
+            total_jobs: number;
+            /** By Status */
+            by_status: {
+                [key: string]: number;
+            };
+            /** Audio Seconds */
+            audio_seconds: number;
+            /** Average Rtf */
+            average_rtf: number | null;
+            /** Weighted Rtf */
+            weighted_rtf: number | null;
+            /** Inference Seconds */
+            inference_seconds: number;
+            /** Completed Last 24H */
+            completed_last_24h: number;
+            /** Failed Last 24H */
+            failed_last_24h: number;
         };
         /** SegmentEdit */
         SegmentEdit: {
@@ -561,6 +647,8 @@ export interface components {
             completed_last_24h: number;
             /** Failed Last 24H */
             failed_last_24h: number;
+            retained: components["schemas"]["RetainedStats"];
+            historical: components["schemas"]["HistoricalStats"];
         };
         /** ValidationError */
         ValidationError: {
@@ -869,7 +957,9 @@ export interface operations {
     };
     get_audio_api_v1_jobs__job_id__audio_get: {
         parameters: {
-            query?: never;
+            query?: {
+                token?: string | null;
+            };
             header?: never;
             path: {
                 job_id: string;
@@ -885,6 +975,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_audio_token_api_v1_jobs__job_id__audio_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackTokenOut"];
                 };
             };
             /** @description Validation Error */
