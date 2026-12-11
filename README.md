@@ -6,13 +6,14 @@ Self-hosted, privacy-first speech-to-text engine. Voxmancer runs open-weight ASR
 models entirely on your own hardware: no cloud API, no telemetry, no audio leaving
 the machine.
 
-> **Status: M1 complete, M2 and M3 closed, M4-A approved; integration in progress.
-> M5 live transcription starting.** The CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF
+> **Status: M1 complete, M2 and M3 closed, M4-A approved and integrated; M5 live
+> transcription in progress.** The CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF
 > Q8_0/Q4_K) through CrispASR on CPU, with word-level timestamps, a persistent
 > scheduler, API keys, retention and exports. The React web interface (M3) is
 > closed; M4-A added the benchmark matrix, corrected per-run memory measurement,
-> the technical Spanish corpus and the residual dashboard fixes. M4-B (GPU) is
-> blocked by hardware. See
+> the technical Spanish corpus and the residual dashboard fixes. M5 adds
+> incremental segmented live transcription over WebSocket (not native streaming).
+> M4-B (GPU) is blocked by hardware. See
 > [`docs/m1_closure.md`](docs/m1_closure.md),
 > [`docs/m2_review.md`](docs/m2_review.md),
 > [`docs/m3_review.md`](docs/m3_review.md),
@@ -28,6 +29,9 @@ the machine.
   `POST /v1/audio/transcriptions` surface.
 - Word-level timestamps where the model supports them, and honest labelling when it
   does not.
+- Live transcription in the browser with VAD, final segments by default and optional
+  partial results, explicitly labelled as incremental segmented transcription (the
+  model has no native streaming).
 - A web UI that is independent from the inference backend.
 - Metrics and benchmarks that make performance claims reproducible.
 
@@ -166,6 +170,8 @@ see [Q-01](docs/open_questions.md).
 | [docs/m4_closure.md](docs/m4_closure.md) | M4-A owner approval, accepted limitations and open exceptions |
 | [docs/profiles.md](docs/profiles.md) | Candidate CPU profiles (Eco, Balanced, Quality Lite, Quality, Benchmark) |
 | [docs/host_target_r9700.md](docs/host_target_r9700.md) | Reproducible CPU-first procedure for the 9900X/R9700 target host |
+| [docs/m5_plan.md](docs/m5_plan.md) | M5 live design, versioned WebSocket protocol, limits and acceptance criteria |
+| [docs/benchmarks/m5.md](docs/benchmarks/m5.md) | M5 validation: VAD comparison, replay and latency results |
 | [docs/benchmarks/m4.md](docs/benchmarks/m4.md) | M4 benchmark report (M4-A results) |
 | [docs/benchmarks/m4/natural_tech_README.md](docs/benchmarks/m4/natural_tech_README.md) | 60-clip CC0 natural technical corpus, pending human validation |
 | [docs/benchmarks/m4/tech_conversation_README.md](docs/benchmarks/m4/tech_conversation_README.md) | 30-clip real technical conversation set (CC BY-SA), ASR-draft references pending validation |
@@ -176,7 +182,7 @@ see [Q-01](docs/open_questions.md).
 | [docs/licenses.md](docs/licenses.md) | Dependency, model and dataset licence inventory |
 | [docs/benchmarks/m1.md](docs/benchmarks/m1.md) | First CPU benchmark results and limitations |
 | [docs/adr/0001-project-scope.md](docs/adr/0001-project-scope.md) | Scope decision record |
-| [docs/adr/](docs/adr/) | ADRs 0001–0013 (scope, approvals, stack, inference, API, hardware, retention, auth, limits, closure, web API, GPU observability, execution profiles) |
+| [docs/adr/](docs/adr/) | ADRs 0001–0018 (scope, stack, inference, API, hardware, retention, auth, limits, closure, web API, GPU, profiles, playback token, persistent engine, live protocol, VAD, live budget) |
 | [AGENTS.md](AGENTS.md) | Working rules for development agents |
 
 ## Requirements (M2)

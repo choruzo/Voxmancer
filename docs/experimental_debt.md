@@ -107,6 +107,61 @@ registrado como tal. Faltan GPU (M4-B) y la validación humana del set natural.
 
 **Hito:** M4. No bloqueante.
 
+## D-06 — Validación sostenida de Voxmancer Live
+
+**Estado:** ejecutada con excepción. La sesión real de micrófono fue completa para el
+audio enviado (60/60, pausa intencionada de 336,2 s) y el replay continuo de 10 min
+con Nano Q4_K se ejecutó, pero tuvo 8 segmentos vacíos de 99 y es
+`completed_incomplete`. Hay comparación con archivo completo, final-only/partial+final
+y carga mixta; no hay WER/CER con referencia humana. La excepción se mantiene en la
+matriz de M5.
+
+**Criterio de aceptación:**
+
+- Replay a velocidad real con habla continua, pausas, ruido, términos técnicos,
+  interrupciones, desconexión, saturación, cancelación y jobs concurrentes.
+- Sin duplicaciones artificiales ni pérdidas silenciosas; buffers acotados y
+  liberación de recursos.
+- Latencias de primer parcial y final medidas y reportadas, incluidas las que no
+  cumplan los objetivos.
+- WER/CER y diferencias de texto frente al archivo completo, separando segmentación
+  de cuantización.
+- Sesión real de ≥ 10 min con el motor real en el host actual.
+
+**Hito:** M5. No bloquea la implementación, sí el cierre de M5.
+
+## D-07 — Arquitectura de doble modelo (Nano + 2B)
+
+**Estado:** abierta. Matriz L1–L5 definida en `docs/m5_plan.md` §9; no ejecutada.
+
+**Criterio de aceptación:**
+
+- Comparar Nano Q4_K/Q8_0 y 2B Q4_K como parciales y/o definitivos.
+- Medir latencia al primer parcial, latencia al final, WER/CER, `term_recall`,
+  estabilidad del parcial, RAM, CPU, throughput e impacto en jobs por archivo.
+- No asumir que dos modelos mejoran el resultado; reportar también los casos peores.
+
+**Hito:** M5.6 / M7. Experimental y no bloqueante para el cierre de M5.
+
+## D-08 — Utilización del presupuesto global con varios motores
+
+**Estado:** abierta. El orden global→motor de `inference_slot` garantiza el límite
+global y evita deadlocks, pero puede retener un slot global mientras se espera a un
+motor concreto. Con varios motores y límites por motor mayores que el global, otro
+motor libre podría quedar ocioso.
+
+**Criterio de aceptación:**
+
+- Medir utilización y latencia con ≥ 2 motores y límites global/por motor distintos.
+- Comparar el orden actual con per-engine→global o reservas por motor, sin romper el
+  límite global ni la cancelación.
+- Demostrar que cualquier cambio no introduce deadlock, starvation ni liberación
+  anticipada de slots.
+- No rediseñar solo por intuición: reportar el impacto medido.
+
+**Hito:** M7. No bloquea M5; el comportamiento actual es correcto, solo posiblemente
+subóptimo.
+
 ## Revisión
 
 - Al cerrar M2 se revisa si alguna tarea se ha adelantado o ha cambiado de prioridad.

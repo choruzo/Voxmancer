@@ -328,11 +328,16 @@ general.
 | Q-22 | Tests que descargan modelos | Nunca en CI por defecto; job nocturno opcional con caché |
 | Q-23 | Licencia de los documentos | Misma que el repo (Apache-2.0) salvo decisión contraria |
 | Q-24 | Nombre del binario/CLI | `voxmancer` (PyPI no reservado todavía; comprobar antes de publicar) |
+| Q-25 | Prioridad de sesiones live frente a jobs por archivo | Medir cola y latencia; evaluar prioridad interactiva sin romper cancelación/timeout en M5.6/M7 |
+| Q-26 | Solapamiento de segmentos y deduplicación de palabras | Sin solapamiento en v1; evaluar 100–200 ms con dedup en M6 |
+| Q-27 | Captura de audio del sistema en Linux | Navegador (experimental) primero; cliente PipeWire/PulseAudio si no cubre los casos reales |
+| Q-28 | Persistencia opcional de sesiones live | No persistir por defecto; decidir retención y exportación si se pide historial |
 
 ## Estado de aprobación
 
 **M0 cerrado (2026-12-08); M1 cerrado (2026-12-09).** Q-01 a Q-10 resueltas y
-registradas en ADR 0002–0010. M2 y M3 cerrados; M4-A en ejecución y sin publicar hasta la revisión final.
+registradas en ADR 0002–0010. M2 y M3 cerrados; **M4-A cerrado y aprobado el
+2026-12-11**; M5 en ejecución.
 
 Pendiente:
 
@@ -343,6 +348,8 @@ Pendiente:
 - **Q-12** (gestión de procesos): provisional A (solo conexión) en M1/M2.
 - **Q-13, Q-14, Q-15**: M4, con datasets y alineaciones propias
   (`docs/experimental_debt.md`).
+- **Q-25..Q-28**: decisiones de M5 que no bloquean la primera versión; se resuelven
+  con la validación sostenida y la revisión del propietario.
 
 Las decisiones con impacto significativo en producto se registran como ADR y requieren
 aprobación explícita.

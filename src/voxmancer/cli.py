@@ -234,7 +234,11 @@ def _serve(host: str | None, port: int | None) -> int:
     if not settings.auth_is_required:
         print("warning: authentication disabled (bound to loopback)", file=sys.stderr)
     uvicorn.run(
-        create_app(settings), host=settings.host, port=settings.port, log_level=settings.log_level
+        create_app(settings),
+        host=settings.host,
+        port=settings.port,
+        log_level=settings.log_level,
+        ws_max_size=settings.live_ws_max_message_bytes,
     )
     return 0
 

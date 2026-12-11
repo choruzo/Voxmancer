@@ -1,0 +1,228 @@
+{
+  "run_id": "live-10min-energy-20261211",
+  "vad": "energy",
+  "note": "Replay real de 10 min con VAD de energía, Nano Q4_K, final-only; sin texto ni WAV. 8 segmentos vacíos: completed_incomplete.",
+  "audio_duration_s": 600.0,
+  "wall_s": 600.827,
+  "frames_sent": 6000,
+  "frames_received": 6000,
+  "ready_s": 0.0072,
+  "completed_s": 600.8253,
+  "rtf_sustained": 0.2847,
+  "final_latency_s": {
+    "n": 91,
+    "median": 0.9916,
+    "p95": 1.4354,
+    "max": 1.6155
+  },
+  "finals_count": 91,
+  "partials_count": 0,
+  "final_ids": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    9,
+    10,
+    12,
+    13,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    40,
+    41,
+    42,
+    44,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99
+  ],
+  "missing_final_ids": [
+    8,
+    11,
+    14,
+    15,
+    38,
+    39,
+    43,
+    45
+  ],
+  "warnings": [
+    {
+      "code": "empty_segment",
+      "details": {
+        "segment_id": 8,
+        "reason": "empty"
+      }
+    },
+    {
+      "code": "empty_segment",
+      "details": {
+        "segment_id": 11,
+        "reason": "empty"
+      }
+    },
+    {
+      "code": "empty_segment",
+      "details": {
+        "segment_id": 14,
+        "reason": "empty"
+      }
+    },
+    {
+      "code": "empty_segment",
+      "details": {
+        "segment_id": 15,
+        "reason": "empty"
+      }
+    },
+    {
+      "code": "empty_segment",
+      "details": {
+        "segment_id": 38,
+        "reason": "empty"
+      }
+    },
+    {
+      "code": "empty_segment",
+      "details": {
+        "segment_id": 39,
+        "reason": "empty"
+      }
+    },
+    {
+      "code": "empty_segment",
+      "details": {
+        "segment_id": 43,
+        "reason": "empty"
+      }
+    },
+    {
+      "code": "empty_segment",
+      "details": {
+        "segment_id": 45,
+        "reason": "empty"
+      }
+    }
+  ],
+  "errors": [],
+  "stats_last": {
+    "type": "stats",
+    "audio_clock_s": 600.0,
+    "frames_received": 6000,
+    "frames_accepted": 6000,
+    "frames_processed": 6000,
+    "frames_rejected": 0,
+    "frames_duplicate": 0,
+    "frames_lost": 0,
+    "audio_received_s": 600.0,
+    "audio_processed_s": 600.0,
+    "buffer_s": 0.0,
+    "segment_queue": 1,
+    "partials": 90,
+    "rtf_sustained": 0.2847,
+    "wall_s": 600.592,
+    "inference_s": 85.112,
+    "unique_audio_s": 600.0,
+    "inferred_audio_s": 298.94,
+    "reprocessed_audio_s": 0.0,
+    "speech_audio_s": 302.48,
+    "work_amplification": 0.4982,
+    "work_amplification_vs_speech": 0.9883,
+    "engine_rtf": 0.2847,
+    "rtf_unique": 0.1419,
+    "segment_lag_s": 3.74,
+    "queue_latency_s": 0.0,
+    "queue_latency_max_s": 0.0001,
+    "final_latency_s": 0.9512,
+    "final_latency_max_s": 1.4535,
+    "first_partial_from_session_s": null,
+    "first_partial_from_voice_s": null,
+    "inference_start_delay_s": 0.0002,
+    "inference_start_delay_max_s": 0.201
+  },
+  "process_metrics": {
+    "samples": 293,
+    "api_rss_bytes_max": 98856960.0,
+    "api_rss_bytes_avg": 98153538.4,
+    "pipeline_rss_bytes_max": 609542144.0,
+    "motor_rss_bytes_max": 607248384.0,
+    "motor_rss_bytes_avg": 311459933.09,
+    "host_cpu_ratio_max": 0.36,
+    "host_cpu_ratio_avg": 0.08,
+    "memory_available_bytes_min": 2573631488.0
+  }
+}

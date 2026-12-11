@@ -17,7 +17,8 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event as ThreadEvent
@@ -89,6 +90,38 @@ class JobManager:
             caps.id: asyncio.Semaphore(max(1, caps.max_concurrency))
             for caps in registry.capabilities()
         }
+        self._global_inference_limit = settings.inference_concurrency_limit
+        self._inference_budget = asyncio.Semaphore(self._global_inference_limit)
+
+    def inference_slot(self, engine_id: str) -> AbstractAsyncContextManager[None]:
+        """Global plus per-engine budget for file jobs and live segments.
+
+        Every engine call acquires the global semaphore first and the engine
+        semaphore second, in that fixed order. That prevents deadlocks between
+        mixed file/live load and guarantees the global M2 budget even when
+        several engines are registered. The context manager is only released
+        after the caller returns, and ``run_blocking`` waits for its thread on
+        cancellation, so a slot is never freed while an engine is still alive.
+        """
+        semaphore = self._engine_limits.get(engine_id)
+        if semaphore is None:
+            raise LookupError(f"unknown engine '{engine_id}'")
+
+        @asynccontextmanager
+        async def _slot() -> AsyncIterator[None]:
+            async with self._inference_budget:
+                async with semaphore:
+                    yield
+
+        return _slot()
+
+    def engine_slot(self, engine_id: str) -> AbstractAsyncContextManager[None]:
+        """Backward-compatible alias for :meth:`inference_slot`."""
+        return self.inference_slot(engine_id)
+
+    async def run_blocking(self, fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
+        """Public wrapper used by live sessions to track their engine threads."""
+        return await self._run_blocking(fn, *args, **kwargs)
 
     @property
     def active_processes(self) -> int:
@@ -279,17 +312,16 @@ class JobManager:
             engine_id = job.engine_id
             requested_at = job.queued_at
 
-        semaphore = self._engine_limits.get(engine_id)
-        if semaphore is None:
+        if engine_id not in self._engine_limits:
             await self._fail(job_id, "engine_unavailable", "engine not registered")
             return
 
-        # A worker dequeues a job before the per-engine semaphore lets it run.
-        # Count that window in QUEUE_DEPTH so queue + engine-wait is visible.
+        # A worker dequeues a job before the global/per-engine budget lets it
+        # run. Count that window in QUEUE_DEPTH so queue + engine-wait is visible.
         self._waiting_ids.add(job_id)
         QUEUE_DEPTH.set(self.queue.qsize() + len(self._waiting_ids))
         try:
-            async with semaphore:
+            async with self.inference_slot(engine_id):
                 self._waiting_ids.discard(job_id)
                 QUEUE_DEPTH.set(self.queue.qsize() + len(self._waiting_ids))
                 self._running_ids.add(job_id)
@@ -559,7 +591,21 @@ class JobManager:
         with self._threads_lock:
             self._threads.add(thread)
         thread.start()
-        return await future
+        try:
+            return await asyncio.shield(future)
+        except asyncio.CancelledError:
+            # A thread cannot be cancelled. Wait for it to actually return so
+            # the caller does not release an engine slot or delete an input
+            # while the engine is still reading it. The engine's own
+            # cancel_event/timeout is what bounds this wait.
+            while not future.done():
+                try:
+                    await asyncio.shield(future)
+                except asyncio.CancelledError:
+                    continue
+                except BaseException:
+                    break
+            raise
 
     async def _stop_or_cancel(self, session: AsyncSession, job_id: str) -> None:
         if self._stopping:

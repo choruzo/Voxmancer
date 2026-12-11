@@ -1,0 +1,63 @@
+{
+  "run_id": "replay-fake-20261211",
+  "wav": "live-test.wav",
+  "audio_duration_s": 4.0,
+  "wall_s": 3.921,
+  "frames_sent": 40,
+  "frames_received": 40,
+  "finals": [
+    {
+      "segment_id": 1,
+      "revision": 3,
+      "text": "hola mundo",
+      "start_s": 0.1,
+      "end_s": 3.1,
+      "arrival_s": 3.2647
+    }
+  ],
+  "partials": [
+    {
+      "segment_id": 1,
+      "revision": 1,
+      "text": "hola mundo",
+      "start_s": 0.1,
+      "end_s": 1.1,
+      "arrival_s": 1.0629
+    },
+    {
+      "segment_id": 1,
+      "revision": 2,
+      "text": "hola mundo",
+      "start_s": 0.1,
+      "end_s": 2.4,
+      "arrival_s": 2.3641
+    }
+  ],
+  "warnings": [],
+  "errors": [],
+  "text": "hola mundo",
+  "ready_s": 0.0074,
+  "completed_s": 3.9202,
+  "rtf_sustained": 0.0427,
+  "final_latency_s": {
+    "n": 1,
+    "median": 0.1471,
+    "p95": 0.1471,
+    "max": 0.1471
+  },
+  "first_partial_latency_s": 1.0453066559857689,
+  "stats": [
+    {
+      "type": "stats",
+      "audio_clock_s": 2.0,
+      "frames_received": 20,
+      "frames_rejected": 0,
+      "audio_received_s": 2.0,
+      "audio_processed_s": 2.0,
+      "buffer_s": 0.0,
+      "segment_queue": 0,
+      "partials": 1,
+      "rtf_sustained": 0.0427
+    }
+  ]
+}

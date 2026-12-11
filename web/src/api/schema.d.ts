@@ -72,6 +72,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/live/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Live Ticket */
+        post: operations["create_live_ticket_api_v1_live_tickets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/live/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live Config */
+        get: operations["live_config_api_v1_live_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -525,6 +559,69 @@ export interface components {
             /** Revoked At */
             revoked_at: string | null;
         };
+        /** LiveConfigOut */
+        LiveConfigOut: {
+            /** Protocol */
+            protocol: string;
+            /** Version */
+            version: number;
+            /** Sample Rate */
+            sample_rate: number;
+            /** Channels */
+            channels: number;
+            /** Format */
+            format: string;
+            /** Frame Ms Min */
+            frame_ms_min: number;
+            /** Frame Ms Max */
+            frame_ms_max: number;
+            /** Partials Default */
+            partials_default: boolean;
+            limits: components["schemas"]["LiveLimitsOut"];
+            /** Vad */
+            vad: {
+                [key: string]: unknown;
+            };
+            /** Engines */
+            engines: components["schemas"]["CapabilitiesOut"][];
+        };
+        /** LiveLimitsOut */
+        LiveLimitsOut: {
+            /** Max Sessions */
+            max_sessions: number;
+            /** Max Session S */
+            max_session_s: number;
+            /** Max Frame Ms */
+            max_frame_ms: number;
+            /** Max Frame Bytes */
+            max_frame_bytes: number;
+            /** Buffer S */
+            buffer_s: number;
+            /** Max Segment Queue */
+            max_segment_queue: number;
+            /** Max Pending Tickets */
+            max_pending_tickets: number;
+            /** Max Tickets Per Principal */
+            max_tickets_per_principal: number;
+            /** Max Consumed Tickets */
+            max_consumed_tickets: number;
+            /** Max Pending Connections */
+            max_pending_connections: number;
+            /** Send Timeout S */
+            send_timeout_s: number;
+        };
+        /** LiveTicketOut */
+        LiveTicketOut: {
+            /** Ticket */
+            ticket: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Protocol Version */
+            protocol_version: number;
+        };
         /** PlaybackTokenOut */
         PlaybackTokenOut: {
             /** Token */
@@ -759,6 +856,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CapabilitiesOut"][];
+                };
+            };
+        };
+    };
+    create_live_ticket_api_v1_live_tickets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveTicketOut"];
+                };
+            };
+        };
+    };
+    live_config_api_v1_live_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveConfigOut"];
                 };
             };
         };

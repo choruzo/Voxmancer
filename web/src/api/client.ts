@@ -93,6 +93,53 @@ export type Ready = {
 
 export type ExportFormat = "txt" | "json" | "srt" | "vtt" | "md";
 
+export type LiveTicket = {
+  ticket: string;
+  expires_at: string;
+  protocol_version: number;
+};
+
+export type LiveConfigResponse = {
+  protocol: string;
+  version: number;
+  sample_rate: number;
+  channels: number;
+  format: string;
+  frame_ms_min: number;
+  frame_ms_max: number;
+  partials_default: boolean;
+  limits: {
+    max_sessions: number;
+    max_session_s: number;
+    max_frame_ms: number;
+    max_frame_bytes: number;
+    buffer_s: number;
+    max_segment_queue: number;
+    max_pending_tickets: number;
+    max_tickets_per_principal: number;
+    max_consumed_tickets: number;
+    max_pending_connections: number;
+    send_timeout_s: number;
+  };
+  vad: {
+    kind: string;
+    threshold: number;
+    min_speech_ms: number;
+    min_silence_ms: number;
+    pre_roll_ms: number;
+    post_roll_ms: number;
+    max_segment_s: number;
+  };
+  engines: Capabilities[];
+};
+
+export function liveSocketUrl(baseUrl: string): string {
+  const base = baseUrl ? new URL(baseUrl, window.location.href) : new URL(window.location.origin);
+  const protocol = base.protocol === "https:" ? "wss:" : "ws:";
+  const prefix = baseUrl ? base.pathname.replace(/\/+$/, "") : "";
+  return `${protocol}//${base.host}${prefix}/api/v1/live`;
+}
+
 export type UploadFields = {
   engine_id?: string;
   model?: string;
@@ -326,6 +373,16 @@ export function createApi(client: ApiClient, baseUrl: string, apiKey: string | n
         `${base}/api/v1/jobs/${encodeURIComponent(jobId)}/audio` +
         `?token=${encodeURIComponent(payload.token)}`;
       return { url, expiresAt: payload.expires_at };
+    },
+
+    createLiveTicket: async (): Promise<LiveTicket> => {
+      const response = await raw(baseUrl, apiKey, "/api/v1/live/tickets", { method: "POST" });
+      return (await response.json()) as LiveTicket;
+    },
+
+    getLiveConfig: async (): Promise<LiveConfigResponse> => {
+      const response = await raw(baseUrl, apiKey, "/api/v1/live/config");
+      return (await response.json()) as LiveConfigResponse;
     },
 
     downloadExport: async (jobId: string, format: ExportFormat) => {

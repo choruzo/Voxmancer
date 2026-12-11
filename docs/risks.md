@@ -33,8 +33,36 @@ cerrar cada hito y cuando cambie una versión de motor, driver o modelo.
 | R-23 | El host de ejecución no es el host objetivo (sin GPU, 11 GiB) | A | A | M1–M4 |
 | R-24 | El RSS de inferencia de la API no mide el árbol real | M | M | M4–M7 |
 | R-25 | Corpus técnico natural sin validación humana | A | A | M4 |
+| R-31 | Falsos positivos del VAD generan segmentos vacíos | M | M | M5–M7 |
+| R-32 | El presupuesto global infrautiliza motores con carga mixta | B | M | M5–M7 |
 
 ## 2. Detalle
+
+### R-31 — Falsos positivos del VAD generan segmentos vacíos
+
+**Descripción.** El VAD de energía puede abrir un segmento por ruido, voz lejana o
+conversación cruzada. El motor devuelve texto vacío y el segmento se pierde; en el
+replay de 10 min ocurrió 8 veces de 99.
+
+**Señal.** Aumento de `voxmancer_live_segments_total{outcome="empty"}` o de
+`empty_segment` en una sesión.
+
+**Mitigación.** El contrato marca la sesión `completed_incomplete` y emite
+`segment_dropped`; nunca se finge texto. Se añadió revisión local
+(`tools/bench/review_live_empties.py`) y un adaptador Silero opcional. No se
+reclasifican los vacíos como silencio ni se elige Silero solo por reducir el conteo;
+hay que comprobar que no elimina voz inteligible.
+
+### R-32 — Infrautilización del presupuesto global con varios motores
+
+**Descripción.** Adquirir el semáforo global antes del de motor puede retener un slot
+global mientras se espera a un motor ocupado y dejar otro motor ocioso.
+
+**Señal.** Baja utilización por motor con límite global alcanzado y colas en motores
+libres.
+
+**Mitigación.** Se mantiene el orden actual porque respeta el límite global y no tiene
+deadlock; se registra como deuda D-08 y se medirá antes de rediseñar.
 
 ### R-01 — Deriva de API del modelo recién publicado
 
@@ -301,6 +329,54 @@ Q-14 sin revisión.
 propietario con `tools/datasets/review_natural_tech.py`. Se añadió un conjunto de
 conversación real (30 extractos, CC BY-SA 4.0) pero sus referencias son borradores de
 ASR (`pending_human_validation_model_draft`); tampoco es oro.
+
+### R-26 — La latencia live no cumple tiempo real en CPU
+
+**Descripción.** Cada segmento es una llamada completa al CLI de CrispASR, con carga
+de pesos incluida. Un segmento largo o un host lento puede tardar más que el audio
+que representa; el buffer se llena y el sistema rechaza frames.
+
+**Mitigación.** Backpressure explícito (`buffer_overflow`), `overloaded` si persiste,
+límites de 30 s de buffer y 25 s de segmento, perfiles Nano y medición de latencia;
+no se usan colas ilimitadas. La prioridad interactiva y el motor persistente quedan
+para M5.6/M7 con garantías equivalentes.
+
+### R-27 — Los parciales duplican carga y pueden llegar tarde
+
+**Descripción.** Cada parcial redecodifica el audio acumulado del segmento. En CPU
+puede competir con los finales y con jobs por archivo.
+
+**Mitigación.** Un solo parcial en vuelo por sesión, intervalo configurable (1,2 s),
+mínimo de 1 s de audio, descarte de resultados obsoletos y opción `partials=false`.
+Se mide `live_partials_total`, `live_first_partial_seconds` y el RTF sostenido.
+
+### R-28 — El corte por máximo de segmento parte palabras
+
+**Descripción.** A los 25 s se cierra el segmento sin solapamiento para no duplicar
+texto; una palabra puede quedar partida entre dos segmentos.
+
+**Mitigación.** Se documenta; se mide la frecuencia en la validación. El solapamiento
+con deduplicación se evalúa en M6, no se improvisa en M5.
+
+### R-29 — Captura de audio del sistema no universal
+
+**Descripción.** `getDisplayMedia` no captura audio del sistema en todos los
+navegadores y sistemas operativos; en Linux depende de PipeWire/PulseAudio y del
+navegador.
+
+**Mitigación.** Se etiqueta como experimental; si no hay pista de audio se informa y
+se detiene. El micrófono es la vía soportada. Un cliente Linux nativo con
+PipeWire/PulseAudio queda como evolución.
+
+### R-30 — Tickets y audio en tránsito
+
+**Descripción.** El WebSocket transporta audio y un ticket efímero; sin TLS, un proxy
+o la red local pueden verlos. Un ticket filtrado permite abrir una sesión durante su
+TTL.
+
+**Mitigación.** Ticket de un solo uso, TTL de 30 s, `Origin` validado, ticket en el
+primer mensaje (no en la URL), TLS obligatorio en red mediante proxy y logs sin
+ticket, audio ni transcripciones. La app escucha en loopback por defecto.
 
 ## 3. Revisión
 

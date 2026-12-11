@@ -21,6 +21,7 @@ from fastapi import (
     Query,
     Request,
     UploadFile,
+    WebSocket,
 )
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -46,6 +47,7 @@ from voxmancer.api.deps import (
     require_scope,
 )
 from voxmancer.api.errors import APIError, install_error_handlers
+from voxmancer.api.live_ws import live_websocket
 from voxmancer.api.playback import PlaybackTokenStore
 from voxmancer.api.schemas import (
     CapabilitiesOut,
@@ -56,6 +58,9 @@ from voxmancer.api.schemas import (
     KeyCreate,
     KeyCreated,
     KeyOut,
+    LiveConfigOut,
+    LiveLimitsOut,
+    LiveTicketOut,
     PlaybackTokenOut,
     ResultEdit,
     ResultOut,
@@ -72,6 +77,9 @@ from voxmancer.instance_lock import InstanceLock
 from voxmancer.jobs.aggregates import aggregate_snapshot, reconcile_all
 from voxmancer.jobs.manager import JobManager
 from voxmancer.jobs.state import ACTIVE_STATUSES, InvalidTransition, JobStatus
+from voxmancer.live.manager import LiveSessionManager, make_ticket_store
+from voxmancer.live.protocol import PROTOCOL_NAME, PROTOCOL_VERSION
+from voxmancer.live.tickets import TicketError
 from voxmancer.memory_probe import MemoryProbe, start_tracemalloc_if_requested
 from voxmancer.metrics import mark_system_metrics_unavailable, update_system_metrics
 from voxmancer.models import (
@@ -133,6 +141,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sampler = SystemSampler(data_dir=cfg.data_dir)
         app.state.playback_tokens = PlaybackTokenStore()
         app.state.audio_leases = AudioLeaseRegistry()
+        app.state.live_tickets = make_ticket_store(cfg)
+        app.state.live_manager = LiveSessionManager(
+            cfg, registry, manager, manager, app.state.live_tickets
+        )
 
         if cfg.auth_is_required:
             async with sessionmaker() as session:
@@ -150,6 +162,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with sessionmaker() as session:
             await reconcile_all(session)
         await manager.start()
+        await app.state.live_manager.start()
         sweeper = asyncio.create_task(
             run_sweeper(sessionmaker, cfg, app.state.audio_leases),
             name="retention-sweeper",
@@ -177,6 +190,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             if probe is not None:
                 await probe.stop()
+            await app.state.live_manager.stop()
             sweeper.cancel()
             await asyncio.gather(sweeper, return_exceptions=True)
             await manager.stop()
@@ -287,6 +301,79 @@ def _register_routes(app: FastAPI) -> None:
             )
             for c in registry.capabilities()
         ]
+
+    @app.post("/api/v1/live/tickets", status_code=201, response_model=LiveTicketOut)
+    async def create_live_ticket(
+        request: Request,
+        principal: Principal = Depends(WRITE),
+    ) -> LiveTicketOut:
+        try:
+            token, expires = request.app.state.live_tickets.issue(principal.id)
+        except TicketError as exc:
+            raise APIError(429, exc.code, exc.message) from exc
+        return LiveTicketOut(ticket=token, expires_at=expires, protocol_version=PROTOCOL_VERSION)
+
+    @app.get("/api/v1/live/config", response_model=LiveConfigOut)
+    async def live_config(
+        settings: Settings = Depends(get_settings),
+        registry: EngineRegistry = Depends(get_registry),
+        _: Principal = Depends(READ),
+    ) -> LiveConfigOut:
+        return LiveConfigOut(
+            protocol=PROTOCOL_NAME,
+            version=PROTOCOL_VERSION,
+            sample_rate=16_000,
+            channels=1,
+            format="s16le",
+            frame_ms_min=settings.live_min_frame_ms,
+            frame_ms_max=settings.live_max_frame_ms,
+            partials_default=settings.live_partials_default,
+            limits=LiveLimitsOut(
+                max_sessions=settings.live_max_sessions,
+                max_session_s=settings.live_session_timeout_s,
+                max_frame_ms=settings.live_max_frame_ms,
+                max_frame_bytes=settings.live_max_frame_bytes,
+                buffer_s=settings.live_buffer_seconds,
+                max_segment_queue=settings.live_max_segment_queue,
+                max_pending_tickets=settings.live_max_pending_tickets,
+                max_tickets_per_principal=settings.live_max_tickets_per_principal,
+                max_consumed_tickets=settings.live_max_consumed_tickets,
+                max_pending_connections=settings.live_max_pending_connections,
+                send_timeout_s=settings.live_send_timeout_s,
+            ),
+            vad={
+                "kind": settings.live_vad,
+                "threshold": (
+                    settings.live_silero_threshold
+                    if settings.live_vad == "silero"
+                    else settings.live_vad_threshold
+                ),
+                "min_speech_ms": settings.live_vad_min_speech_ms,
+                "min_silence_ms": settings.live_vad_min_silence_ms,
+                "pre_roll_ms": settings.live_vad_pre_roll_ms,
+                "post_roll_ms": settings.live_vad_post_roll_ms,
+                "max_segment_s": settings.live_segment_max_s,
+            },
+            engines=[
+                CapabilitiesOut(
+                    id=c.id,
+                    models=list(c.models),
+                    languages=list(c.languages),
+                    transcript_modes=list(c.transcript_modes),
+                    segment_timestamps=c.segment_timestamps,
+                    word_timestamps=c.word_timestamps,
+                    word_resolution_ms=c.word_resolution_ms,
+                    native_streaming=c.native_streaming,
+                    max_concurrency=c.max_concurrency,
+                    device=c.device,
+                )
+                for c in registry.capabilities()
+            ],
+        )
+
+    @app.websocket("/api/v1/live")
+    async def live_socket(websocket: WebSocket) -> None:
+        await live_websocket(websocket)
 
     @app.post("/api/v1/jobs", status_code=202, response_model=JobCreated)
     async def create_job(
@@ -543,6 +630,7 @@ def _register_routes(app: FastAPI) -> None:
             "auth_required": settings.auth_is_required,
             "engines": registry.ids(),
             "queue_depth": manager.queue.qsize(),
+            "live": request.app.state.live_manager.summary(),
             "resources": _resources_payload(snapshot),
             "metrics": {
                 "prometheus": "/metrics",

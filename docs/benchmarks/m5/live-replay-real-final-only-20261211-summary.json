@@ -1,0 +1,70 @@
+{
+  "run_id": "replay-real-final-only-20261211",
+  "wav": "tech-nat-0001.wav",
+  "audio_duration_s": 6.048,
+  "wall_s": 6.268,
+  "frames_sent": 61,
+  "frames_received": 61,
+  "finals": [
+    {
+      "segment_id": 1,
+      "revision": 1,
+      "text": "Somos nosotros quienes hacemos flaco favor a nuestra privacidad.",
+      "start_s": 0.0,
+      "end_s": 5.16,
+      "arrival_s": 6.2671
+    }
+  ],
+  "partials": [],
+  "warnings": [],
+  "errors": [],
+  "text": "Somos nosotros quienes hacemos flaco favor a nuestra privacidad.",
+  "ready_s": 0.0052,
+  "completed_s": 6.2672,
+  "rtf_sustained": null,
+  "final_latency_s": {
+    "n": 1,
+    "median": 1.0918,
+    "p95": 1.0918,
+    "max": 1.0918
+  },
+  "first_partial_latency_s": null,
+  "stats": [
+    {
+      "type": "stats",
+      "audio_clock_s": 2.0,
+      "frames_received": 20,
+      "frames_rejected": 0,
+      "audio_received_s": 2.0,
+      "audio_processed_s": 2.0,
+      "buffer_s": 0.0,
+      "segment_queue": 0,
+      "partials": 0,
+      "rtf_sustained": null
+    },
+    {
+      "type": "stats",
+      "audio_clock_s": 4.0,
+      "frames_received": 40,
+      "frames_rejected": 0,
+      "audio_received_s": 4.0,
+      "audio_processed_s": 4.0,
+      "buffer_s": 0.0,
+      "segment_queue": 0,
+      "partials": 0,
+      "rtf_sustained": null
+    },
+    {
+      "type": "stats",
+      "audio_clock_s": 6.0,
+      "frames_received": 60,
+      "frames_rejected": 0,
+      "audio_received_s": 6.0,
+      "audio_processed_s": 6.0,
+      "buffer_s": 0.0,
+      "segment_queue": 0,
+      "partials": 0,
+      "rtf_sustained": null
+    }
+  ]
+}

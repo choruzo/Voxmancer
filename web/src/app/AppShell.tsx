@@ -5,6 +5,7 @@ import { Button, Card, Field, TextInput } from "../components/ui";
 import {
   DashboardIcon,
   ListIcon,
+  LiveIcon,
   MoonIcon,
   PlusIcon,
   SettingsIcon,
@@ -16,6 +17,7 @@ import { useAuth, useBackend, useConnection, useTheme, type BackendStatus } from
 const NAV = [
   { to: "/", label: "Panel", icon: DashboardIcon, end: true },
   { to: "/new", label: "Nueva transcripción", icon: PlusIcon },
+  { to: "/live", label: "Voxmancer Live", icon: LiveIcon },
   { to: "/jobs", label: "Trabajos", icon: ListIcon },
   { to: "/settings", label: "Ajustes", icon: SettingsIcon },
 ];

@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     max_duration_s: float = 4 * 3600
     max_pending_jobs: int = 32
     max_concurrent_jobs: int = 1
+    # Total engine calls allowed across file jobs and live sessions. 0 means
+    # "same as max_concurrent_jobs". The per-engine semaphore is still applied
+    # on top of this global budget; see ADR 0018.
+    max_concurrent_inference: int = 0
     inference_timeout_s: float = 3600
     request_timeout_s: float = 300
     shutdown_timeout_s: float = 30.0
@@ -79,6 +83,50 @@ class Settings(BaseSettings):
     # the serialized behaviour; raise it only with a measured memory budget.
     crispasr_max_concurrency: int = 1
 
+    # -- M5 live transcription -----------------------------------------
+    # Limits are explicit backpressure, not performance promises. See
+    # docs/m5_plan.md and ADR 0016..0018.
+    live_max_sessions: int = 2
+    live_session_timeout_s: float = 3600.0
+    live_hello_timeout_s: float = 5.0
+    live_ticket_ttl_s: float = 30.0
+    live_max_pending_tickets: int = 128
+    live_max_tickets_per_principal: int = 8
+    live_max_consumed_tickets: int = 256
+    live_max_pending_connections: int = 16
+    live_min_frame_ms: int = 20
+    live_max_frame_ms: int = 200
+    live_buffer_seconds: float = 30.0
+    live_max_segment_queue: int = 4
+    live_max_event_queue: int = 1024
+    live_max_critical_event_queue: int = 256
+    live_send_timeout_s: float = 5.0
+    live_max_control_bytes: int = 65536
+    live_ws_max_message_bytes: int = 1024 * 1024
+    live_max_frame_bytes: int = 65536
+    live_partial_interval_ms: int = 1200
+    live_partials_default: bool = False
+    live_segment_max_s: float = 25.0
+    live_overload_grace_s: float = 15.0
+    # VAD selection: "energy" (default) or the optional "silero" adapter.
+    live_vad: str = "energy"
+    live_silero_model: Path | None = None
+    live_silero_threshold: float = 0.5
+    # Energy VAD thresholds; see ADR 0017.
+    live_vad_threshold: float = 0.006
+    live_vad_noise_floor: float = 0.0025
+    live_vad_noise_ratio: float = 3.0
+    live_vad_min_speech_ms: int = 120
+    live_vad_min_silence_ms: int = 500
+    live_vad_pre_roll_ms: int = 300
+    live_vad_post_roll_ms: int = 300
+    # Comma-separated scheme://host:port list. Empty allows same-origin and
+    # non-browser clients with no Origin header.
+    live_allowed_origins: str = ""
+    # Comma-separated IPs/CIDRs allowed to supply X-Forwarded-Proto/Host.
+    # Forwarded headers from any other peer are ignored.
+    trusted_proxies: str = ""
+
     @field_validator(
         "max_upload_bytes",
         "max_multipart_overhead_bytes",
@@ -86,11 +134,36 @@ class Settings(BaseSettings):
         "max_concurrent_jobs",
         "auth_max_concurrent_ops",
         "crispasr_max_concurrency",
+        "live_max_sessions",
+        "live_max_pending_tickets",
+        "live_max_tickets_per_principal",
+        "live_max_consumed_tickets",
+        "live_max_pending_connections",
+        "live_min_frame_ms",
+        "live_max_frame_ms",
+        "live_max_segment_queue",
+        "live_max_event_queue",
+        "live_max_critical_event_queue",
+        "live_max_control_bytes",
+        "live_ws_max_message_bytes",
+        "live_max_frame_bytes",
+        "live_partial_interval_ms",
+        "live_vad_min_speech_ms",
+        "live_vad_min_silence_ms",
+        "live_vad_pre_roll_ms",
+        "live_vad_post_roll_ms",
     )
     @classmethod
     def _positive_int(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("must be positive")
+        return value
+
+    @field_validator("max_concurrent_inference")
+    @classmethod
+    def _non_negative_inference(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("must be zero or positive")
         return value
 
     @field_validator(
@@ -99,6 +172,17 @@ class Settings(BaseSettings):
         "request_timeout_s",
         "shutdown_timeout_s",
         "memory_probe_interval_s",
+        "live_session_timeout_s",
+        "live_hello_timeout_s",
+        "live_ticket_ttl_s",
+        "live_send_timeout_s",
+        "live_buffer_seconds",
+        "live_segment_max_s",
+        "live_overload_grace_s",
+        "live_vad_threshold",
+        "live_vad_noise_floor",
+        "live_vad_noise_ratio",
+        "live_silero_threshold",
     )
     @classmethod
     def _positive_float(cls, value: float) -> float:
@@ -112,6 +196,19 @@ class Settings(BaseSettings):
         if value < 0:
             raise ValueError("must be zero or positive")
         return value
+
+    @field_validator("live_vad")
+    @classmethod
+    def _vad_kind(cls, value: str) -> str:
+        if value not in {"energy", "silero"}:
+            raise ValueError("live_vad must be 'energy' or 'silero'")
+        return value
+
+    @model_validator(mode="after")
+    def _silero_model(self) -> Settings:
+        if self.live_vad == "silero" and self.live_silero_model is None:
+            raise ValueError("live_vad=silero requires live_silero_model")
+        return self
 
     @model_validator(mode="after")
     def _auth_policy(self) -> Settings:
@@ -127,6 +224,23 @@ class Settings(BaseSettings):
         if self.auth_required is not None:
             return self.auth_required
         return not is_loopback(self.host)
+
+    @property
+    def live_allowed_origin_list(self) -> tuple[str, ...]:
+        return tuple(
+            part.strip().rstrip("/")
+            for part in self.live_allowed_origins.split(",")
+            if part.strip()
+        )
+
+    @property
+    def trusted_proxy_list(self) -> tuple[str, ...]:
+        return tuple(part.strip() for part in self.trusted_proxies.split(",") if part.strip())
+
+    @property
+    def inference_concurrency_limit(self) -> int:
+        """Effective global engine-call budget (0 delegates to max jobs)."""
+        return max(1, self.max_concurrent_inference or self.max_concurrent_jobs)
 
     @property
     def database_url(self) -> str:

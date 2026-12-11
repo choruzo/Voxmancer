@@ -206,8 +206,8 @@ Plan experimental y criterios: [docs/m4_plan.md](m4_plan.md). Método:
 | M4.9 Revisión final M4-A | ✅ | aprobado por el propietario el 2026-12-11; decisiones y excepciones en `docs/m4_closure.md` |
 | M4-B GPU/hardware objetivo | ⏸️ | bloqueado por hardware; ADR 0012 listo |
 
-**Estado:** **M4-A cerrado y aprobado el 2026-12-11**; integrado en `main` mediante
-PR tras los checks finales. Decisiones, limitaciones aceptadas y excepciones:
+**Estado:** **M4-A cerrado y aprobado el 2026-12-11**; integrado en `main` con el
+merge `c869e7a` (PR #3) tras los checks finales. Decisiones, limitaciones aceptadas y excepciones:
 [docs/m4_closure.md](m4_closure.md). Resumen:
 40 FLEURS + 30 técnicos sintéticos + 60 naturales; Nano F16/Q8_0/Q4_K, 2B Q4_K/Q8_0 y
 Whisper turbo int8; 420 jobs de concurrencia; contraste independiente de observabilidad;
@@ -221,6 +221,42 @@ Whisper vía Transformers BF16 en 11 GiB; los 2B cuantizados y faster-whisper IN
 se ejecutaron. Quedan abiertos Q-14/Q-15, la causa de los 4 hilos y el hardware para
 M4-B; ninguno bloquea M5. Informe completo:
 [docs/m4_review.md](m4_review.md).
+
+## 7.3. M5 — Voxmancer Live (en ejecución)
+
+Diseño, protocolo y criterios: [docs/m5_plan.md](m5_plan.md). ADR:
+[0016](adr/0016-live-transcription-protocol.md),
+[0017](adr/0017-vad-selection.md),
+[0018](adr/0018-live-scheduler-budget.md).
+
+| Subtarea | Estado | Evidencia |
+|---|---|---|
+| M5.0 Diseño y contratos | ✅ | arquitectura, protocolo v1, máquina de estados, límites, privacidad, métricas y ADR 0016–0018 |
+| M5.1 Captura | ✅ | AudioWorklet, resampler a 16 kHz, permisos, selección de dispositivo, nivel, pausa/reanudación y liberación; `getDisplayMedia` etiquetado experimental |
+| M5.2 Sesiones WebSocket | ✅ | ticket efímero de un solo uso, `hello`, frames binarios, secuencia, backpressure, timeouts y cierre; sin clave API en URL |
+| M5.3 VAD y segmentación | ✅ | VAD de energía con suelo adaptativo, pre/post-roll, mínimo de voz/silencio, máximo de 25 s y flush; evaluación Silero en ADR 0017 |
+| M5.4 Inferencia incremental | ✅ | final-only (línea base) y partial+final con `segment_id`/`revision`; final inmutable y timestamps globales |
+| M5.5 Scheduler | ✅ | semáforo compartido con jobs, colas acotadas, rechazo explícito y `inference_backlog`; prioridad/preempción diferida |
+| M5.6 Nano + 2B | 🔄 | matriz L1–L5 definida; no ejecutada todavía; experimental y no bloqueante |
+| M5.7 Interfaz Live | ✅ | `/live`, fuente, dispositivo, modelo/idioma, VAD, nivel, provisionales/definitivos, copia, TXT/SRT/JSON y grabación local opt-in |
+| M5.8 Observabilidad | ✅ | métricas live de sesiones, frames, audio, buffer, latencias, parciales, descartes y errores; sin etiquetas de alta cardinalidad |
+| M5.9 Validación | ✅ con excepción | replay reproducible; micrófono real 600 s; replay continuo 600 s (91/99, 8 vacíos, `completed_incomplete`); final-only por defecto con texto idéntico a partial+final; carga mixta y desconexión real; Silero comparado. Falta matriz Nano/2B |
+| M5.10 Hardening | ✅ | presupuesto global+por motor, cancelación esperada, integridad completa/incompleta, reloj con gaps/pausas, tickets/origin acotados, cola crítica, latencia separada, final-only por defecto y E2E Live; ver `docs/m5_review.md` |
+| M5.10-R13–R16 | ✅ | tickets consumidos acotados, revisión de vacíos, deuda D-08 del presupuesto y latencia interactiva separada |
+| Silero opcional | ✅ (no adoptado) | adaptador V5 ONNX y comparación 10 min; menos vacíos pero peor consistencia; energía sigue por defecto |
+| M5-AC11 Sesión real | ✅ con excepción | micrófono 600 s con pausa intencionada (60/60, `complete`); replay continuo 600 s (91/99 finales, 8 vacíos, `completed_incomplete`); final-only por defecto con texto idéntico a partial+final; job de 61,4 s concurrente; desconexión real limpia; comparación Silero/energía. Excepción de integridad documentada; sin WER/CER humano ni matriz Nano/2B |
+
+**Motor persistente.** No se adopta CrispASR `--server` en M5. El coste de recarga
+sigue siendo real, pero el servidor no conserva cancelación, timeout, concurrencia ni
+observabilidad equivalentes (ADR 0015). Cualquier adaptador futuro debe preservarlas.
+
+**Estado:** M5 implementado y endurecido en la rama `feat/m5-live-transcription`.
+M5.10 y la revisión final están aprobados; **cierre de ingeniería aceptado con la
+excepción de M5-AC11** (replay continuo `completed_incomplete` por 8 segmentos
+vacíos). Final-only es la modalidad predeterminada y Silero queda como adaptador
+opcional, no adoptado. Pendiente: PR/merge e integración en `main`. No se declara
+streaming nativo:
+la UI y la documentación lo llaman transcripción incremental segmentada.
 
 ## 8. Bloqueos
 
@@ -288,4 +324,12 @@ M4-B; ninguno bloquea M5. Informe completo:
 | 2026-12-11 | Q-14: procedimiento de revisión humana y conjunto de conversación técnica real (30 extractos de 12 s, Bricolabs #07, CC BY-SA 4.0) con referencias borrador ASR; no es oro. |
 | 2026-12-11 | Gates finales: 417 backend passed / 8 skipped, 40 web, ruff/format/mypy/Alembic limpios. |
 | 2026-12-11 | **M4-A aprobado y cerrado** por el propietario; limitaciones y excepciones en `docs/m4_closure.md`. Perfiles aprobados como seleccionables; default global sin cambiar (1 job). Balanced recomendado para hardware comparable. |
-| 2026-12-11 | M4-A integrado en `main` mediante PR; sin force push y con trazabilidad de commits. M5 autorizado en `feat/m5-live-transcription`. |
+| 2026-12-11 | M4-A integrado en `main` con el merge `c869e7a` (PR #3); sin force push y con trazabilidad de commits. M5 autorizado en `feat/m5-live-transcription`. |
+| 2026-12-11 | M5.0: `docs/m5_plan.md`, protocolo WebSocket v1 y ADR 0016–0018 (protocolo, VAD, presupuesto de ejecución). |
+| 2026-12-11 | M5 backend: paquete `voxmancer.live` (tickets, VAD de energía, segmentador, sesión, manager), endpoint `/api/v1/live` y métricas live; 464 backend passed / 8 skipped. |
+| 2026-12-11 | M5 UI: `/live` con AudioWorklet, resampler 16 kHz, VAD, nivel, parciales/definitivos, copia, TXT/SRT/JSON y grabación local opt-in; 57 web passed. |
+| 2026-12-11 | M5 validación: replay falso 4 s y CrispASR real 6 s a 1×; final 1,34 s, primer parcial 2,90 s, RTF 0,293; VAD comparado con Silero (ADR 0017). |
+| 2026-12-11 | M5 sesión sostenida: 600 s con motor falso, 6 000 frames, 86 finales, 344 parciales, 0 rechazos/errores, p95 final 0,155 s; texto live idéntico al archivo completo en el clip real de 6 s. Falta sesión real de 10 min. |
+| 2026-12-11 | M5.10 revisión técnica: M5-R01…R12 resueltos en código y tests. Presupuesto global+por motor, finalización esperada, integridad `completed_incomplete`, reloj con gaps/pausas, tickets/origin/proxy, cola crítica, límites de grabación y E2E Live con micrófono sintético. Gates: 486 backend / 8 skipped, 61 web, 2 E2E Live; ruff/format/mypy limpios. M5 no cerrado. |
+| 2026-12-11 | Revisión final M5.10: R13 tickets consumidos acotados; R14 revisión de 8 vacíos (candidatos ruido/voz de fondo, sin reclasificar); R15 deuda D-08 por orden global→motor; R16 latencia separada sesión/voz/inicio de inferencia/cola/definitivo. Final-only pasa a modalidad predeterminada. Silero V5 opcional comparado en 10 min: 70/3 vacíos frente a 99/8, pero 47,5 % de edición vs 16,1 % y más CPU/RSS; no adoptado. Gates: 491 backend / 8 skipped, 61 web, E2E Live; ruff/format/mypy/Alembic limpios. Cierre de ingeniería aceptado con la excepción de M5-AC11; PR pendiente. |
+| 2026-12-11 | M5-AC11 con voz real: micrófono 600 s, 272 s enviados, pausa intencionada 336,2 s registrada como `paused` y sesión `complete` (60/60); WAV local de 600 s. Replay continuo de 10 min: 6000 frames, 91/99 finales, 8 vacíos, 209 parciales, 0 rechazos/errores, p95 final 2,45 s, primer parcial 6,82 s, RTF único 0,462, amplificación 1,61×. Final-only: mismo texto, p95 1,43 s, RTF único 0,141. Job de 61,4 s concurrente y desconexión durante inferencia real sin residuos. Sin WER/CER humano ni RAM/CPU. |
