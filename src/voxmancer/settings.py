@@ -79,6 +79,35 @@ class Settings(BaseSettings):
     # the serialized behaviour; raise it only with a measured memory budget.
     crispasr_max_concurrency: int = 1
 
+    # -- M5 live transcription -----------------------------------------
+    # Limits are explicit backpressure, not performance promises. See
+    # docs/m5_plan.md and ADR 0016..0018.
+    live_max_sessions: int = 2
+    live_session_timeout_s: float = 3600.0
+    live_hello_timeout_s: float = 5.0
+    live_ticket_ttl_s: float = 30.0
+    live_min_frame_ms: int = 20
+    live_max_frame_ms: int = 200
+    live_buffer_seconds: float = 30.0
+    live_max_segment_queue: int = 4
+    live_max_event_queue: int = 1024
+    live_max_control_bytes: int = 65536
+    live_partial_interval_ms: int = 1200
+    live_partials_default: bool = True
+    live_segment_max_s: float = 25.0
+    live_overload_grace_s: float = 15.0
+    # Energy VAD thresholds; see ADR 0017.
+    live_vad_threshold: float = 0.006
+    live_vad_noise_floor: float = 0.0025
+    live_vad_noise_ratio: float = 3.0
+    live_vad_min_speech_ms: int = 120
+    live_vad_min_silence_ms: int = 500
+    live_vad_pre_roll_ms: int = 300
+    live_vad_post_roll_ms: int = 300
+    # Comma-separated scheme://host:port list. Empty allows same-origin and
+    # non-browser clients with no Origin header.
+    live_allowed_origins: str = ""
+
     @field_validator(
         "max_upload_bytes",
         "max_multipart_overhead_bytes",
@@ -86,6 +115,17 @@ class Settings(BaseSettings):
         "max_concurrent_jobs",
         "auth_max_concurrent_ops",
         "crispasr_max_concurrency",
+        "live_max_sessions",
+        "live_min_frame_ms",
+        "live_max_frame_ms",
+        "live_max_segment_queue",
+        "live_max_event_queue",
+        "live_max_control_bytes",
+        "live_partial_interval_ms",
+        "live_vad_min_speech_ms",
+        "live_vad_min_silence_ms",
+        "live_vad_pre_roll_ms",
+        "live_vad_post_roll_ms",
     )
     @classmethod
     def _positive_int(cls, value: int) -> int:
@@ -99,6 +139,15 @@ class Settings(BaseSettings):
         "request_timeout_s",
         "shutdown_timeout_s",
         "memory_probe_interval_s",
+        "live_session_timeout_s",
+        "live_hello_timeout_s",
+        "live_ticket_ttl_s",
+        "live_buffer_seconds",
+        "live_segment_max_s",
+        "live_overload_grace_s",
+        "live_vad_threshold",
+        "live_vad_noise_floor",
+        "live_vad_noise_ratio",
     )
     @classmethod
     def _positive_float(cls, value: float) -> float:
@@ -127,6 +176,14 @@ class Settings(BaseSettings):
         if self.auth_required is not None:
             return self.auth_required
         return not is_loopback(self.host)
+
+    @property
+    def live_allowed_origin_list(self) -> tuple[str, ...]:
+        return tuple(
+            part.strip().rstrip("/")
+            for part in self.live_allowed_origins.split(",")
+            if part.strip()
+        )
 
     @property
     def database_url(self) -> str:

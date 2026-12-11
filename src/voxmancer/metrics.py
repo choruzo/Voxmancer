@@ -321,3 +321,94 @@ def _update_gpu_metrics(gpu: GpuSnapshot | GpuUnavailable | None) -> None:
 def mark_system_metrics_unavailable(reason: str = "sampling_error") -> None:
     """Clear every system gauge after a sampling failure (availability=0)."""
     update_system_metrics(unavailable_snapshot(reason))
+
+
+# -- live transcription (M5) -----------------------------------------
+
+LIVE_SESSIONS_ACTIVE = Gauge(
+    "voxmancer_live_sessions_active",
+    "Live sessions currently open",
+)
+LIVE_SESSIONS_TOTAL = Counter(
+    "voxmancer_live_sessions_total",
+    "Live sessions by terminal state",
+    ["status"],
+)
+LIVE_FRAMES_TOTAL = Counter(
+    "voxmancer_live_frames_total",
+    "Audio frames received by result",
+    ["result"],
+)
+LIVE_AUDIO_RECEIVED_SECONDS = Counter(
+    "voxmancer_live_audio_received_seconds_total",
+    "Audio duration accepted from clients",
+)
+LIVE_AUDIO_PROCESSED_SECONDS = Counter(
+    "voxmancer_live_audio_processed_seconds_total",
+    "Audio duration processed by the segmenter",
+)
+LIVE_BUFFER_SECONDS = Gauge(
+    "voxmancer_live_buffer_seconds",
+    "Largest pending audio buffer across live sessions",
+)
+LIVE_VAD_LATENCY = Histogram(
+    "voxmancer_live_vad_latency_seconds",
+    "Time from frame arrival to the VAD decision",
+    buckets=(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5),
+)
+LIVE_QUEUE_LATENCY = Histogram(
+    "voxmancer_live_queue_latency_seconds",
+    "Time a closed segment waits for the shared engine slot",
+    ["engine"],
+    buckets=(0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60),
+)
+LIVE_FIRST_PARTIAL = Histogram(
+    "voxmancer_live_first_partial_seconds",
+    "Time from session start to the first partial result",
+    ["engine"],
+    buckets=(0.25, 0.5, 1, 2, 3, 5, 10, 30),
+)
+LIVE_FINAL_LATENCY = Histogram(
+    "voxmancer_live_final_latency_seconds",
+    "Time from segment close to the final result",
+    ["engine"],
+    buckets=(0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 30, 60),
+)
+LIVE_RTF_SUSTAINED = Gauge(
+    "voxmancer_live_rtf_sustained_ratio",
+    "Cumulative inference seconds / processed audio seconds in live sessions",
+    ["engine"],
+)
+LIVE_PARTIALS_TOTAL = Counter(
+    "voxmancer_live_partials_total",
+    "Partial results emitted",
+)
+LIVE_SEGMENTS_DISCARDED = Counter(
+    "voxmancer_live_segments_discarded_total",
+    "Segments discarded without text",
+    ["reason"],
+)
+LIVE_RECONNECTIONS = Counter(
+    "voxmancer_live_reconnections_total",
+    "Live sessions opened with reconnect=true",
+)
+LIVE_PROTOCOL_ERRORS = Counter(
+    "voxmancer_live_protocol_errors_total",
+    "Protocol errors by stable code",
+    ["code"],
+)
+LIVE_SESSION_SECONDS = Histogram(
+    "voxmancer_live_session_seconds",
+    "Live session wall duration",
+    buckets=(1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600),
+)
+LIVE_INFERENCE_SECONDS_TOTAL = Counter(
+    "voxmancer_live_inference_seconds_total",
+    "Cumulative live engine call seconds (final and partial)",
+    ["engine"],
+)
+LIVE_AUDIO_INFERRED_SECONDS_TOTAL = Counter(
+    "voxmancer_live_audio_inferred_seconds_total",
+    "Cumulative audio seconds sent to live inference (includes partial decodes)",
+    ["engine"],
+)

@@ -17,7 +17,8 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event as ThreadEvent
@@ -89,6 +90,28 @@ class JobManager:
             caps.id: asyncio.Semaphore(max(1, caps.max_concurrency))
             for caps in registry.capabilities()
         }
+
+    def engine_slot(self, engine_id: str) -> AbstractAsyncContextManager[None]:
+        """Shared per-engine budget for file jobs and live segments.
+
+        M5 uses the same semaphore so live inference cannot exceed the process
+        and memory limit measured in M4. The returned context manager holds the
+        slot until the caller (and therefore the engine process) is done.
+        """
+        semaphore = self._engine_limits.get(engine_id)
+        if semaphore is None:
+            raise LookupError(f"unknown engine '{engine_id}'")
+
+        @asynccontextmanager
+        async def _slot() -> AsyncIterator[None]:
+            async with semaphore:
+                yield
+
+        return _slot()
+
+    async def run_blocking(self, fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
+        """Public wrapper used by live sessions to track their engine threads."""
+        return await self._run_blocking(fn, *args, **kwargs)
 
     @property
     def active_processes(self) -> int:

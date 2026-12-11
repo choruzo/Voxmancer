@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+import array
+import math
+
+import pytest
+
+from voxmancer.live.pcm import VAD_FRAME_BYTES, VAD_FRAME_SAMPLES
+from voxmancer.live.vad import EnergyVad
+
+
+def frame(amplitude: float = 0.0, freq: float = 220.0, noise: float = 0.0) -> bytes:
+    data = array.array("h")
+    for index in range(VAD_FRAME_SAMPLES):
+        value = amplitude * math.sin(2 * math.pi * freq * index / 16000)
+        if noise:
+            value += noise * math.sin(2 * math.pi * 7333 * index / 16000)
+        data.append(int(max(-1.0, min(1.0, value)) * 32767))
+    return data.tobytes()
+
+
+def test_silence_is_not_speech() -> None:
+    vad = EnergyVad(threshold=0.006)
+    decision = vad.decide(frame(0.0))
+    assert not decision.speech
+    assert decision.rms == 0.0
+
+
+def test_tone_is_speech() -> None:
+    vad = EnergyVad(threshold=0.006)
+    decision = vad.decide(frame(0.2))
+    assert decision.speech
+    assert decision.rms > 0.1
+
+
+def test_threshold_uses_noise_floor() -> None:
+    vad = EnergyVad(threshold=0.006, noise_floor=0.01, noise_ratio=3.0)
+    decision = vad.decide(frame(0.02))
+    assert not decision.speech
+    assert decision.threshold == pytest.approx(0.03)
+
+
+def test_noise_floor_adapts_down() -> None:
+    vad = EnergyVad(threshold=0.05, noise_floor=0.01)
+    for _ in range(100):
+        vad.decide(frame(0.001))
+    assert vad.noise_floor < 0.002
+    vad.reset()
+    assert vad.noise_floor == pytest.approx(0.01)
+
+
+def test_wrong_frame_size() -> None:
+    vad = EnergyVad()
+    with pytest.raises(ValueError, match="expected"):
+        vad.decide(b"\x00" * (VAD_FRAME_BYTES - 2))

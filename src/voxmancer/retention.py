@@ -144,6 +144,12 @@ async def cleanup_orphans(
     for path in settings.work_dir.glob("*.wav"):
         if str(path) not in known_work:
             _unlink(str(path))
+    # Live segment WAVs are never persisted; anything left at startup belongs
+    # to a session that did not clean up.
+    live_dir = settings.work_dir / "live"
+    if live_dir.is_dir():
+        for path in live_dir.glob("*.wav"):
+            _unlink(str(path))
     _cleanup_audio_dir(settings, known_audio, older_than=None)
 
 

@@ -173,3 +173,31 @@ class ErrorBody(BaseModel):
 
 class ErrorResponse(BaseModel):
     error: ErrorBody
+
+
+class LiveTicketOut(BaseModel):
+    ticket: str
+    expires_at: datetime
+    protocol_version: int
+
+
+class LiveLimitsOut(BaseModel):
+    max_sessions: int
+    max_session_s: float
+    max_frame_ms: int
+    buffer_s: float
+    max_segment_queue: int
+
+
+class LiveConfigOut(BaseModel):
+    protocol: str
+    version: int
+    sample_rate: int
+    channels: int
+    format: str
+    frame_ms_min: int
+    frame_ms_max: int
+    partials_default: bool
+    limits: LiveLimitsOut
+    vad: dict[str, Any]
+    engines: list[CapabilitiesOut]
