@@ -16,14 +16,15 @@ import json
 from pathlib import Path
 from typing import Any
 
+HOME = str(Path.home())
 REPLACEMENTS = (
-    ("/home/ai/Documentos/Voxmancer", "<repo>"),
-    ("/home/ai/models/voxmancer", "<models>"),
-    ("/home/ai/.cache/huggingface/hub", "<hf-cache>"),
+    (f"{HOME}/Documentos/Voxmancer", "<repo>"),
+    (f"{HOME}/models/voxmancer", "<models>"),
+    (f"{HOME}/.cache/huggingface/hub", "<hf-cache>"),
     ("/tmp/opencode/voxmancer-m4", "<dataset>"),
     ("/tmp/opencode/voxmancer-m1", "<crispasr>"),
     ("/tmp/opencode", "<tmp>"),
-    ("/home/ai", "<home>"),
+    (HOME, "<home>"),
     ("/tmp/voxmancer-", "<tmp>/voxmancer-"),
 )
 
