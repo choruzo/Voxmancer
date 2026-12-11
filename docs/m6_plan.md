@@ -452,7 +452,7 @@ plantillas), Q-33 (conjunto de referencia para actas).
   selector de plantilla y exportación HTML.
 - Migración `a1c9e5b7d2f4`: tablas nuevas, columnas de jobs, `audio_id` nullable e
   índice FTS5; upgrade y downgrade probados.
-- Gates: **536 backend passed / 9 skipped**, **61 web passed**,
+- Gates: **543 backend passed / 9 skipped**, **63 web passed**,
   `ruff check`, `ruff format --check`, `mypy` y Alembic limpios.
 - Pendiente para M6.6: DER de diarización con modelos reales, evaluación de
   resúmenes con referencias humanas (D-09/D-10), benchmarks controlados y

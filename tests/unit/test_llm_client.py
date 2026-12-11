@@ -5,7 +5,10 @@ import pytest
 from voxmancer.analysis.llm.client import (
     LlmClient,
     LlmConfig,
+    LlmError,
+    LlmInvalidResponse,
     LlmRemoteNotAllowed,
+    LlmTimeout,
 )
 
 
@@ -46,3 +49,96 @@ def test_endpoint_accepts_a_full_chat_completions_url() -> None:
     config = _config(base_url="http://127.0.0.1:8080/v1/chat/completions")
     assert config.endpoint == "http://127.0.0.1:8080/v1/chat/completions"
     assert config.host == "127.0.0.1"
+
+
+@pytest.mark.asyncio
+async def test_chat_json_parses_openai_style_response() -> None:
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/chat/completions")
+        assert request.headers["authorization"] == "Bearer secret"
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": '{"overview": "ok", "topics": []}'}}],
+                "usage": {"prompt_tokens": 7, "completion_tokens": 3},
+            },
+        )
+
+    client = LlmClient(_config(api_key="secret"))
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        payload, usage = await client.chat_json([{"role": "user", "content": "hola"}])
+    finally:
+        await client.aclose()
+    assert payload["overview"] == "ok"
+    assert usage.input_tokens == 7
+    assert usage.output_tokens == 3
+
+
+@pytest.mark.asyncio
+async def test_chat_json_retries_server_error_then_succeeds() -> None:
+    import httpx
+
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx.Response(503)
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": '{"overview": "ok"}'}}]}
+        )
+
+    client = LlmClient(_config(max_retries=1))
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        payload, _ = await client.chat_json([{"role": "user", "content": "hola"}])
+    finally:
+        await client.aclose()
+    assert calls["n"] == 2
+    assert payload["overview"] == "ok"
+
+
+@pytest.mark.asyncio
+async def test_chat_json_invalid_json_and_client_error() -> None:
+    import httpx
+
+    def invalid(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": [{"message": {"content": "not json"}}]})
+
+    client = LlmClient(_config())
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(invalid))
+    try:
+        with pytest.raises(LlmInvalidResponse):
+            await client.chat_json([{"role": "user", "content": "hola"}])
+    finally:
+        await client.aclose()
+
+    def bad_request(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, json={"error": "bad"})
+
+    client = LlmClient(_config())
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(bad_request))
+    try:
+        with pytest.raises(LlmError):
+            await client.chat_json([{"role": "user", "content": "hola"}])
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_chat_json_timeout_is_reported() -> None:
+    import httpx
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    client = LlmClient(_config(max_retries=0))
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(slow))
+    try:
+        with pytest.raises(LlmTimeout):
+            await client.chat_json([{"role": "user", "content": "hola"}])
+    finally:
+        await client.aclose()

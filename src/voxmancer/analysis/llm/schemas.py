@@ -93,12 +93,10 @@ def validate_output(
     topics: list[Topic] = []
     for topic in output.topics:
         ids = _filter_ids(topic.segment_ids, valid_ids)
-        if topic.segment_ids and not ids:
+        if not topic.title.strip() or not ids:
             warnings.append("dropped_topic_without_valid_citation")
             dropped += 1
             continue
-        if not ids:
-            warnings.append("topic_without_citation")
         topics.append(topic.model_copy(update={"segment_ids": ids}))
 
     decisions: list[Decision] = []
