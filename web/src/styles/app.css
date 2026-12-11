@@ -902,3 +902,83 @@ button.word {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* M5 — Voxmancer Live */
+.live-vad {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.live-vad-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+.live-vad.is-speech {
+  color: var(--success);
+}
+
+.live-vad.is-speech .live-vad-dot {
+  background: var(--success);
+}
+
+.level-meter {
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+
+.level-meter-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 80ms linear;
+}
+
+.live-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-height: 9rem;
+}
+
+.live-segment {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.75rem;
+}
+
+.live-segment p {
+  margin: 0.15rem 0 0;
+}
+
+.live-time {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.live-partial {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.live-partial-text {
+  margin: 0;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.live-partial .badge {
+  justify-self: start;
+}

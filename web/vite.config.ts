@@ -9,7 +9,7 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     proxy: {
-      "/api": backend,
+      "/api": { target: backend, ws: true },
       "/v1": backend,
       "/health": backend,
       "/ready": backend,
