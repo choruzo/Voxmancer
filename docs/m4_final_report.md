@@ -1,9 +1,9 @@
 # M4-A — Informe final de la revisión
 
 - **Fecha:** 2026-12-11.
-- **Estado:** correcciones residuales ejecutadas y documentadas. **M4-A no se declara
-  cerrado**: queda la aprobación explícita del propietario. M4-B sigue bloqueado por
-  ausencia de hardware R9700.
+- **Estado:** **cerrado y aprobado por el propietario el 2026-12-11**. Decisiones,
+  limitaciones aceptadas y excepciones en [m4_closure.md](m4_closure.md). M4-B sigue
+  bloqueado por ausencia de hardware R9700.
 - **Alcance:** CPU, Ryzen 7 7730U (8C/16T, 11 GiB, sin ROCm). Los resultados del host
   objetivo no existen y no se extrapolan.
 - **Base:** `docs/m4_review.md`, `docs/benchmarks/m4.md`,
@@ -34,7 +34,9 @@ históricos.
   natural; `term_recall` natural **inconcluso**.
 - 2B con ventaja en el dominio técnico, no en FLEURS.
 - Nano como referencia; Q8_0 como calidad; ambos Q4_K/Q8_0 disponibles.
-- Whisper turbo peor y mucho más lento; 2B F16 y Transformers Whisper no viables.
+- Whisper turbo peor y mucho más lento. **No viables medidos:** 2B en F16/BF16 sin
+  cuantizar y Whisper mediante Transformers BF16. **Sí ejecutados:** 2B Q4_K/Q8_0 con
+  CrispASR y faster-whisper INT8.
 - Soak de 2 h con `stable=False` solo por RSS de API; no se cambia el umbral.
 - CLI de CrispASR por ADR 0015; servidor persistente documentado como candidato.
 - Token de reproducción de un solo job y Range (ADR 0014).
@@ -187,16 +189,17 @@ No se usa el RTF de pared para comparar motores.
 - **No hay mediciones del 9900X/R9700**; `gpu_acceleration_validated=false`; M4-B
   bloqueado.
 
-## 4. Pendiente de intervención humana
+## 4. Decisiones del propietario (2026-12-11)
 
-1. **Validar las 60 referencias** del corpus natural (Q-14) y decidir si se aceptan,
-   corrigen o rechazan.
-2. **Validar las referencias** del conjunto de conversación técnica (30 extractos);
-   sin ello no se usa para WER.
-3. **Aprobar o rechazar** el perfil Balanced como default; no se cambia solo.
-4. **Aprobar** el cierre de M4-A y, si procede, abrir el PR desde
-   `feat/m4-a-evidence`.
-5. **Proporcionar hardware** R9700 para M4-B; sin él no hay validación GPU.
+1. **M4-A aprobado y cerrado**; se aceptan las limitaciones y la deuda experimental.
+   Detalle en [m4_closure.md](m4_closure.md).
+2. **Perfiles aprobados** como seleccionables; el default global **no cambia** (un
+   trabajo concurrente). Balanced es la recomendación explícita para hardware
+   comparable, no el default automático.
+3. **Q-14 y Q-15 siguen abiertos** hasta la revisión humana y las referencias
+   temporales válidas; no bloquean M5.
+4. **M4-B sigue bloqueado** hasta disponer de una R9700 real.
+5. **M5 autorizado** en la rama `feat/m5-live-transcription` tras integrar M4-A.
 
 ## 5. Limitaciones aceptables
 
@@ -208,7 +211,8 @@ No se usa el RTF de pared para comparar motores.
 - Probe de RSS: overhead de `tracemalloc`/GC y ventana corta; no perfilador nativo.
 - `--threads` sin efecto en este build; causa exacta abierta.
 - Percentiles p95/p99 descriptivos, no poblacionales.
-- 2B/Whisper no viables en este host; no se extrapolan.
+- 2B F16/BF16 y Whisper vía Transformers BF16 no viables en este host; los 2B
+  cuantizados y faster-whisper INT8 sí se ejecutaron. No se extrapolan.
 
 ## 6. Gates
 

@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-11
-**Hito actual:** M4 — Observabilidad, benchmarking y optimización (M4-A con evidencia completa pendiente de revisión final; M4-B bloqueado)
+**Hito actual:** M5 — Voxmancer Live (transcripción incremental segmentada). M4-A cerrado y aprobado; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
@@ -185,7 +185,7 @@ M3 se inicia tras el push de M2. Plan y criterios: [docs/m3_plan.md](m3_plan.md)
 (2026-12-10). Evidencia: [docs/m3_validation.md](m3_validation.md); hallazgos
 residuales y su destino: [docs/m3_review.md](m3_review.md).
 
-## 7.2. M4 — Observabilidad, benchmarking y optimización (en ejecución)
+## 7.2. M4 — Observabilidad, benchmarking y optimización (M4-A cerrado)
 
 Plan experimental y criterios: [docs/m4_plan.md](m4_plan.md). Método:
 [docs/benchmark_protocol.md](benchmark_protocol.md) v0.2. Informe parcial:
@@ -203,11 +203,12 @@ Plan experimental y criterios: [docs/m4_plan.md](m4_plan.md). Método:
 | M4.6 Perfiles de ejecución | ✅ | Eco/Balanced/Quality Lite/Quality/Benchmark en `deploy/profiles/`; modelo, quant, hilos y concurrencia independientes; default sin cambiar |
 | M4.7 Dashboard y frontend | ✅ | Player Range con token de un solo job (ADR 0014), histórico persistente separado de retenido, lease acceso/borrado, RTF aritmético y ponderado etiquetados |
 | M4.8 Validación prolongada | ✅ | soak 2 h: 4 756 jobs, 0 fallos, DB 10,8 KiB/job, WAL 0 tras checkpoint, integridad/retención OK; `stable=False` solo por RSS de API; investigación posterior: escalón temprano + meseta, `tracemalloc` plano, sin fuga lineal; recuperación y fallos/timeouts verificados |
-| M4.9 Revisión final M4-A | 🔄 | RSS investigado, observabilidad corregida, hilos caracterizados, RTF acotado, 2B Q4_K natural, perfiles y host objetivo; pendiente aprobación del propietario |
+| M4.9 Revisión final M4-A | ✅ | aprobado por el propietario el 2026-12-11; decisiones y excepciones en `docs/m4_closure.md` |
 | M4-B GPU/hardware objetivo | ⏸️ | bloqueado por hardware; ADR 0012 listo |
 
-**Estado:** M4-A ejecutado con evidencia real, publicado en la rama
-`feat/m4-a-evidence` y **pendiente de aprobación**; no hay PR. Resumen:
+**Estado:** **M4-A cerrado y aprobado el 2026-12-11**; integrado en `main` mediante
+PR tras los checks finales. Decisiones, limitaciones aceptadas y excepciones:
+[docs/m4_closure.md](m4_closure.md). Resumen:
 40 FLEURS + 30 técnicos sintéticos + 60 naturales; Nano F16/Q8_0/Q4_K, 2B Q4_K/Q8_0 y
 Whisper turbo int8; 420 jobs de concurrencia; contraste independiente de observabilidad;
 soak de 2 h; recuperación tras crash; fallos y timeouts inyectados. **Resultados
@@ -215,9 +216,10 @@ principales:** Q4_K no es inferior en WER en los tres conjuntos y ahorra ~42 % d
 pero la no inferioridad de términos en el natural es inconclusa; el 2B mejora en el
 dominio técnico y no en FLEURS; el flag `--threads` no controla la paralelización real (4 hilos fijos del backend); el
 RSS de la API hace un escalón temprano y una meseta, sin fuga Python; la observabilidad
-separa motor, pipeline y ffmpeg y pasa 13/13; 2B F16 y Transformers Whisper no son
-viables en 11 GiB. Queda la validación humana de corpus, la aprobación del perfil
-Balanced y el hardware para M4-B. Informe completo:
+separa motor, pipeline y ffmpeg y pasa 13/13. **No viables medidos:** 2B F16/BF16 y
+Whisper vía Transformers BF16 en 11 GiB; los 2B cuantizados y faster-whisper INT8 sí
+se ejecutaron. Quedan abiertos Q-14/Q-15, la causa de los 4 hilos y el hardware para
+M4-B; ninguno bloquea M5. Informe completo:
 [docs/m4_review.md](m4_review.md).
 
 ## 8. Bloqueos
@@ -226,9 +228,9 @@ Balanced y el hardware para M4-B. Informe completo:
 |---|---|---|
 | R9700 no disponible | Sin validación GPU | Propietario (cuando exista) |
 | Host de 11 GiB / sin AVX-512 | Cifras no representativas | M1/Fase B |
-| Corpus natural sin validación humana | Q-14/D-02/M4-AC06 no pueden cerrarse | Propietario |
+| Corpus natural sin validación humana | Q-14/D-02/M4-AC06 no pueden cerrarse | Propietario (no bloquea M5) |
 | 2B F16 no viable en 11 GiB | Comparación F16 del 2B no medible | M4-B / hardware futuro |
-| Transformers Whisper no viable | Fila S9 bloqueada en este host | M4-B / hardware futuro |
+| Whisper vía Transformers BF16 no viable | Fila S9 bloqueada en este host | M4-B / hardware futuro |
 | RSS de API en el soak | `stable=False` por +26,3 % con meseta; investigado como escalón/allocator, sin fuga Python; criterio a revisar en M7 | M7 |
 | Host objetivo no disponible | Sin baseline 9900X/R9700 ni GPU | Propietario (cuando exista) |
 
@@ -284,4 +286,6 @@ Balanced y el hardware para M4-B. Informe completo:
 | 2026-12-11 | 2B Q4_K en natural: 0,45 % WER, 0,28 % CER, 98,84 % `term_recall`, 2 431 MiB; no inferior a 2B Q8_0 y mejor que Nano. Se corrige el signo de `term_recall` (tasa de fallo; natural +1,16 pp = recall −1,16 pp, inconcluso). |
 | 2026-12-11 | Perfiles candidatos Eco/Balanced/Quality Lite/Quality/Benchmark en `deploy/profiles/` + validador; default sin cambiar. Host objetivo documentado con baseline CPU-only y separación por `host_id`; sin mediciones del 9900X/R9700. |
 | 2026-12-11 | Q-14: procedimiento de revisión humana y conjunto de conversación técnica real (30 extractos de 12 s, Bricolabs #07, CC BY-SA 4.0) con referencias borrador ASR; no es oro. |
-| 2026-12-11 | Gates finales: 417 backend passed / 8 skipped, 40 web, ruff/format/mypy/Alembic limpios. M4-A pendiente de aprobación; M4-B bloqueado. |
+| 2026-12-11 | Gates finales: 417 backend passed / 8 skipped, 40 web, ruff/format/mypy/Alembic limpios. |
+| 2026-12-11 | **M4-A aprobado y cerrado** por el propietario; limitaciones y excepciones en `docs/m4_closure.md`. Perfiles aprobados como seleccionables; default global sin cambiar (1 job). Balanced recomendado para hardware comparable. |
+| 2026-12-11 | M4-A integrado en `main` mediante PR; sin force push y con trazabilidad de commits. M5 autorizado en `feat/m5-live-transcription`. |
