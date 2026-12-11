@@ -89,6 +89,7 @@ class RunConfig:
     audio: Path
     levels: list[int]
     reps: int = 5
+    warmups_per_level: int = 1
     threads: int = 4
     out: Path = DEFAULT_OUT_ROOT / "M4-E06"
     run_id: str = ""
@@ -102,7 +103,7 @@ class RunConfig:
     fake: bool = False
     port: int = 8097
     timeout_s: float = 3600.0
-    min_free_mib: float = 512.0
+    min_free_mib: float = 1024.0
     poll_interval_s: float = 0.2
     sample_interval_s: float = 0.5
     health_interval_s: float = 0.2
@@ -151,6 +152,7 @@ def build_server_env(
     model: Path | None = None,
     threads: int = 4,
     log_level: str = "warning",
+    timeout_s: float = 3600.0,
 ) -> dict[str, str]:
     """Build the exact environment for the disposable server (no secrets)."""
     environment = {
@@ -181,6 +183,8 @@ def build_server_env(
             "VOXMANCER_CRISPASR_MODEL": str(model),
             "VOXMANCER_CRISPASR_THREADS": str(threads),
             "VOXMANCER_CRISPASR_MAX_CONCURRENCY": str(level_max),
+            "VOXMANCER_CRISPASR_TIMEOUT_S": str(timeout_s),
+            "VOXMANCER_INFERENCE_TIMEOUT_S": str(timeout_s),
         }
     )
     return environment
@@ -554,7 +558,7 @@ def build_manifest(
             "abort_policy": "stop the level below min-free memory or if the server dies",
             "governor_recorded": _read_governor() is not None,
         },
-        "warmup": 1,
+        "warmup": cfg.warmups_per_level,
         "reps": cfg.reps,
         "order": "level-major",
         "server_env": dict(server_env),
@@ -1022,6 +1026,34 @@ async def measure(
         for level in cfg.levels:
             if unsafe_reason is not None:
                 break
+            for _warm in range(cfg.warmups_per_level):
+                pre_abort, pre_reason = safety_verdict(free_mib(), cfg.min_free_mib, alive())
+                if pre_abort:
+                    unsafe_reason = pre_reason
+                    break
+                warm_state = BurstState()
+                try:
+                    await _run_burst(
+                        app_client,
+                        cfg,
+                        level=level,
+                        rep=0,
+                        audio_bytes=audio_bytes,
+                        audio_seconds=audio_seconds,
+                        state=warm_state,
+                        alive=alive,
+                    )
+                finally:
+                    warm_state.stop.set()
+                if warm_state.abort_reason is not None:
+                    unsafe_reason = warm_state.abort_reason
+                    break
+            if unsafe_reason is not None:
+                print(
+                    f"[abort] level {level}: {unsafe_reason}; skipping remaining levels",
+                    file=stream,
+                )
+                break
             for rep in range(1, cfg.reps + 1):
                 pre_abort, pre_reason = safety_verdict(free_mib(), cfg.min_free_mib, alive())
                 if pre_abort:
@@ -1309,6 +1341,13 @@ def _positive_int(raw: str) -> int:
     return value
 
 
+def _non_negative_int(raw: str) -> int:
+    value = int(raw)
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be >= 0")
+    return value
+
+
 def _positive_float(raw: str) -> float:
     value = float(raw)
     if value <= 0:
@@ -1337,6 +1376,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--language", default="es")
     parser.add_argument("--levels", type=_levels_type, default=parse_levels("1,2,4"))
     parser.add_argument("--reps", type=_positive_int, default=5)
+    parser.add_argument("--warmups-per-level", type=_non_negative_int, default=1)
     parser.add_argument("--threads", type=_positive_int, default=4)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT_ROOT / "M4-E06")
     parser.add_argument("--run-id", default=None)
@@ -1346,7 +1386,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--fake-delay-s", type=float, default=0.0)
     parser.add_argument("--port", type=_positive_int, default=8097)
     parser.add_argument("--timeout-s", type=_positive_float, default=3600.0)
-    parser.add_argument("--min-free-mib", type=_positive_float, default=512.0)
+    parser.add_argument("--min-free-mib", type=_positive_float, default=1024.0)
     parser.add_argument("--startup-timeout-s", type=_positive_float, default=60.0)
     parser.add_argument("--poll-interval-s", type=_positive_float, default=0.2)
     parser.add_argument("--sample-interval-s", type=_positive_float, default=0.5)
@@ -1366,6 +1406,7 @@ def _config_from_args(args: argparse.Namespace) -> RunConfig:
         audio=args.audio,
         levels=args.levels,
         reps=args.reps,
+        warmups_per_level=args.warmups_per_level,
         threads=args.threads,
         out=args.out,
         run_id=run_id,
