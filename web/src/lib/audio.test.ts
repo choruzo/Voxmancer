@@ -106,6 +106,23 @@ describe("exports", () => {
     expect(segmentsToTxt(segments)).toContain("[00:01] hola mundo");
   });
 
+  it("marks incomplete exports explicitly", () => {
+    const integrity = {
+      status: "incomplete" as const,
+      expected_segments: 2,
+      completed_segments: 1,
+      empty_segments: 0,
+      failed_segments: 1,
+      missing_segments: 0,
+      frames_rejected: 0,
+      frames_lost: 3,
+      lost_audio_s: 0.3,
+    };
+    expect(segmentsToTxt(segments, integrity)).toContain("INCOMPLETE TRANSCRIPT");
+    expect(segmentsToSrt(segments, integrity)).toContain("INCOMPLETE TRANSCRIPT");
+    expect(segmentsToTxt(segments, null)).not.toContain("INCOMPLETE");
+  });
+
   it("writes a WAV header", async () => {
     const blob = encodeWav([Int16Array.from([0, 1, -1])]);
     const bytes = new Uint8Array(await blob.arrayBuffer());

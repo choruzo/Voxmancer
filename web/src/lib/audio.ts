@@ -8,6 +8,20 @@
 export const SAMPLE_RATE = 16_000;
 export const FRAME_HEADER_BYTES = 8;
 export const VAD_FRAME_SAMPLES = 320;
+export const MAX_LOCAL_RECORDING_SECONDS = 600;
+export const MAX_LOCAL_RECORDING_BYTES = 64 * 1024 * 1024;
+
+export type ExportIntegrity = {
+  status: "complete" | "incomplete";
+  expected_segments: number;
+  completed_segments: number;
+  empty_segments: number;
+  failed_segments: number;
+  missing_segments: number;
+  frames_rejected: number;
+  frames_lost: number;
+  lost_audio_s: number;
+} | null;
 
 export class StreamingResampler {
   private position = 0;
@@ -231,8 +245,22 @@ export type LiveSegment = {
   segments: LiveSubSegment[];
 };
 
-export function segmentsToSrt(segments: LiveSegment[]): string {
-  return segments
+function integrityHeader(integrity: ExportIntegrity): string {
+  if (!integrity || integrity.status === "complete") return "";
+  return (
+    "INCOMPLETE TRANSCRIPT: " +
+    `${integrity.completed_segments}/${integrity.expected_segments} segments, ` +
+    `${integrity.failed_segments} failed, ${integrity.empty_segments} empty, ` +
+    `${integrity.missing_segments} missing, ${integrity.frames_lost} lost frames, ` +
+    `${integrity.lost_audio_s.toFixed(1)} s lost audio`
+  );
+}
+
+export function segmentsToSrt(
+  segments: LiveSegment[],
+  integrity: ExportIntegrity = null,
+): string {
+  const body = segments
     .map((segment, index) => {
       const lines = segment.segments.length
         ? segment.segments.map((sub) => sub.text.trim()).filter(Boolean)
@@ -242,10 +270,17 @@ export function segmentsToSrt(segments: LiveSegment[]): string {
       )}\n${lines.join(" ")}\n`;
     })
     .join("\n");
+  const header = integrityHeader(integrity);
+  return header ? `NOTE ${header}\n\n${body}` : body;
 }
 
-export function segmentsToTxt(segments: LiveSegment[]): string {
-  return segments
+export function segmentsToTxt(
+  segments: LiveSegment[],
+  integrity: ExportIntegrity = null,
+): string {
+  const body = segments
     .map((segment) => `[${formatClock(segment.start)}] ${segment.text.trim()}`)
     .join("\n");
+  const header = integrityHeader(integrity);
+  return header ? `# ${header}\n\n${body}` : body;
 }

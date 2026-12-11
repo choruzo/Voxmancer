@@ -86,6 +86,7 @@ def main() -> int:
         host=settings.host,
         port=settings.port,
         log_level="warning",
+        ws_max_size=settings.live_ws_max_message_bytes,
     )
     return 0
 

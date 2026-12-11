@@ -85,6 +85,66 @@ describe("liveReducer", () => {
     expect(state.framesReceived).toBe(30);
   });
 
+  it("drops the stale partial when a definitive segment is lost", () => {
+    let state = liveReducer(initialLiveState, { type: "server", event: partial(2, "hola") });
+    state = liveReducer(state, {
+      type: "server",
+      event: { type: "segment_dropped", segment_id: 4, reason: "timeout", recoverable: false },
+    });
+    expect(state.partials[4]).toBeUndefined();
+    expect(state.notices.at(-1)?.code).toBe("segment_dropped");
+  });
+
+  it("marks a completed event with losses as incomplete", () => {
+    const state = liveReducer(initialLiveState, {
+      type: "server",
+      event: {
+        type: "completed",
+        session_id: "abc",
+        text: "hola",
+        segments: [],
+        duration_s: 2,
+        frames_received: 20,
+        frames_rejected: 0,
+        complete: false,
+        result_status: "incomplete",
+        integrity: {
+          status: "incomplete",
+          complete: false,
+          expected_segments: 2,
+          completed_segments: 1,
+          empty_segments: 0,
+          failed_segments: 1,
+          missing_segments: 0,
+          pending_segments: 0,
+          frames_received: 20,
+          frames_accepted: 20,
+          frames_processed: 20,
+          frames_rejected: 0,
+          frames_duplicate: 0,
+          frames_lost: 0,
+          lost_audio_s: 0,
+          paused_audio_s: 0,
+          unknown_intervals: [],
+          unknown_interval_count: 0,
+          failures: [{ segment_id: 2, reason: "timeout" }],
+        },
+      },
+    });
+    expect(state.status).toBe("incomplete");
+    expect(state.integrity?.failed_segments).toBe(1);
+  });
+
+  it("counts captured, sent and locally dropped frames", () => {
+    let state = liveReducer(initialLiveState, { type: "frame_captured" });
+    state = liveReducer(state, { type: "frame_captured" });
+    state = liveReducer(state, { type: "frame_sent" });
+    state = liveReducer(state, { type: "client_dropped" });
+    expect(state.framesCaptured).toBe(2);
+    expect(state.framesSent).toBe(1);
+    expect(state.clientDropped).toBe(1);
+  });
+
   it("records warnings and fatal errors", () => {
     let state = liveReducer(initialLiveState, {
       type: "server",

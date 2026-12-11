@@ -5,6 +5,8 @@ import { liveSocketUrl } from "../api/client";
 import { useApi, useConnection } from "../app/context";
 import { Button, Card, Field, PageHeader } from "../components/ui";
 import {
+  MAX_LOCAL_RECORDING_BYTES,
+  MAX_LOCAL_RECORDING_SECONDS,
   PcmCapture,
   encodeFrame,
   encodeWav,
@@ -28,6 +30,7 @@ const STATUS_LABEL: Record<LiveStatus, string> = {
   paused: "En pausa",
   stopping: "Cerrando",
   completed: "Completado",
+  incomplete: "Completado con pérdidas",
   error: "Error",
   disconnected: "Desconectado",
 };
@@ -36,6 +39,7 @@ function statusTone(status: LiveStatus): string {
   if (status === "active") return "badge-completed";
   if (status === "paused" || status === "stopping") return "badge-active";
   if (status === "completed") return "badge-completed";
+  if (status === "incomplete") return "badge-active";
   if (status === "error") return "badge-failed";
   if (status === "disconnected") return "badge-cancelled";
   return "badge-active";
@@ -79,6 +83,8 @@ export function LivePage() {
   const completedRef = useRef(false);
   const recordingRef = useRef(false);
   const recordingChunksRef = useRef<Int16Array[]>([]);
+  const recordingBytesRef = useRef(0);
+  const recordingFramesRef = useRef(0);
   const recordingUrlRef = useRef<string | null>(null);
   const stopTimerRef = useRef<number | null>(null);
 
@@ -170,6 +176,16 @@ export function LivePage() {
     }
   }, []);
 
+  const discardRecording = useCallback(() => {
+    recordingChunksRef.current = [];
+    recordingBytesRef.current = 0;
+    recordingFramesRef.current = 0;
+    setRecordingUrl((previous) => {
+      if (previous) URL.revokeObjectURL(previous);
+      return null;
+    });
+  }, []);
+
   const cleanupAll = useCallback(() => {
     if (stopTimerRef.current != null) {
       window.clearTimeout(stopTimerRef.current);
@@ -177,7 +193,8 @@ export function LivePage() {
     }
     cleanupMedia();
     closeSocket();
-  }, [cleanupMedia, closeSocket]);
+    discardRecording();
+  }, [cleanupMedia, closeSocket, discardRecording]);
 
   useEffect(() => {
     return () => {
@@ -187,7 +204,8 @@ export function LivePage() {
   }, [cleanupAll]);
 
   const finalizeRecording = useCallback(() => {
-    if (!recordingRef.current || recordingChunksRef.current.length === 0) return;
+    // Finalise whatever was captured, even if recording hit its local cap.
+    if (recordingChunksRef.current.length === 0) return;
     const blob = encodeWav(recordingChunksRef.current);
     const url = URL.createObjectURL(blob);
     setRecordingUrl((previous) => {
@@ -195,6 +213,8 @@ export function LivePage() {
       return url;
     });
     recordingChunksRef.current = [];
+    recordingBytesRef.current = 0;
+    recordingFramesRef.current = 0;
   }, []);
 
   const handleEvent = useCallback(
@@ -222,20 +242,50 @@ export function LivePage() {
       const capture = new PcmCapture({
         frameMs: 100,
         onFrame: (pcm) => {
+          // Sequence follows captured frames, not only frames that made it to
+          // the socket. Paused/backpressure gaps are therefore visible to the
+          // server instead of silently compressing the timeline.
+          const sequence = sequenceRef.current;
+          sequenceRef.current += 1;
+          dispatch({ type: "frame_captured" });
+          if (recordingRef.current) {
+            const nextBytes = recordingBytesRef.current + pcm.length * 2;
+            const nextSeconds = (recordingFramesRef.current + 1) * 0.1;
+            if (
+              nextBytes > MAX_LOCAL_RECORDING_BYTES ||
+              nextSeconds > MAX_LOCAL_RECORDING_SECONDS
+            ) {
+              recordingRef.current = false;
+              setRecording(false);
+              dispatch({
+                type: "notice",
+                code: "recording_limit",
+                message: "La grabación local alcanzó su límite y se ha detenido.",
+              });
+            } else {
+              recordingChunksRef.current.push(pcm.slice());
+              recordingBytesRef.current = nextBytes;
+              recordingFramesRef.current += 1;
+            }
+          }
+          if (!sendingRef.current) return;
           const socket = wsRef.current;
-          if (!sendingRef.current || !socket || socket.readyState !== WebSocket.OPEN) return;
+          if (!socket || socket.readyState !== WebSocket.OPEN) {
+            dispatch({ type: "client_dropped" });
+            return;
+          }
           if (socket.bufferedAmount > 512 * 1024) {
             dispatch({ type: "client_dropped" });
             return;
           }
           try {
-            socket.send(encodeFrame(sequenceRef.current, pcm));
+            socket.send(encodeFrame(sequence, pcm));
           } catch {
             sendingRef.current = false;
+            dispatch({ type: "client_dropped" });
             return;
           }
-          sequenceRef.current += 1;
-          if (recordingRef.current) recordingChunksRef.current.push(pcm.slice());
+          dispatch({ type: "frame_sent" });
         },
         onLevel: setLevel,
         onError: (reason) => setError(reason.message),
@@ -266,6 +316,8 @@ export function LivePage() {
     completedRef.current = false;
     sequenceRef.current = 0;
     recordingChunksRef.current = [];
+    recordingBytesRef.current = 0;
+    recordingFramesRef.current = 0;
     setRecordingUrl((previous) => {
       if (previous) URL.revokeObjectURL(previous);
       return null;
@@ -463,20 +515,38 @@ export function LivePage() {
     (format: "txt" | "srt" | "json") => {
       if (view.finals.length === 0) return;
       if (format === "txt") {
-        download("voxmancer-live.txt", new Blob([segmentsToTxt(view.finals)], { type: "text/plain" }));
+        download(
+          "voxmancer-live.txt",
+          new Blob([segmentsToTxt(view.finals, view.integrity)], { type: "text/plain" }),
+        );
       } else if (format === "srt") {
-        download("voxmancer-live.srt", new Blob([segmentsToSrt(view.finals)], { type: "text/plain" }));
+        download(
+          "voxmancer-live.srt",
+          new Blob([segmentsToSrt(view.finals, view.integrity)], { type: "text/plain" }),
+        );
       } else {
         download(
           "voxmancer-live.json",
           new Blob(
-            [JSON.stringify({ text: finalText, segments: view.finals }, null, 2)],
+            [
+              JSON.stringify(
+                {
+                  text: finalText,
+                  segments: view.finals,
+                  complete: view.integrity ? view.integrity.complete : true,
+                  integrity: view.integrity,
+                  metrics: view.metrics,
+                },
+                null,
+                2,
+              ),
+            ],
             { type: "application/json" },
           ),
         );
       }
     },
-    [finalText, view.finals],
+    [finalText, view.finals, view.integrity, view.metrics],
   );
 
   return (
@@ -499,6 +569,20 @@ export function LivePage() {
           <div>
             <div className="banner-title">No se pudo continuar</div>
             <div className="small">{error}</div>
+          </div>
+        </div>
+      ) : null}
+      {view.status === "incomplete" && view.integrity ? (
+        <div className="banner banner-warning" role="alert">
+          <div>
+            <div className="banner-title">Transcripción incompleta</div>
+            <div className="small">
+              {view.integrity.completed_segments}/{view.integrity.expected_segments} segmentos
+              completados, {view.integrity.failed_segments} fallidos,{" "}
+              {view.integrity.empty_segments} vacíos, {view.integrity.missing_segments} ausentes,{" "}
+              {view.integrity.frames_lost} frames perdidos. Las exportaciones incluyen esta
+              advertencia; no se presenta como transcripción íntegra.
+            </div>
           </div>
         </div>
       ) : null}
@@ -601,7 +685,16 @@ export function LivePage() {
               <input
                 type="checkbox"
                 checked={recording}
-                onChange={(event) => setRecording(event.target.checked)}
+                onChange={(event) => {
+                  const enabled = event.target.checked;
+                  recordingRef.current = enabled;
+                  setRecording(enabled);
+                  if (!enabled) {
+                    recordingChunksRef.current = [];
+                    recordingBytesRef.current = 0;
+                    recordingFramesRef.current = 0;
+                  }
+                }}
                 disabled={running}
               />
               Grabar localmente (desactivado por defecto; no se sube al servidor)
@@ -642,7 +735,8 @@ export function LivePage() {
                 {view.vad ? "Voz detectada" : "Sin voz"}
               </span>
               <span className="small muted">
-                {view.framesReceived} frames · {view.framesRejected + view.clientDropped} rechazados
+                {view.framesSent}/{view.framesCaptured} enviados ·{" "}
+                {view.framesRejected + view.clientDropped} descartados
               </span>
             </div>
             <div
@@ -657,12 +751,28 @@ export function LivePage() {
             </div>
             <div className="row small muted">
               <span>Buffer {view.bufferSeconds.toFixed(1)} s</span>
-              <span>RTF {view.rtfSustained == null ? "—" : view.rtfSustained.toFixed(3)}</span>
+              <span>
+                RTF motor {view.rtfSustained == null ? "—" : view.rtfSustained.toFixed(3)}
+              </span>
+              <span>
+                RTF audio único{" "}
+                {view.metrics?.rtf_unique == null ? "—" : view.metrics.rtf_unique.toFixed(3)}
+              </span>
+              <span>
+                Amplificación{" "}
+                {view.metrics?.work_amplification == null
+                  ? "—"
+                  : view.metrics.work_amplification.toFixed(2)}
+              </span>
               <span>{view.sessionId ? `Sesión ${view.sessionId.slice(0, 8)}` : "Sin sesión"}</span>
             </div>
             {view.status === "completed" && recordingUrl ? (
               <div className="stack-sm">
-                <div className="small muted">Grabación local (no se ha subido al servidor):</div>
+                <div className="small muted">
+                  Grabación local (no se ha subido al servidor). Contiene audio capturado, no
+                  solo el audio enviado ({view.framesCaptured} capturados / {view.framesSent}{" "}
+                  enviados).
+                </div>
                 <audio controls src={recordingUrl} style={{ width: "100%" }} />
                 <Button size="sm" onClick={() => recordingUrl && fetch(recordingUrl).then((r) => r.blob()).then((b) => download("voxmancer-live.wav", b))}>
                   Descargar WAV

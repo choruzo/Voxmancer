@@ -593,10 +593,20 @@ export interface components {
             max_session_s: number;
             /** Max Frame Ms */
             max_frame_ms: number;
+            /** Max Frame Bytes */
+            max_frame_bytes: number;
             /** Buffer S */
             buffer_s: number;
             /** Max Segment Queue */
             max_segment_queue: number;
+            /** Max Pending Tickets */
+            max_pending_tickets: number;
+            /** Max Tickets Per Principal */
+            max_tickets_per_principal: number;
+            /** Max Pending Connections */
+            max_pending_connections: number;
+            /** Send Timeout S */
+            send_timeout_s: number;
         };
         /** LiveTicketOut */
         LiveTicketOut: {
