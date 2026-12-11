@@ -376,7 +376,7 @@ LIVE_FINAL_LATENCY = Histogram(
 )
 LIVE_RTF_SUSTAINED = Gauge(
     "voxmancer_live_rtf_sustained_ratio",
-    "Cumulative inference seconds / processed audio seconds in live sessions",
+    "Last live session engine RTF (inference / inferred audio); not an aggregate",
     ["engine"],
 )
 LIVE_PARTIALS_TOTAL = Counter(
@@ -411,4 +411,29 @@ LIVE_AUDIO_INFERRED_SECONDS_TOTAL = Counter(
     "voxmancer_live_audio_inferred_seconds_total",
     "Cumulative audio seconds sent to live inference (includes partial decodes)",
     ["engine"],
+)
+LIVE_AUDIO_UNIQUE_SECONDS_TOTAL = Counter(
+    "voxmancer_live_audio_unique_seconds_total",
+    "Cumulative unique audio seconds accepted by live sessions",
+    ["engine"],
+)
+LIVE_AUDIO_LOST_SECONDS_TOTAL = Counter(
+    "voxmancer_live_audio_lost_seconds_total",
+    "Cumulative audio seconds lost to rejected or missing client frames",
+    ["engine", "reason"],
+)
+LIVE_SESSION_WALL_SECONDS_TOTAL = Counter(
+    "voxmancer_live_session_wall_seconds_total",
+    "Cumulative live session wall seconds",
+    ["engine"],
+)
+LIVE_CLIENT_SLOW_DROPS_TOTAL = Counter(
+    "voxmancer_live_client_slow_drops_total",
+    "Live events dropped because the client did not drain its queue",
+    ["kind"],
+)
+LIVE_SEGMENTS_TOTAL = Counter(
+    "voxmancer_live_segments_total",
+    "Live segments by integrity outcome",
+    ["outcome"],
 )

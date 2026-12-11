@@ -185,8 +185,13 @@ class LiveLimitsOut(BaseModel):
     max_sessions: int
     max_session_s: float
     max_frame_ms: int
+    max_frame_bytes: int
     buffer_s: float
     max_segment_queue: int
+    max_pending_tickets: int
+    max_tickets_per_principal: int
+    max_pending_connections: int
+    send_timeout_s: float
 
 
 class LiveConfigOut(BaseModel):

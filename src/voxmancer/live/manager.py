@@ -20,7 +20,7 @@ from voxmancer.settings import Settings
 
 
 class EngineBudget(Protocol):
-    def engine_slot(self, engine_id: str) -> AbstractAsyncContextManager[None]: ...
+    def inference_slot(self, engine_id: str) -> AbstractAsyncContextManager[None]: ...
 
 
 class LiveManagerError(Exception):
@@ -47,10 +47,15 @@ class LiveSessionManager:
         self._sessions: dict[str, LiveSession] = {}
         self._lock = asyncio.Lock()
         self._gauge_task: asyncio.Task[None] | None = None
+        self._pending_connections = 0
 
     @property
     def active_count(self) -> int:
         return len(self._sessions)
+
+    @property
+    def pending_connections(self) -> int:
+        return self._pending_connections
 
     def get(self, session_id: str) -> LiveSession | None:
         return self._sessions.get(session_id)
@@ -66,6 +71,18 @@ class LiveSessionManager:
             await asyncio.gather(self._gauge_task, return_exceptions=True)
             self._gauge_task = None
         await self.close_all()
+
+    async def acquire_pending_connection(self) -> bool:
+        """Bound sockets that have not completed hello/authentication yet."""
+        async with self._lock:
+            if self._pending_connections >= self.settings.live_max_pending_connections:
+                return False
+            self._pending_connections += 1
+            return True
+
+    async def release_pending_connection(self) -> None:
+        async with self._lock:
+            self._pending_connections = max(0, self._pending_connections - 1)
 
     async def create_session(self, principal_id: str, config: LiveConfig) -> LiveSession:
         async with self._lock:
@@ -111,11 +128,12 @@ class LiveSessionManager:
                     language=config.language,
                     partials=config.partials,
                     frame_ms=config.frame_ms,
+                    principal_id=principal_id,
                 ),
                 settings=self.settings,
                 engine=engine,
                 runner=self.runner,
-                engine_slot=lambda: self.budget.engine_slot(engine_id),
+                engine_slot=lambda: self.budget.inference_slot(engine_id),
             )
             self._sessions[session_id] = session
             LIVE_SESSIONS_ACTIVE.set(len(self._sessions))
@@ -138,7 +156,8 @@ class LiveSessionManager:
             await session.disconnect()
         if sessions:
             await asyncio.gather(
-                *(session.wait_finished(2.0) for session in sessions), return_exceptions=True
+                *(session.wait_finished(self.settings.shutdown_timeout_s) for session in sessions),
+                return_exceptions=True,
             )
         async with self._lock:
             self._sessions.clear()
@@ -158,6 +177,8 @@ class LiveSessionManager:
         return {
             "active_sessions": len(sessions),
             "max_sessions": self.settings.live_max_sessions,
+            "pending_connections": self._pending_connections,
+            "max_pending_connections": self.settings.live_max_pending_connections,
             "sessions": sessions,
         }
 
@@ -167,6 +188,7 @@ class LiveSessionManager:
     async def _gauge_loop(self) -> None:
         try:
             while True:
+                self.tickets.prune()
                 LIVE_SESSIONS_ACTIVE.set(self.active_count)
                 LIVE_BUFFER_SECONDS.set(self.buffer_seconds())
                 await asyncio.sleep(2.0)
@@ -175,7 +197,11 @@ class LiveSessionManager:
 
 
 def make_ticket_store(settings: Settings) -> LiveTicketStore:
-    return LiveTicketStore(ttl_s=settings.live_ticket_ttl_s)
+    return LiveTicketStore(
+        ttl_s=settings.live_ticket_ttl_s,
+        max_pending=settings.live_max_pending_tickets,
+        max_per_principal=settings.live_max_tickets_per_principal,
+    )
 
 
 __all__ = ["LiveManagerError", "LiveSessionManager", "make_ticket_store"]

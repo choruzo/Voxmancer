@@ -3,7 +3,17 @@
 A session owns the bounded audio queue, the VAD/segmenter, the final and
 partial inference queues, and the server-to-client event stream. It never
 persists audio or text; temporary segment WAVs live under ``data/work/live``
-and are removed on completion, cancellation or failure.
+and are removed only after the engine call that uses them has returned.
+
+Lifecycle rules (M5-R02):
+
+- ``stop`` is a graceful request: drain audio, close the last segment, wait for
+  every final inference and emit ``completed``.
+- ``disconnect``/``abort`` set the engine cancel token, wake the loops and wait
+  for the blocking engine threads before releasing slots or deleting files.
+- Terminal state, ``_finished`` and temporary cleanup are only set after the
+  tasks and their engine threads are done (or after an explicit timeout is
+  logged), so a cancelled request is never reported as an effective finish.
 """
 
 from __future__ import annotations
@@ -12,7 +22,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, suppress
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -38,8 +48,11 @@ from voxmancer.live.vad import EnergyVad
 from voxmancer.metrics import (
     INFERENCE_ERRORS,
     LIVE_AUDIO_INFERRED_SECONDS_TOTAL,
+    LIVE_AUDIO_LOST_SECONDS_TOTAL,
     LIVE_AUDIO_PROCESSED_SECONDS,
     LIVE_AUDIO_RECEIVED_SECONDS,
+    LIVE_AUDIO_UNIQUE_SECONDS_TOTAL,
+    LIVE_CLIENT_SLOW_DROPS_TOTAL,
     LIVE_FINAL_LATENCY,
     LIVE_FIRST_PARTIAL,
     LIVE_FRAMES_TOTAL,
@@ -49,7 +62,9 @@ from voxmancer.metrics import (
     LIVE_QUEUE_LATENCY,
     LIVE_RTF_SUSTAINED,
     LIVE_SEGMENTS_DISCARDED,
+    LIVE_SEGMENTS_TOTAL,
     LIVE_SESSION_SECONDS,
+    LIVE_SESSION_WALL_SECONDS_TOTAL,
     LIVE_SESSIONS_TOTAL,
     LIVE_VAD_LATENCY,
 )
@@ -75,11 +90,19 @@ class LiveState(StrEnum):
     PAUSED = "paused"
     STOPPING = "stopping"
     COMPLETED = "completed"
+    COMPLETED_INCOMPLETE = "completed_incomplete"
     FAILED = "failed"
     CANCELLED = "cancelled"
 
 
-_TERMINAL = {LiveState.COMPLETED, LiveState.FAILED, LiveState.CANCELLED}
+_TERMINAL = {
+    LiveState.COMPLETED,
+    LiveState.COMPLETED_INCOMPLETE,
+    LiveState.FAILED,
+    LiveState.CANCELLED,
+}
+
+_CRITICAL_EVENTS = {"final", "completed", "segment_dropped"}
 
 
 class _Control(StrEnum):
@@ -107,6 +130,7 @@ class LiveSessionConfig:
     language: str | None
     partials: bool
     frame_ms: int
+    principal_id: str = ""
 
 
 @dataclass
@@ -119,40 +143,67 @@ class LiveSession:
     engine_slot: Callable[[], AbstractAsyncContextManager[None]]
     state: LiveState = LiveState.READY
     events: asyncio.Queue[dict[str, Any]] = field(init=False)
+    critical_events: asyncio.Queue[dict[str, Any]] = field(init=False)
     _audio_queue: asyncio.Queue[AudioChunk | _Control] = field(init=False)
     _segment_queue: asyncio.Queue[SegmentAudio | None] = field(init=False)
     _partial_queue: asyncio.Queue[SegmentAudio] = field(init=False)
     _segmenter: Segmenter = field(init=False)
     _cancel_event: ThreadEvent = field(init=False, default_factory=ThreadEvent)
     _finished: asyncio.Event = field(init=False)
+    _event_signal: asyncio.Event = field(init=False)
     _tasks: list[asyncio.Task[None]] = field(init=False, default_factory=list)
+    _timeout_task: asyncio.Task[None] | None = field(init=False, default=None)
+    _finalize_task: asyncio.Task[None] | None = field(init=False, default=None)
+    _finalize_target: LiveState | None = field(init=False, default=None)
+    _finalize_lock: asyncio.Lock = field(init=False, default_factory=asyncio.Lock)
     _started_at: float = field(init=False, default=0.0)
     _stop_requested: bool = field(init=False, default=False)
-    _client_slow: bool = field(init=False, default=False)
+    _cancel_requested: bool = field(init=False, default=False)
+    _delivery_failed: bool = field(init=False, default=False)
     _state_vad: bool = field(init=False, default=False)
     _expected_seq: int | None = field(init=False, default=None)
+    _expect_pause_gap: bool = field(init=False, default=False)
     _buffered_bytes: int = field(init=False, default=0)
     _frames_received: int = field(init=False, default=0)
+    _frames_accepted: int = field(init=False, default=0)
+    _frames_processed: int = field(init=False, default=0)
     _frames_rejected: int = field(init=False, default=0)
+    _frames_duplicate: int = field(init=False, default=0)
+    _frames_lost: int = field(init=False, default=0)
     _audio_received_s: float = field(init=False, default=0.0)
     _audio_processed_s: float = field(init=False, default=0.0)
     _inference_seconds: float = field(init=False, default=0.0)
     _inferred_audio_s: float = field(init=False, default=0.0)
+    _speech_audio_s: float = field(init=False, default=0.0)
+    _lost_audio_s: float = field(init=False, default=0.0)
+    _paused_audio_s: float = field(init=False, default=0.0)
     _finals: list[dict[str, Any]] = field(init=False, default_factory=list)
     _final_ids: set[int] = field(init=False, default_factory=set)
+    _expected_ids: set[int] = field(init=False, default_factory=set)
+    _pending_ids: set[int] = field(init=False, default_factory=set)
+    _empty_ids: set[int] = field(init=False, default_factory=set)
+    _failed_segments: dict[int, str] = field(init=False, default_factory=dict)
     _partial_revisions: dict[int, int] = field(init=False, default_factory=dict)
+    _intervals: list[dict[str, Any]] = field(init=False, default_factory=list)
+    _interval_count: int = field(init=False, default=0)
     _last_partial_at: float = field(init=False, default=0.0)
     _first_partial_at: float | None = field(init=False, default=None)
     _last_warning_at: dict[str, float] = field(init=False, default_factory=dict)
     _overload_since: float | None = field(init=False, default=None)
-    _timeout_task: asyncio.Task[None] | None = field(init=False, default=None)
+    _last_queue_latency: float = field(init=False, default=0.0)
+    _max_queue_latency: float = field(init=False, default=0.0)
+    _last_final_latency: float = field(init=False, default=0.0)
+    _max_final_latency: float = field(init=False, default=0.0)
+    _last_final_end_s: float = field(init=False, default=0.0)
 
     def __post_init__(self) -> None:
         self.events = asyncio.Queue(maxsize=self.settings.live_max_event_queue)
+        self.critical_events = asyncio.Queue(maxsize=self.settings.live_max_critical_event_queue)
         self._audio_queue = asyncio.Queue(maxsize=2048)
         self._segment_queue = asyncio.Queue(maxsize=self.settings.live_max_segment_queue)
         self._partial_queue = asyncio.Queue(maxsize=1)
         self._finished = asyncio.Event()
+        self._event_signal = asyncio.Event()
         self._segmenter = Segmenter(
             config=SegmenterConfig(
                 frame_ms=20,
@@ -177,11 +228,19 @@ class LiveSession:
 
     @property
     def client_slow(self) -> bool:
-        return self._client_slow
+        return self._delivery_failed
+
+    @property
+    def delivery_failed(self) -> bool:
+        return self._delivery_failed
 
     @property
     def buffer_seconds(self) -> float:
         return self._buffered_bytes / (SAMPLE_RATE * 2)
+
+    @property
+    def audio_clock_s(self) -> float:
+        return self._segmenter.audio_clock_s
 
     async def start(self) -> None:
         if self._tasks:
@@ -214,8 +273,13 @@ class LiveSession:
                 "max_sessions": self.settings.live_max_sessions,
                 "max_session_s": self.settings.live_session_timeout_s,
                 "max_frame_ms": self.settings.live_max_frame_ms,
+                "max_frame_bytes": self.settings.live_max_frame_bytes,
                 "buffer_s": self.settings.live_buffer_seconds,
                 "max_segment_queue": self.settings.live_max_segment_queue,
+                "max_pending_tickets": self.settings.live_max_pending_tickets,
+                "max_tickets_per_principal": self.settings.live_max_tickets_per_principal,
+                "max_pending_connections": self.settings.live_max_pending_connections,
+                "send_timeout_s": self.settings.live_send_timeout_s,
             },
             "vad": {
                 "threshold": self.settings.live_vad_threshold,
@@ -228,6 +292,7 @@ class LiveSession:
         }
 
     async def push_frame(self, sequence: int, flags: int, pcm: bytes) -> None:
+        self._frames_received += 1
         if self.state in _TERMINAL or self._stop_requested:
             self._reject_frame("session_state", "the session is not accepting audio")
             return
@@ -235,36 +300,33 @@ class LiveSession:
             self._reject_frame("session_state", "the session is paused")
             return
         duration_s = (len(pcm) // 2) / SAMPLE_RATE
-        if self._audio_received_s + duration_s > self.settings.live_session_timeout_s:
-            self._emit(
-                error_event("session_timeout", "maximum session duration reached", fatal=True)
-            )
-            await self.stop()
-            return
         buffered = self._buffered_bytes + len(pcm)
         if (
             buffered > int(self.settings.live_buffer_seconds * SAMPLE_RATE * 2)
             or self._audio_queue.full()
         ):
-            self._frames_rejected += 1
-            LIVE_FRAMES_TOTAL.labels(result="rejected").inc()
-            now = time.monotonic()
-            if self._overload_since is None:
-                self._overload_since = now
+            self._reject_frame(
+                "buffer_overflow",
+                "the audio buffer is full; the frame was rejected",
+            )
             self._warn(
                 "buffer_overflow",
                 "the audio buffer is full; the frame was rejected",
                 buffered_s=round(self._buffered_bytes / (SAMPLE_RATE * 2), 3),
             )
+            now = time.monotonic()
+            if self._overload_since is None:
+                self._overload_since = now
             if now - self._overload_since > self.settings.live_overload_grace_s:
                 await self._fail("overloaded", "the service cannot keep up with real time")
             return
         self._overload_since = None
         self._buffered_bytes = buffered
-        self._frames_received += 1
+        self._frames_accepted += 1
         self._audio_received_s += duration_s
         LIVE_FRAMES_TOTAL.labels(result="accepted").inc()
         LIVE_AUDIO_RECEIVED_SECONDS.inc(duration_s)
+        LIVE_AUDIO_UNIQUE_SECONDS_TOTAL.labels(engine=self.config.engine_id).inc(duration_s)
         self._audio_queue.put_nowait(
             AudioChunk(sequence=sequence, flags=flags, pcm=pcm, received_at=time.monotonic())
         )
@@ -304,56 +366,184 @@ class LiveSession:
         return True
 
     async def disconnect(self) -> None:
+        """Client went away: request cancellation and wait for resources."""
+        if self.state in _TERMINAL:
+            if self._finalize_task is not None and not self._finalize_task.done():
+                try:
+                    await asyncio.shield(self._finalize_task)
+                except asyncio.CancelledError:
+                    raise
+            else:
+                await self.wait_finished(self.settings.shutdown_timeout_s)
+            return
+        await self._finalize(LiveState.CANCELLED, "client_disconnected", None)
+
+    async def abort_delivery(self) -> None:
+        """The client did not drain terminal events within the send timeout."""
         if self.state in _TERMINAL:
             return
-        self.state = LiveState.CANCELLED
-        self._cancel_event.set()
-        self._stop_requested = True
-        self._cancel_tasks()
-        self._clear_queues()
-        self._cleanup_temp()
-        LIVE_SESSIONS_TOTAL.labels(status="cancelled").inc()
-        self._observe_duration()
-        self._finished.set()
+        await self._finalize(
+            LiveState.FAILED,
+            "client_slow",
+            "the client stopped consuming live events; the session was closed",
+        )
 
     async def _complete(self) -> None:
-        if self.state in _TERMINAL:
+        if self._cancel_requested:
             return
-        self.state = LiveState.COMPLETED
-        segments = sorted(self._finals, key=lambda item: int(item["segment_id"]))
-        text = " ".join(str(item["text"]) for item in segments if item.get("text")).strip()
-        self._emit(
-            {
-                "type": "completed",
-                "session_id": self.session_id,
-                "text": text,
-                "segments": segments,
-                "duration_s": round(self._segmenter.audio_clock_s, 3),
-                "frames_received": self._frames_received,
-                "frames_rejected": self._frames_rejected,
-            }
-        )
-        LIVE_SESSIONS_TOTAL.labels(status="completed").inc()
-        self._observe_duration()
-        # No final inference remains; stop any partial decode still in flight.
-        self._cancel_event.set()
-        self._cancel_auxiliary()
-        self._cleanup_temp()
-        self._finished.set()
+        if self._finalize_task is None or self._finalize_task.done():
+            self._finalize_target = LiveState.COMPLETED
+            self._finalize_task = asyncio.create_task(
+                self._complete_inner(), name=f"live-complete-{self.session_id}"
+            )
+            self._finalize_task.add_done_callback(self._on_finalizer_done)
+        try:
+            await asyncio.shield(self._finalize_task)
+        except asyncio.CancelledError:
+            # Finalisation keeps running in its own task. Never report the
+            # session as finished from a cancelled caller.
+            raise
+
+    async def _complete_inner(self) -> None:
+        async with self._finalize_lock:
+            if self.state in _TERMINAL or self._cancel_requested:
+                return
+            integrity = self._integrity()
+            incomplete = not integrity["complete"]
+            self.state = LiveState.COMPLETED_INCOMPLETE if incomplete else LiveState.COMPLETED
+            segments = sorted(self._finals, key=lambda item: int(item["segment_id"]))
+            text = " ".join(str(item["text"]) for item in segments if item.get("text")).strip()
+            result_status = "incomplete" if incomplete else "complete"
+            self._emit(
+                {
+                    "type": "completed",
+                    "session_id": self.session_id,
+                    "text": text,
+                    "segments": segments,
+                    "duration_s": round(self._segmenter.audio_clock_s, 3),
+                    "frames_received": self._frames_received,
+                    "frames_accepted": self._frames_accepted,
+                    "frames_processed": self._frames_processed,
+                    "frames_rejected": self._frames_rejected,
+                    "frames_duplicate": self._frames_duplicate,
+                    "frames_lost": self._frames_lost,
+                    "result_status": result_status,
+                    "complete": not incomplete,
+                    "integrity": integrity,
+                    "metrics": self._metrics_payload(),
+                }
+            )
+            LIVE_SESSIONS_TOTAL.labels(status=self.state.value).inc()
+            self._observe_duration()
+            self._cancel_auxiliary()
+            await self._drain_tasks(timeout_s=self.settings.shutdown_timeout_s)
+            self._clear_queues()
+            self._cleanup_temp()
+            self._finished.set()
+            self._event_signal.set()
 
     async def _fail(self, code: str, message: str) -> None:
-        if self.state in _TERMINAL:
-            return
-        self.state = LiveState.FAILED
-        self._cancel_event.set()
+        await self._finalize(LiveState.FAILED, code, message)
+
+    async def _finalize(self, target: LiveState, code: str, message: str | None) -> None:
+        # Set the cancellation flags synchronously, before any await, so a
+        # completion task that is already queued observes them.
+        self._cancel_requested = True
         self._stop_requested = True
-        self._emit(error_event(code, message, fatal=True))
-        LIVE_SESSIONS_TOTAL.labels(status="failed").inc()
-        self._observe_duration()
-        self._cancel_tasks()
-        self._clear_queues()
-        self._cleanup_temp()
+        self._cancel_event.set()
+        if self._finalize_task is None or self._finalize_task.done():
+            self._finalize_target = target
+            self._finalize_task = asyncio.create_task(
+                self._finalize_inner(target, code, message),
+                name=f"live-finalize-{self.session_id}",
+            )
+            self._finalize_task.add_done_callback(self._on_finalizer_done)
+        elif self._finalize_target not in (LiveState.FAILED, LiveState.CANCELLED):
+            # A completion finaliser is in flight. Replace it with the
+            # cancellation finaliser; the old task returns on the flag.
+            self._finalize_target = target
+            self._finalize_task = asyncio.create_task(
+                self._finalize_inner(target, code, message),
+                name=f"live-finalize-{self.session_id}",
+            )
+            self._finalize_task.add_done_callback(self._on_finalizer_done)
+        try:
+            await asyncio.shield(self._finalize_task)
+        except asyncio.CancelledError:
+            # The finaliser is an independent task: a cancelled endpoint must
+            # not abort slot release or temporary cleanup.
+            raise
+
+    async def _finalize_inner(self, target: LiveState, code: str, message: str | None) -> None:
+        async with self._finalize_lock:
+            if self.state in _TERMINAL:
+                return
+            self.state = target
+            self._cancel_requested = True
+            self._stop_requested = True
+            self._cancel_event.set()
+            if target is LiveState.FAILED and code:
+                self._emit(error_event(code, message or code, fatal=True))
+            LIVE_SESSIONS_TOTAL.labels(status=target.value).inc()
+            self._observe_duration()
+            # Wake both loops. The inference loop is cancelled too, but the
+            # BlockingRunner waits for its thread before the engine slot is
+            # released, and the segment file is unlinked in its finally block.
+            try:
+                self._audio_queue.put_nowait(_Control.STOP)
+            except asyncio.QueueFull:
+                pass
+            try:
+                self._segment_queue.put_nowait(None)
+            except asyncio.QueueFull:
+                pass
+            self._cancel_auxiliary()
+            await self._drain_tasks(timeout_s=self.settings.shutdown_timeout_s)
+            self._clear_queues()
+            self._cleanup_temp()
+            self._finished.set()
+            self._event_signal.set()
+
+    def _on_finalizer_done(self, task: asyncio.Task[None]) -> None:
+        if task.cancelled():
+            return
+        error = task.exception()
+        if error is None:
+            return
+        log.error("live finalisation failed: %s", type(error).__name__)
+        # A failed finaliser must not leave waiters blocked forever. Normal
+        # completion and the replacement cancellation finaliser set this flag
+        # themselves once resources are released.
         self._finished.set()
+        self._event_signal.set()
+
+    async def _drain_tasks(self, *, timeout_s: float) -> None:
+        current = asyncio.current_task()
+        pending = [
+            task
+            for task in (*self._tasks, self._timeout_task)
+            if task is not None and task is not current and not task.done()
+        ]
+        if not pending:
+            return
+        done, still = await asyncio.wait(pending, timeout=timeout_s)
+        del done
+        if still:
+            log.error("live session tasks did not stop in time; cancelling")
+            for task in still:
+                task.cancel()
+            _done, still = await asyncio.wait(still, timeout=timeout_s)
+            if still:
+                # The BlockingRunner waits for its engine thread on
+                # cancellation, so this only happens if the engine ignores the
+                # token and its timeout. Keep the task reference and do not
+                # pretend the session released resources.
+                log.error("live session still has %d orphan task(s)", len(still))
+        await asyncio.gather(
+            *(task for task in self._tasks if task is not current), return_exceptions=True
+        )
+        if self._timeout_task is not None and self._timeout_task is not current:
+            await asyncio.gather(self._timeout_task, return_exceptions=True)
 
     # -- audio loop ----------------------------------------------------
 
@@ -373,6 +563,7 @@ class LiveSession:
                             self._emit_state()
                         elif item is _Control.RESUME:
                             self.state = LiveState.ACTIVE
+                            self._expect_pause_gap = True
                             self._emit_state()
                         elif item is _Control.STOP:
                             break
@@ -400,6 +591,7 @@ class LiveSession:
             self._expected_seq = chunk.sequence
         if chunk.sequence < self._expected_seq:
             self._frames_rejected += 1
+            self._frames_duplicate += 1
             LIVE_FRAMES_TOTAL.labels(result="duplicate").inc()
             self._warn(
                 "sequence_duplicate",
@@ -409,22 +601,40 @@ class LiveSession:
             )
             return
         if chunk.sequence > self._expected_seq:
-            LIVE_FRAMES_TOTAL.labels(result="gap").inc()
-            self._warn(
-                "sequence_gap",
-                "a frame was lost; the current segment is closed",
-                expected=self._expected_seq,
-                received=chunk.sequence,
-            )
+            gap_frames = chunk.sequence - self._expected_seq
+            gap_s = gap_frames * self.config.frame_ms / 1000
             await self._flush()
+            if self._expect_pause_gap:
+                reason = "paused"
+                self._paused_audio_s += gap_s
+            else:
+                reason = "sequence_gap"
+                self._frames_lost += gap_frames
+                self._lost_audio_s += gap_s
+                LIVE_AUDIO_LOST_SECONDS_TOTAL.labels(
+                    engine=self.config.engine_id, reason=reason
+                ).inc(gap_s)
+                self._warn(
+                    "sequence_gap",
+                    "a frame was lost; the current segment is closed",
+                    expected=self._expected_seq,
+                    received=chunk.sequence,
+                    lost_s=round(gap_s, 3),
+                )
+            self._expect_pause_gap = False
+            self._segmenter.advance(int(gap_s * SAMPLE_RATE))
+            self._record_interval(reason, gap_s)
         self._expected_seq = chunk.sequence + 1
         if chunk.discontinuity:
             await self._flush()
+            self._record_interval("discontinuity", 0.0)
 
         events = self._segmenter.feed(chunk.pcm, closed_at=time.monotonic())
         await self._handle_events(events)
         duration_s = (len(chunk.pcm) // 2) / SAMPLE_RATE
         self._audio_processed_s += duration_s
+        self._frames_processed += 1
+        LIVE_FRAMES_TOTAL.labels(result="processed").inc()
         LIVE_AUDIO_PROCESSED_SECONDS.inc(duration_s)
         LIVE_VAD_LATENCY.observe(max(0.0, time.monotonic() - chunk.received_at))
         self._maybe_partial()
@@ -436,6 +646,9 @@ class LiveSession:
                     self._state_vad = event.speech
                     self._emit_state()
             elif isinstance(event, SegmentClosed):
+                self._expected_ids.add(event.audio.segment_id)
+                self._pending_ids.add(event.audio.segment_id)
+                self._speech_audio_s += event.audio.duration_s
                 await self._segment_queue.put(event.audio)
 
     async def _flush(self) -> None:
@@ -492,11 +705,15 @@ class LiveSession:
             LIVE_SEGMENTS_DISCARDED.labels(reason="partial_error").inc()
 
     async def _run_inference(self, audio: SegmentAudio, *, final: bool) -> None:
-        if self.state in _TERMINAL:
+        if self.state in _TERMINAL or self._cancel_requested:
+            if final:
+                self._pending_ids.discard(audio.segment_id)
             return
         wait_started = time.monotonic()
         async with self.engine_slot():
             queue_wait = time.monotonic() - wait_started
+            self._last_queue_latency = queue_wait
+            self._max_queue_latency = max(self._max_queue_latency, queue_wait)
             LIVE_QUEUE_LATENCY.labels(engine=self.config.engine_id).observe(queue_wait)
             if queue_wait > 2.0:
                 self._warn(
@@ -504,19 +721,16 @@ class LiveSession:
                     "the shared engine slot was busy; live latency increased",
                     queue_wait_s=round(queue_wait, 3),
                 )
-            if self.state in _TERMINAL:
+            if self.state in _TERMINAL or self._cancel_requested:
+                if final:
+                    self._pending_ids.discard(audio.segment_id)
                 return
             path = self._segment_path(audio.segment_id, final=final)
             try:
                 try:
                     write_wav(path, audio.pcm)
                 except OSError:
-                    LIVE_SEGMENTS_DISCARDED.labels(reason="storage_error").inc()
-                    self._warn(
-                        "storage_error",
-                        "the segment could not be written and was discarded",
-                        segment_id=audio.segment_id,
-                    )
+                    self._segment_failed(audio.segment_id, "storage_error", final=final)
                     return
                 request = TranscriptionRequest(
                     audio_path=path,
@@ -535,28 +749,19 @@ class LiveSession:
                         timeout_s=self.settings.inference_timeout_s,
                     )
                 except EngineCancelledError:
+                    if final:
+                        self._pending_ids.discard(audio.segment_id)
                     return
                 except EngineTimeoutError:
                     INFERENCE_ERRORS.labels(
                         engine=self.config.engine_id, code="engine_timeout"
                     ).inc()
-                    LIVE_SEGMENTS_DISCARDED.labels(reason="timeout").inc()
-                    self._warn(
-                        "engine_timeout",
-                        "a segment timed out and was discarded",
-                        segment_id=audio.segment_id,
-                    )
+                    self._segment_failed(audio.segment_id, "timeout", final=final)
                     return
                 except Exception as exc:  # noqa: BLE001
                     code = exc.code if isinstance(exc, VoxmancerError) else "engine_error"
                     INFERENCE_ERRORS.labels(engine=self.config.engine_id, code=code).inc()
-                    LIVE_SEGMENTS_DISCARDED.labels(reason="engine_error").inc()
-                    self._warn(
-                        "engine_error",
-                        "a segment failed and was discarded",
-                        segment_id=audio.segment_id,
-                        engine_code=code,
-                    )
+                    self._segment_failed(audio.segment_id, code, final=final)
                     return
                 if result is None:
                     return
@@ -572,26 +777,39 @@ class LiveSession:
                         self._inference_seconds / self._inferred_audio_s
                     )
             finally:
-                path.unlink(missing_ok=True)
+                with suppress(OSError):
+                    path.unlink(missing_ok=True)
 
-        if self.state in _TERMINAL:
+        if self.state in _TERMINAL or self._cancel_requested:
+            if final:
+                self._pending_ids.discard(audio.segment_id)
             return
         if final:
-            if audio.segment_id in self._final_ids:
-                return
-            self._final_ids.add(audio.segment_id)
-            text = result.text.strip()
-            if not text:
-                LIVE_SEGMENTS_DISCARDED.labels(reason="empty").inc()
-                return
-            event = self._result_event("final", audio, result, revision=self._next_revision(audio))
-            self._finals.append(event)
-            LIVE_FINAL_LATENCY.labels(engine=self.config.engine_id).observe(
-                max(0.0, time.monotonic() - audio.closed_at)
-            )
-            self._emit(event)
+            self._final_result(audio, result)
             return
+        self._partial_result(audio, result)
 
+    def _final_result(self, audio: SegmentAudio, result: TranscriptionResult) -> None:
+        if audio.segment_id in self._final_ids:
+            return
+        text = result.text.strip()
+        if not text:
+            self._segment_failed(audio.segment_id, "empty", final=True)
+            return
+        self._final_ids.add(audio.segment_id)
+        self._pending_ids.discard(audio.segment_id)
+        self._partial_revisions.pop(audio.segment_id, None)
+        event = self._result_event("final", audio, result, revision=self._next_revision(audio))
+        self._finals.append(event)
+        latency = max(0.0, time.monotonic() - audio.closed_at)
+        self._last_final_latency = latency
+        self._max_final_latency = max(self._max_final_latency, latency)
+        self._last_final_end_s = audio.end_s
+        LIVE_FINAL_LATENCY.labels(engine=self.config.engine_id).observe(latency)
+        LIVE_SEGMENTS_TOTAL.labels(outcome="completed").inc()
+        self._emit(event)
+
+    def _partial_result(self, audio: SegmentAudio, result: TranscriptionResult) -> None:
         if audio.segment_id in self._final_ids:
             return
         text = result.text.strip()
@@ -605,6 +823,41 @@ class LiveSession:
             )
         LIVE_PARTIALS_TOTAL.inc()
         self._emit(self._result_event("partial", audio, result, revision=revision))
+
+    def _segment_failed(self, segment_id: int, reason: str, *, final: bool) -> None:
+        if not final:
+            LIVE_SEGMENTS_DISCARDED.labels(reason=f"partial_{reason}").inc()
+            return
+        self._pending_ids.discard(segment_id)
+        self._partial_revisions.pop(segment_id, None)
+        if reason == "empty":
+            self._empty_ids.add(segment_id)
+            LIVE_SEGMENTS_TOTAL.labels(outcome="empty").inc()
+        else:
+            self._failed_segments[segment_id] = reason
+            LIVE_SEGMENTS_TOTAL.labels(outcome="failed").inc()
+        LIVE_SEGMENTS_DISCARDED.labels(reason=reason).inc()
+        code = {
+            "timeout": "engine_timeout",
+            "storage_error": "storage_error",
+            "empty": "empty_segment",
+        }.get(reason, "engine_error")
+        self._warn(
+            code,
+            "a definitive segment was lost",
+            segment_id=segment_id,
+            reason=reason,
+        )
+        # The client must not keep showing a provisional text for a segment
+        # that will never receive a final result.
+        self._emit(
+            {
+                "type": "segment_dropped",
+                "segment_id": segment_id,
+                "reason": reason,
+                "recoverable": False,
+            }
+        )
 
     def _next_revision(self, audio: SegmentAudio) -> int:
         revision = self._partial_revisions.get(audio.segment_id, 0) + 1
@@ -650,7 +903,74 @@ class LiveSession:
         suffix = "final" if final else "partial"
         return self.settings.work_dir / "live" / f"{self.session_id}-{segment_id}-{suffix}.wav"
 
-    # -- stats, timeout and events -------------------------------------
+    # -- stats, integrity and events -----------------------------------
+
+    def _integrity(self) -> dict[str, Any]:
+        missing = (
+            self._expected_ids - self._final_ids - self._empty_ids - set(self._failed_segments)
+        )
+        failed = len(self._failed_segments)
+        empty = len(self._empty_ids)
+        # A rejected or lost frame means audio was never transcribed, even if
+        # every segment that reached the engine completed.
+        complete = (
+            failed == 0
+            and empty == 0
+            and not missing
+            and self._frames_rejected == 0
+            and self._frames_lost == 0
+        )
+        return {
+            "status": "complete" if complete else "incomplete",
+            "complete": complete,
+            "expected_segments": len(self._expected_ids),
+            "completed_segments": len(self._final_ids),
+            "empty_segments": empty,
+            "failed_segments": failed,
+            "missing_segments": len(missing),
+            "pending_segments": len(self._pending_ids),
+            "frames_received": self._frames_received,
+            "frames_accepted": self._frames_accepted,
+            "frames_processed": self._frames_processed,
+            "frames_rejected": self._frames_rejected,
+            "frames_duplicate": self._frames_duplicate,
+            "frames_lost": self._frames_lost,
+            "lost_audio_s": round(self._lost_audio_s, 3),
+            "paused_audio_s": round(self._paused_audio_s, 3),
+            "unknown_intervals": list(self._intervals),
+            "unknown_interval_count": self._interval_count,
+            "failures": [
+                {"segment_id": segment_id, "reason": reason}
+                for segment_id, reason in sorted(self._failed_segments.items())
+            ],
+        }
+
+    def _metrics_payload(self) -> dict[str, Any]:
+        unique = self._audio_received_s
+        inferred = self._inferred_audio_s
+        engine_rtf = self._inference_seconds / inferred if inferred else None
+        rtf_unique = self._inference_seconds / unique if unique else None
+        wall_s = max(0.0, time.monotonic() - self._started_at) if self._started_at else 0.0
+        lag = max(0.0, self._segmenter.audio_clock_s - self._last_final_end_s)
+        return {
+            "wall_s": round(wall_s, 3),
+            "inference_s": round(self._inference_seconds, 3),
+            "unique_audio_s": round(unique, 3),
+            "inferred_audio_s": round(inferred, 3),
+            "reprocessed_audio_s": round(max(0.0, inferred - unique), 3),
+            "speech_audio_s": round(self._speech_audio_s, 3),
+            "work_amplification": round(inferred / unique, 4) if unique else None,
+            "work_amplification_vs_speech": (
+                round(inferred / self._speech_audio_s, 4) if self._speech_audio_s else None
+            ),
+            "engine_rtf": round(engine_rtf, 4) if engine_rtf is not None else None,
+            "rtf_unique": round(rtf_unique, 4) if rtf_unique is not None else None,
+            "segment_lag_s": round(lag, 3),
+            "queue_latency_s": round(self._last_queue_latency, 4),
+            "queue_latency_max_s": round(self._max_queue_latency, 4),
+            "final_latency_s": round(self._last_final_latency, 4),
+            "final_latency_max_s": round(self._max_final_latency, 4),
+        }
 
     async def _stats_loop(self) -> None:
         try:
@@ -658,23 +978,23 @@ class LiveSession:
                 await asyncio.sleep(2.0)
                 if self._finished.is_set():
                     return
-                rtf = (
-                    self._inference_seconds / self._inferred_audio_s
-                    if self._inferred_audio_s
-                    else None
-                )
                 self._emit(
                     {
                         "type": "stats",
                         "audio_clock_s": round(self._segmenter.audio_clock_s, 3),
                         "frames_received": self._frames_received,
+                        "frames_accepted": self._frames_accepted,
+                        "frames_processed": self._frames_processed,
                         "frames_rejected": self._frames_rejected,
+                        "frames_duplicate": self._frames_duplicate,
+                        "frames_lost": self._frames_lost,
                         "audio_received_s": round(self._audio_received_s, 3),
                         "audio_processed_s": round(self._audio_processed_s, 3),
                         "buffer_s": round(self._buffered_bytes / (SAMPLE_RATE * 2), 3),
                         "segment_queue": self._segment_queue.qsize(),
                         "partials": sum(self._partial_revisions.values()),
-                        "rtf_sustained": round(rtf, 4) if rtf is not None else None,
+                        "rtf_sustained": self._metrics_payload()["engine_rtf"],
+                        **self._metrics_payload(),
                     }
                 )
         except asyncio.CancelledError:
@@ -687,8 +1007,7 @@ class LiveSession:
             return
         if self.state in _TERMINAL:
             return
-        self._emit(error_event("session_timeout", "maximum session duration reached", fatal=True))
-        await self.stop()
+        await self._fail("session_timeout", "maximum session duration reached")
 
     def _emit_state(self) -> None:
         self._emit(
@@ -702,13 +1021,42 @@ class LiveSession:
         )
 
     def _emit(self, event: dict[str, Any]) -> None:
-        if self._finished.is_set() and event.get("type") != "completed":
+        if self._finished.is_set():
             return
+        kind = str(event.get("type", "unknown"))
+        critical = kind in _CRITICAL_EVENTS or (kind == "error" and bool(event.get("fatal")))
+        queue = self.critical_events if critical else self.events
         try:
-            self.events.put_nowait(event)
+            queue.put_nowait(event)
         except asyncio.QueueFull:
-            self._client_slow = True
-            LIVE_PROTOCOL_ERRORS.labels(code="client_slow").inc()
+            if critical:
+                self._delivery_failed = True
+                LIVE_CLIENT_SLOW_DROPS_TOTAL.labels(kind=kind).inc()
+                LIVE_PROTOCOL_ERRORS.labels(code="client_slow").inc()
+            else:
+                # Partials and intermediate stats are expendable; finals,
+                # segment_dropped and completed are not.
+                LIVE_CLIENT_SLOW_DROPS_TOTAL.labels(kind=kind).inc()
+        self._event_signal.set()
+
+    async def next_event(self, timeout_s: float) -> dict[str, Any] | None:
+        """Return the next event, prioritising critical results."""
+        deadline = time.monotonic() + timeout_s
+        while True:
+            if not self.critical_events.empty():
+                return self.critical_events.get_nowait()
+            if not self.events.empty():
+                return self.events.get_nowait()
+            if self._finished.is_set():
+                return None
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return None
+            try:
+                await asyncio.wait_for(self._event_signal.wait(), timeout=remaining)
+            except TimeoutError:
+                return None
+            self._event_signal.clear()
 
     def _warn(self, code: str, message: str, **details: Any) -> None:
         now = time.monotonic()
@@ -733,25 +1081,35 @@ class LiveSession:
         LIVE_FRAMES_TOTAL.labels(result="rejected").inc()
         self._protocol_error(code, message)
 
+    def _record_interval(self, reason: str, duration_s: float) -> None:
+        self._interval_count += 1
+        if len(self._intervals) >= 100:
+            return
+        start = max(0.0, self._segmenter.audio_clock_s - duration_s)
+        self._intervals.append(
+            {
+                "start_s": round(start, 3),
+                "end_s": round(self._segmenter.audio_clock_s, 3),
+                "duration_s": round(duration_s, 3),
+                "reason": reason,
+            }
+        )
+
     def _cancel_auxiliary(self) -> None:
         current = asyncio.current_task()
-        for task in (self._timeout_task,):
-            if task is not None and task is not current:
-                task.cancel()
+        if self._timeout_task is not None and self._timeout_task is not current:
+            self._timeout_task.cancel()
         for task in self._tasks:
             if task is current:
                 continue
             name = task.get_name()
-            if name.startswith("live-stats-") or name.startswith("live-partial-"):
+            if (
+                name.startswith("live-stats-")
+                or name.startswith("live-partial-")
+                or name.startswith("live-audio-")
+                or name.startswith("live-infer-")
+            ):
                 task.cancel()
-
-    def _cancel_tasks(self) -> None:
-        current = asyncio.current_task()
-        for task in self._tasks:
-            if task is not current:
-                task.cancel()
-        if self._timeout_task is not None and self._timeout_task is not current:
-            self._timeout_task.cancel()
 
     def _clear_queues(self) -> None:
         for queue in (self._audio_queue, self._segment_queue, self._partial_queue):
@@ -765,11 +1123,25 @@ class LiveSession:
 
     def _observe_duration(self) -> None:
         if self._started_at:
-            LIVE_SESSION_SECONDS.observe(max(0.0, time.monotonic() - self._started_at))
+            elapsed = max(0.0, time.monotonic() - self._started_at)
+            LIVE_SESSION_SECONDS.observe(elapsed)
+            LIVE_SESSION_WALL_SECONDS_TOTAL.labels(engine=self.config.engine_id).inc(elapsed)
 
     def _cleanup_temp(self) -> None:
         directory = self.settings.work_dir / "live"
         if not directory.is_dir():
             return
         for path in directory.glob(f"{self.session_id}-*.wav"):
-            path.unlink(missing_ok=True)
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                log.warning("could not remove a live temporary file; startup cleanup will retry")
+
+
+__all__ = [
+    "AudioChunk",
+    "BlockingRunner",
+    "LiveSession",
+    "LiveSessionConfig",
+    "LiveState",
+]

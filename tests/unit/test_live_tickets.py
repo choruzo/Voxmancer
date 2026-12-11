@@ -61,3 +61,33 @@ def test_invalidate() -> None:
     store.invalidate(token)
     with pytest.raises(TicketError):
         store.consume(token)
+
+
+def test_pending_ticket_limits_are_global_and_per_principal() -> None:
+    store = LiveTicketStore(ttl_s=30, max_pending=3, max_per_principal=2, clock=Clock())
+    store.issue("a")
+    store.issue("a")
+    with pytest.raises(TicketError) as excinfo:
+        store.issue("a")
+    assert excinfo.value.code == "ticket_limit"
+    store.issue("b")
+    with pytest.raises(TicketError):
+        store.issue("c")
+
+
+def test_used_tickets_do_not_count_as_pending() -> None:
+    store = LiveTicketStore(ttl_s=30, max_pending=1, max_per_principal=1, clock=Clock())
+    token, _ = store.issue("p")
+    assert store.pending == 1
+    store.consume(token)
+    assert store.pending == 0
+    store.issue("p")
+
+
+def test_prune_returns_the_number_removed() -> None:
+    clock = Clock()
+    store = LiveTicketStore(ttl_s=1, clock=clock)
+    store.issue("p")
+    clock.now += 2
+    assert store.prune() == 1
+    assert store.prune() == 0

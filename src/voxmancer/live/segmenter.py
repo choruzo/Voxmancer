@@ -286,6 +286,23 @@ class Segmenter:
         self._pending = b""
         return events
 
+    def advance(self, samples: int) -> None:
+        """Move the audio clock forward over audio that was not received.
+
+        Used for sequence gaps and for audio intentionally not sent while the
+        session is paused. The caller flushes/closes the active segment first;
+        after advancing, pre-roll and partial frames are discarded so audio
+        across the unknown interval is never concatenated.
+        """
+        if samples <= 0:
+            return
+        self._pos += samples
+        self._pending = b""
+        self._pre.clear()
+        self._run.clear()
+        if self._in_speech:
+            self._reset_segment()
+
     def current_audio(self) -> SegmentAudio | None:
         """Snapshot of the active segment for a partial decode."""
         if not self._in_speech or not self._seg:

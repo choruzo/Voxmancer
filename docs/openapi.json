@@ -1509,6 +1509,10 @@
             "type": "integer",
             "title": "Max Frame Ms"
           },
+          "max_frame_bytes": {
+            "type": "integer",
+            "title": "Max Frame Bytes"
+          },
           "buffer_s": {
             "type": "number",
             "title": "Buffer S"
@@ -1516,6 +1520,22 @@
           "max_segment_queue": {
             "type": "integer",
             "title": "Max Segment Queue"
+          },
+          "max_pending_tickets": {
+            "type": "integer",
+            "title": "Max Pending Tickets"
+          },
+          "max_tickets_per_principal": {
+            "type": "integer",
+            "title": "Max Tickets Per Principal"
+          },
+          "max_pending_connections": {
+            "type": "integer",
+            "title": "Max Pending Connections"
+          },
+          "send_timeout_s": {
+            "type": "number",
+            "title": "Send Timeout S"
           }
         },
         "type": "object",
@@ -1523,8 +1543,13 @@
           "max_sessions",
           "max_session_s",
           "max_frame_ms",
+          "max_frame_bytes",
           "buffer_s",
-          "max_segment_queue"
+          "max_segment_queue",
+          "max_pending_tickets",
+          "max_tickets_per_principal",
+          "max_pending_connections",
+          "send_timeout_s"
         ],
         "title": "LiveLimitsOut"
       },

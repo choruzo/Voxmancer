@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import suppress
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from voxmancer.live.auth import origin_allowed
+from voxmancer.live.auth import expected_origin, origin_allowed
 from voxmancer.live.manager import LiveManagerError, LiveSessionManager
 from voxmancer.live.pcm import PcmError, parse_frame
 from voxmancer.live.protocol import (
@@ -40,13 +41,31 @@ async def live_websocket(websocket: WebSocket) -> None:
     manager: LiveSessionManager = websocket.app.state.live_manager
     tickets: LiveTicketStore = websocket.app.state.live_tickets
 
-    if not origin_allowed(websocket.headers.get("origin"), websocket.headers.get("host"), settings):
+    expected = expected_origin(
+        scheme=websocket.url.scheme,
+        host=websocket.headers.get("host"),
+        client_host=websocket.client.host if websocket.client else None,
+        settings=settings,
+        forwarded_proto=websocket.headers.get("x-forwarded-proto"),
+        forwarded_host=websocket.headers.get("x-forwarded-host"),
+    )
+    if not origin_allowed(websocket.headers.get("origin"), expected, settings):
         await websocket.close(code=CLOSE_ORIGIN)
         return
 
-    await websocket.accept()
+    if not await manager.acquire_pending_connection():
+        await websocket.accept()
+        await _send_fatal(
+            websocket,
+            "connection_limit",
+            "too many live connections are waiting for authentication",
+        )
+        await websocket.close(code=CLOSE_SESSION_LIMIT)
+        return
+
     session: LiveSession | None = None
     try:
+        await websocket.accept()
         try:
             hello = await _wait_for_hello(websocket, settings)
         except ProtocolError as exc:
@@ -69,7 +88,7 @@ async def live_websocket(websocket: WebSocket) -> None:
         if hello.reconnect:
             LIVE_RECONNECTIONS.inc()
         await websocket.send_json(session.ready_event())
-        sender = asyncio.create_task(_sender(websocket, session), name="live-ws-sender")
+        sender = asyncio.create_task(_sender(websocket, session, settings), name="live-ws-sender")
         receiver = asyncio.create_task(
             _receiver(websocket, session, settings), name="live-ws-receiver"
         )
@@ -101,13 +120,48 @@ async def live_websocket(websocket: WebSocket) -> None:
         except (RuntimeError, WebSocketDisconnect):
             pass
     finally:
+        try:
+            if session is not None:
+                await session.disconnect()
+                await manager.remove(session.session_id)
+            await manager.release_pending_connection()
+            try:
+                await websocket.close()
+            except (RuntimeError, WebSocketDisconnect):
+                pass
+        except asyncio.CancelledError:
+            # Starlette/TestClient may cancel the endpoint task right after a
+            # disconnect. Cleanup must survive that cancellation, so hand it
+            # to an independent task that also removes the registry entry.
+            task = asyncio.create_task(
+                _cleanup_connection(session, manager, websocket),
+                name="live-ws-cleanup",
+            )
+            task.add_done_callback(_log_cleanup_failure)
+
+
+async def _cleanup_connection(
+    session: LiveSession | None,
+    manager: LiveSessionManager,
+    websocket: WebSocket,
+) -> None:
+    try:
         if session is not None:
             await session.disconnect()
             await manager.remove(session.session_id)
-        try:
+    finally:
+        await manager.release_pending_connection()
+        with suppress(Exception):
+            # The peer is already gone; closing is best effort.
             await websocket.close()
-        except RuntimeError:
-            pass
+
+
+def _log_cleanup_failure(task: asyncio.Task[None]) -> None:
+    if task.cancelled():
+        return
+    error = task.exception()
+    if error is not None:
+        log.warning("live websocket cleanup failed: %s", type(error).__name__)
 
 
 async def _wait_for_hello(websocket: WebSocket, settings: Settings) -> HelloMessage | None:
@@ -128,18 +182,21 @@ async def _wait_for_hello(websocket: WebSocket, settings: Settings) -> HelloMess
     return parsed
 
 
-async def _sender(websocket: WebSocket, session: LiveSession) -> None:
+async def _sender(websocket: WebSocket, session: LiveSession, settings: Settings) -> None:
     while True:
-        if session.finished and session.events.empty():
+        if session.delivery_failed:
+            await session.abort_delivery()
             return
-        try:
-            event = await asyncio.wait_for(session.events.get(), timeout=0.5)
-        except TimeoutError:
-            if session.client_slow:
+        event = await session.next_event(0.5)
+        if event is None:
+            if session.finished:
                 return
             continue
         try:
-            await websocket.send_json(event)
+            await asyncio.wait_for(websocket.send_json(event), timeout=settings.live_send_timeout_s)
+        except TimeoutError:
+            await session.abort_delivery()
+            return
         except (WebSocketDisconnect, RuntimeError):
             return
         if event.get("type") == "completed":
@@ -155,6 +212,13 @@ async def _receiver(websocket: WebSocket, session: LiveSession, settings: Settin
             return
         if message.get("bytes") is not None:
             raw = message["bytes"]
+            if len(raw) > settings.live_max_frame_bytes:
+                session.reject_frame(
+                    "frame_too_large",
+                    f"the binary frame exceeds {settings.live_max_frame_bytes} bytes",
+                )
+                await websocket.close(code=1009)
+                return
             try:
                 frame = parse_frame(
                     raw,
@@ -201,7 +265,7 @@ async def _send_fatal(websocket: WebSocket, code: str, message: str) -> None:
 def _close_code(code: str) -> int:
     if code in {"ticket_invalid", "ticket_expired", "ticket_used"}:
         return CLOSE_AUTH
-    if code == "session_limit":
+    if code in {"session_limit", "ticket_limit", "connection_limit"}:
         return CLOSE_SESSION_LIMIT
     if code == "protocol_version":
         return CLOSE_PROTOCOL

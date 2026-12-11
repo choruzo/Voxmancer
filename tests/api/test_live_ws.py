@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import array
 import math
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -78,6 +79,17 @@ def collect_state(ws: Any, state: str, limit: int = 100) -> list[dict[str, Any]]
         if event.get("type") == "state" and event.get("state") == state:
             return events
     raise AssertionError(f"did not reach {state}: {events}")
+
+
+def wait_live_idle(client: TestClient, timeout_s: float = 10.0) -> dict[str, Any]:
+    deadline = time.monotonic() + timeout_s
+    last: dict[str, Any] = {}
+    while time.monotonic() < deadline:
+        last = client.get("/api/v1/system").json()["live"]
+        if last.get("active_sessions") == 0 and last.get("pending_connections") == 0:
+            return last
+        time.sleep(0.05)
+    raise AssertionError(f"live session did not clean up in time: {last}")
 
 
 def test_ticket_requires_scope_and_is_single_use(client: TestClient) -> None:
@@ -253,10 +265,10 @@ def test_disconnect_cleans_temporaries(client: TestClient, settings: Settings) -
         for frame in frames(silence(0.2) + tone(1.5)):
             ws.send_bytes(frame)
         # Exit without stop: the server cancels the session.
+    system = wait_live_idle(client)
     live_dir = settings.data_dir / "work" / "live"
     assert not live_dir.exists() or list(live_dir.glob("*.wav")) == []
-    system = client.get("/api/v1/system").json()
-    assert system["live"]["active_sessions"] == 0
+    assert system["active_sessions"] == 0
 
 
 def test_unsupported_model_is_rejected(client: TestClient) -> None:
@@ -285,6 +297,29 @@ def test_ticket_requires_write_scope(settings: Settings) -> None:
         )
         assert allowed.status_code == 201
         assert allowed.json()["protocol_version"] == 1
+
+
+def test_failed_final_is_reported_as_incomplete(settings: Settings) -> None:
+    settings.fake_fail = True
+    settings.engine = "fake"
+    settings.allow_fake_engine = True
+    from voxmancer.api.app import create_app
+
+    with TestClient(create_app(settings)) as client:
+        token = ticket(client)
+        with client.websocket_connect("/api/v1/live") as ws:
+            ws.send_json(hello(token))
+            ws.receive_json()
+            for frame in frames(silence(0.2) + tone(1.2) + silence(0.8)):
+                ws.send_bytes(frame)
+            ws.send_json({"type": "stop"})
+            events = collect_until(ws, {"completed"})
+            completed = events[-1]
+            assert completed["complete"] is False
+            assert completed["result_status"] == "incomplete"
+            assert completed["integrity"]["failed_segments"] == 1
+            assert any(event["type"] == "segment_dropped" for event in events)
+        wait_live_idle(client)
 
 
 def test_buffer_overflow_is_explicit(settings: Settings) -> None:

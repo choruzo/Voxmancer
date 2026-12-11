@@ -3,6 +3,10 @@
 The browser cannot send an Authorization header on a WebSocket. Instead of
 putting a long-lived API key in the URL, the client authenticates over REST,
 receives a random ticket and presents it in the first WebSocket message.
+
+Tickets are bounded globally and per principal. Expired tickets are pruned on
+every issue/consume and periodically by the live manager, so a client that
+requests tickets without connecting cannot grow the map without limit.
 """
 
 from __future__ import annotations
@@ -31,21 +35,49 @@ class _Ticket:
 
 
 class LiveTicketStore:
-    def __init__(self, ttl_s: float, *, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        ttl_s: float,
+        *,
+        max_pending: int = 128,
+        max_per_principal: int = 8,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         if ttl_s <= 0:
             raise ValueError("ttl_s must be positive")
+        if max_pending <= 0 or max_per_principal <= 0:
+            raise ValueError("ticket limits must be positive")
         self.ttl_s = ttl_s
+        self.max_pending = max_pending
+        self.max_per_principal = max_per_principal
         self._clock = clock
         self._tickets: dict[str, _Ticket] = {}
 
     def __len__(self) -> int:
         return len(self._tickets)
 
+    @property
+    def pending(self) -> int:
+        return sum(1 for ticket in self._tickets.values() if not ticket.used)
+
+    def pending_for(self, principal_id: str) -> int:
+        return sum(
+            1
+            for ticket in self._tickets.values()
+            if not ticket.used and ticket.principal_id == principal_id
+        )
+
     def issue(self, principal_id: str, *, ttl_s: float | None = None) -> tuple[str, datetime]:
-        self._prune()
+        self.prune()
         ttl = self.ttl_s if ttl_s is None else ttl_s
         if ttl <= 0:
             raise ValueError("ttl_s must be positive")
+        if self.pending >= self.max_pending:
+            raise TicketError("ticket_limit", "too many live tickets are pending")
+        if self.pending_for(principal_id) >= self.max_per_principal:
+            raise TicketError(
+                "ticket_limit", "too many live tickets are pending for this principal"
+            )
         token = secrets.token_urlsafe(32)
         now = self._clock()
         expires_at = datetime.now(UTC) + timedelta(seconds=ttl)
@@ -75,11 +107,16 @@ class LiveTicketStore:
     def clear(self) -> None:
         self._tickets.clear()
 
-    def _prune(self) -> None:
+    def prune(self) -> int:
+        """Remove expired tickets and return how many were removed."""
         now = self._clock()
         expired = [key for key, ticket in self._tickets.items() if ticket.expires_monotonic <= now]
         for key in expired:
             self._tickets.pop(key, None)
+        return len(expired)
+
+    def _prune(self) -> None:
+        self.prune()
 
 
 def _digest(token: str) -> str:

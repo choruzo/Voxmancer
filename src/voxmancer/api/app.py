@@ -79,6 +79,7 @@ from voxmancer.jobs.manager import JobManager
 from voxmancer.jobs.state import ACTIVE_STATUSES, InvalidTransition, JobStatus
 from voxmancer.live.manager import LiveSessionManager, make_ticket_store
 from voxmancer.live.protocol import PROTOCOL_NAME, PROTOCOL_VERSION
+from voxmancer.live.tickets import TicketError
 from voxmancer.memory_probe import MemoryProbe, start_tracemalloc_if_requested
 from voxmancer.metrics import mark_system_metrics_unavailable, update_system_metrics
 from voxmancer.models import (
@@ -306,7 +307,10 @@ def _register_routes(app: FastAPI) -> None:
         request: Request,
         principal: Principal = Depends(WRITE),
     ) -> LiveTicketOut:
-        token, expires = request.app.state.live_tickets.issue(principal.id)
+        try:
+            token, expires = request.app.state.live_tickets.issue(principal.id)
+        except TicketError as exc:
+            raise APIError(429, exc.code, exc.message) from exc
         return LiveTicketOut(ticket=token, expires_at=expires, protocol_version=PROTOCOL_VERSION)
 
     @app.get("/api/v1/live/config", response_model=LiveConfigOut)
@@ -328,8 +332,13 @@ def _register_routes(app: FastAPI) -> None:
                 max_sessions=settings.live_max_sessions,
                 max_session_s=settings.live_session_timeout_s,
                 max_frame_ms=settings.live_max_frame_ms,
+                max_frame_bytes=settings.live_max_frame_bytes,
                 buffer_s=settings.live_buffer_seconds,
                 max_segment_queue=settings.live_max_segment_queue,
+                max_pending_tickets=settings.live_max_pending_tickets,
+                max_tickets_per_principal=settings.live_max_tickets_per_principal,
+                max_pending_connections=settings.live_max_pending_connections,
+                send_timeout_s=settings.live_send_timeout_s,
             ),
             vad={
                 "threshold": settings.live_vad_threshold,
