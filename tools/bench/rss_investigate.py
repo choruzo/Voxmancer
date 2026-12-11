@@ -32,7 +32,7 @@ Usage::
     .venv/bin/python tools/bench/rss_investigate.py \\
       --audio /tmp/opencode/voxmancer-m4/natural-tech/clips/tech-nat-0001.wav \\
       --binary /tmp/opencode/voxmancer-m1/bin/crispasr-linux-x86_64/crispasr \\
-      --model /home/ai/models/voxmancer/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf \\
+      --model $HOME/models/voxmancer/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf \\
       --load-s 180 --rest-s 120 --cycles 3 --concurrency 2 \\
       --out benchmarks/m4/M4-E09 --run-id rss-loadrest-20261211
 """
