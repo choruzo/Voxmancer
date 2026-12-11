@@ -30,6 +30,9 @@ class JobOut(BaseModel):
     transcript_mode: str
     word_timestamps: bool
     progress: int
+    source: str = "file"
+    batch_id: str | None = None
+    integrity: dict[str, Any] | None = None
     engine_version: str | None = None
     device: str | None = None
     language_detected: str | None = None

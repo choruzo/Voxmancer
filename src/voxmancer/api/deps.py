@@ -12,6 +12,7 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from voxmancer.analysis.manager import AnalysisManager
 from voxmancer.api.errors import APIError
 from voxmancer.api.playback import PlaybackTokenStore
 from voxmancer.engines.registry import EngineRegistry
@@ -42,6 +43,10 @@ def get_registry(request: Request) -> EngineRegistry:
 
 def get_manager(request: Request) -> JobManager:
     return cast(JobManager, request.app.state.manager)
+
+
+def get_analysis_manager(request: Request) -> AnalysisManager:
+    return cast(AnalysisManager, request.app.state.analysis_manager)
 
 
 def get_auth_limiter(request: Request) -> asyncio.Semaphore:
@@ -101,6 +106,11 @@ def require_scope(scope: str) -> Callable[..., Awaitable[Principal]]:
         return principal
 
     return dependency
+
+
+READ = require_scope("read")
+WRITE = require_scope("write")
+ADMIN = require_scope("admin")
 
 
 async def authenticate_audio(

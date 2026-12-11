@@ -20,13 +20,13 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from voxmancer.api.audio_access import RECENT_ACCESS_GRACE_S, AudioLeaseRegistry
 from voxmancer.jobs.aggregates import reconcile_all
 from voxmancer.jobs.state import ACTIVE_STATUSES, JobStatus
-from voxmancer.models_db import Artifact, AudioAsset, Job, Segment, Word
+from voxmancer.models_db import AnalysisJob, Artifact, AudioAsset, Job, Segment, Word
 from voxmancer.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -83,6 +83,13 @@ async def sweep(
             if artifact.job_id in active_jobs:
                 continue
             if _unlink(artifact.path):
+                if artifact.kind == "diarization" or artifact.kind.startswith("llm_"):
+                    analysis_id = Path(artifact.path).stem
+                    await session.execute(
+                        update(AnalysisJob)
+                        .where(AnalysisJob.id == analysis_id)
+                        .values(result_json=None, progress=100)
+                    )
                 await session.delete(artifact)
 
         cutoff = now - timedelta(seconds=max(0, settings.retention_transcript_s))

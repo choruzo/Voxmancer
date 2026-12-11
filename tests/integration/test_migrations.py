@@ -108,3 +108,33 @@ def test_startup_rejects_an_unknown_revision(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="deadbeef"):
         with TestClient(create_app(_settings(data))):
             pass
+
+
+def test_m6_upgrade_adds_columns_tables_and_fts(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    upgraded = _alembic(data, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+    with sqlite3.connect(data / "voxmancer.db") as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)")}
+        assert {"source", "batch_id", "integrity_json"} <= columns
+        audio_id = [row for row in conn.execute("PRAGMA table_info(jobs)") if row[1] == "audio_id"]
+        assert audio_id and audio_id[0][3] == 0  # nullable
+        tables = {
+            row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        assert {"analysis_jobs", "batches", "export_templates", "segments_fts"} <= tables
+
+
+def test_m6_downgrade_roundtrip(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    assert _alembic(data, "upgrade", "head").returncode == 0
+    downgraded = _alembic(data, "downgrade", "b3f7c2a91e04")
+    assert downgraded.returncode == 0, downgraded.stderr
+    with sqlite3.connect(data / "voxmancer.db") as conn:
+        tables = {
+            row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        assert "analysis_jobs" not in tables
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)")}
+        assert "source" not in columns
+    assert _alembic(data, "upgrade", "head").returncode == 0

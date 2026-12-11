@@ -127,6 +127,34 @@ class Settings(BaseSettings):
     # Forwarded headers from any other peer are ignored.
     trusted_proxies: str = ""
 
+    # -- M6 derived analysis -------------------------------------------
+    # Derived jobs (diarization, LLM) have their own lifecycle and budget; see
+    # ADR 0022. They never acquire an ASR engine slot.
+    analysis_concurrency: int = 2
+    analysis_timeout_s: float = 900.0
+    diarization_backend: str = "none"
+    diarization_segmentation_model: Path | None = None
+    diarization_embedding_model: Path | None = None
+    diarization_max_speakers: int = 8
+
+    # OpenAI-compatible chat completions endpoint. Empty disables the feature;
+    # it is never enabled implicitly. Remote endpoints need an explicit opt-in.
+    llm_base_url: str = ""
+    llm_model: str = ""
+    llm_api_key_env: str = "VOXMANCER_LLM_API_KEY"
+    llm_timeout_s: float = 120.0
+    llm_max_context_tokens: int = 8192
+    llm_max_output_tokens: int = 2048
+    llm_temperature: float = 0.0
+    llm_concurrency: int = 1
+    llm_allow_remote: bool = False
+    llm_json_mode: bool = True
+    llm_max_retries: int = 1
+
+    # Batches (M6.3); the scheduler orders by priority, then FIFO.
+    batch_max_jobs: int = 500
+    export_max_templates: int = 100
+
     @field_validator(
         "max_upload_bytes",
         "max_multipart_overhead_bytes",
@@ -152,6 +180,13 @@ class Settings(BaseSettings):
         "live_vad_min_silence_ms",
         "live_vad_pre_roll_ms",
         "live_vad_post_roll_ms",
+        "analysis_concurrency",
+        "diarization_max_speakers",
+        "llm_max_context_tokens",
+        "llm_max_output_tokens",
+        "llm_concurrency",
+        "batch_max_jobs",
+        "export_max_templates",
     )
     @classmethod
     def _positive_int(cls, value: int) -> int:
@@ -164,6 +199,20 @@ class Settings(BaseSettings):
     def _non_negative_inference(cls, value: int) -> int:
         if value < 0:
             raise ValueError("must be zero or positive")
+        return value
+
+    @field_validator("llm_max_retries")
+    @classmethod
+    def _non_negative_retries(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("must be zero or positive")
+        return value
+
+    @field_validator("llm_temperature")
+    @classmethod
+    def _temperature(cls, value: float) -> float:
+        if not 0.0 <= value <= 2.0:
+            raise ValueError("llm_temperature must be between 0 and 2")
         return value
 
     @field_validator(
@@ -183,6 +232,8 @@ class Settings(BaseSettings):
         "live_vad_noise_floor",
         "live_vad_noise_ratio",
         "live_silero_threshold",
+        "analysis_timeout_s",
+        "llm_timeout_s",
     )
     @classmethod
     def _positive_float(cls, value: float) -> float:
@@ -202,6 +253,13 @@ class Settings(BaseSettings):
     def _vad_kind(cls, value: str) -> str:
         if value not in {"energy", "silero"}:
             raise ValueError("live_vad must be 'energy' or 'silero'")
+        return value
+
+    @field_validator("diarization_backend")
+    @classmethod
+    def _diarization_kind(cls, value: str) -> str:
+        if value not in {"none", "sherpa-onnx", "sherpa", "fake"}:
+            raise ValueError("diarization_backend must be 'none', 'sherpa-onnx' or 'fake'")
         return value
 
     @model_validator(mode="after")
@@ -241,6 +299,21 @@ class Settings(BaseSettings):
     def inference_concurrency_limit(self) -> int:
         """Effective global engine-call budget (0 delegates to max jobs)."""
         return max(1, self.max_concurrent_inference or self.max_concurrent_jobs)
+
+    @property
+    def llm_enabled(self) -> bool:
+        """An LLM endpoint is only used when explicitly configured."""
+        return bool(self.llm_base_url.strip() and self.llm_model.strip())
+
+    @property
+    def diarization_enabled(self) -> bool:
+        if self.diarization_backend == "fake":
+            return True
+        return (
+            self.diarization_backend in {"sherpa", "sherpa-onnx"}
+            and self.diarization_segmentation_model is not None
+            and self.diarization_embedding_model is not None
+        )
 
     @property
     def database_url(self) -> str:
