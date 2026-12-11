@@ -38,6 +38,7 @@ function makeJob(overrides: Partial<Job> = {}): Job {
     language: "es",
     transcript_mode: "verbatim",
     word_timestamps: true,
+    source: "file",
     progress: 1,
     error_code: null,
     error_message: null,

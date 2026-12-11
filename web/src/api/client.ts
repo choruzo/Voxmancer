@@ -67,6 +67,15 @@ export type SystemInfo = {
   queue_depth: number;
   resources?: Resources;
   metrics?: MetricsInfo;
+  analysis?: {
+    queued: number;
+    running: number;
+    llm_available: number;
+    diarization_available: number;
+  };
+  llm?: { available: boolean; model?: string; host?: string; reason?: string };
+  diarization?: { available: boolean; id?: string; reason?: string };
+  search?: { mode: string };
   limits: {
     max_upload_bytes: number;
     max_multipart_overhead_bytes: number;
@@ -91,7 +100,78 @@ export type Ready = {
   engines: Array<{ id: string; health: Record<string, unknown> }>;
 };
 
-export type ExportFormat = "txt" | "json" | "srt" | "vtt" | "md";
+export type ExportFormat = "txt" | "json" | "srt" | "vtt" | "md" | "html";
+
+export type AnalysisItem = {
+  id: string;
+  job_id: string;
+  kind: "diarization" | "llm";
+  profile: string | null;
+  status: string;
+  progress: number;
+  error_code: string | null;
+  error_message: string | null;
+  result: {
+    result?: {
+      title?: string | null;
+      overview?: string;
+      topics?: Array<{ title: string; summary: string; segment_ids: number[] }>;
+      decisions?: Array<{ text: string; segment_ids: number[] }>;
+      action_items?: Array<{
+        task: string;
+        owner: string | null;
+        due_date: string | null;
+        segment_ids: number[];
+      }>;
+      open_questions?: Array<{ text: string; segment_ids: number[] }>;
+      warnings?: string[];
+    };
+    provenance?: Record<string, unknown>;
+    warnings?: string[];
+    speaker_count?: number;
+  } | null;
+};
+
+export type DiarizationResponse = {
+  analysis_id: string;
+  speaker_count: number;
+  turns: Array<{ start: number; end: number; speaker: string; confidence: number | null }>;
+  segments: Array<{
+    index: number;
+    start_s: number;
+    end_s: number;
+    text: string;
+    speaker: string | null;
+  }>;
+  warnings: string[];
+};
+
+export type SearchHit = {
+  job_id: string;
+  segment_index: number;
+  start_s: number;
+  end_s: number;
+  snippet: string;
+  rank: number | null;
+  edited: boolean;
+};
+
+export type SearchPage = { items: SearchHit[]; total: number; mode: string };
+
+export type BatchInfo = {
+  id: string;
+  name: string | null;
+  status: string;
+  priority: number;
+  total_jobs: number;
+  queued_jobs: number;
+  running_jobs: number;
+  completed_jobs: number;
+  failed_jobs: number;
+  cancelled_jobs: number;
+  created_at: string;
+  finished_at: string | null;
+};
 
 export type LiveTicket = {
   ticket: string;
@@ -385,14 +465,101 @@ export function createApi(client: ApiClient, baseUrl: string, apiKey: string | n
       return (await response.json()) as LiveConfigResponse;
     },
 
-    downloadExport: async (jobId: string, format: ExportFormat) => {
-      const response = await raw(baseUrl, apiKey, `/api/v1/jobs/${jobId}/export/${format}`);
+    downloadExport: async (
+      jobId: string,
+      format: ExportFormat,
+      options: { template?: string; speakers?: boolean; start?: number; end?: number } = {},
+    ) => {
+      const params = new URLSearchParams();
+      if (options.template) params.set("template", options.template);
+      if (options.speakers) params.set("speakers", "true");
+      if (options.start !== undefined) params.set("start", String(options.start));
+      if (options.end !== undefined) params.set("end", String(options.end));
+      const query = params.toString();
+      const response = await raw(
+        baseUrl,
+        apiKey,
+        `/api/v1/jobs/${jobId}/export/${format}${query ? `?${query}` : ""}`,
+      );
       const disposition = response.headers.get("content-disposition") ?? "";
       const match = /filename="([^"]+)"/.exec(disposition);
       return {
         blob: await response.blob(),
         filename: match?.[1] ?? `${jobId}.${format}`,
       };
+    },
+
+    listAnalysis: async (jobId: string): Promise<AnalysisItem[]> => {
+      const response = await raw(baseUrl, apiKey, `/api/v1/jobs/${jobId}/analysis`);
+      return (await response.json()) as AnalysisItem[];
+    },
+
+    createAnalysis: async (
+      jobId: string,
+      body: {
+        kind: "diarization" | "llm";
+        profile?: "summary" | "minutes" | "actions" | "custom";
+        instructions?: string;
+        max_speakers?: number;
+      },
+    ): Promise<AnalysisItem> => {
+      const response = await raw(baseUrl, apiKey, `/api/v1/jobs/${jobId}/analysis`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return (await response.json()) as AnalysisItem;
+    },
+
+    cancelAnalysis: async (analysisId: string): Promise<AnalysisItem> => {
+      const response = await raw(baseUrl, apiKey, `/api/v1/analysis/${analysisId}/cancel`, {
+        method: "POST",
+      });
+      return (await response.json()) as AnalysisItem;
+    },
+
+    getDiarization: async (jobId: string): Promise<DiarizationResponse> => {
+      const response = await raw(baseUrl, apiKey, `/api/v1/jobs/${jobId}/diarization`);
+      return (await response.json()) as DiarizationResponse;
+    },
+
+    searchHistory: async (params: {
+      q: string;
+      model?: string;
+      language?: string;
+      status?: string;
+      limit?: number;
+      offset?: number;
+    }): Promise<SearchPage> => {
+      const query = new URLSearchParams({ q: params.q });
+      if (params.model) query.set("model", params.model);
+      if (params.language) query.set("language", params.language);
+      if (params.status) query.set("status", params.status);
+      if (params.limit !== undefined) query.set("limit", String(params.limit));
+      if (params.offset !== undefined) query.set("offset", String(params.offset));
+      const response = await raw(baseUrl, apiKey, `/api/v1/search?${query.toString()}`);
+      return (await response.json()) as SearchPage;
+    },
+
+    createBatch: async (
+      jobIds: string[],
+      options: { name?: string; priority?: number } = {},
+    ): Promise<BatchInfo> => {
+      const response = await raw(baseUrl, apiKey, "/api/v1/batches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          job_ids: jobIds,
+          name: options.name,
+          priority: options.priority ?? 0,
+        }),
+      });
+      return (await response.json()) as BatchInfo;
+    },
+
+    getBatch: async (batchId: string): Promise<BatchInfo> => {
+      const response = await raw(baseUrl, apiKey, `/api/v1/batches/${batchId}`);
+      return (await response.json()) as BatchInfo;
     },
   };
 }
