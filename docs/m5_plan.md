@@ -7,7 +7,7 @@
 - **Relacionado:** `docs/architecture.md`, `docs/observability.md`,
   `docs/benchmark_protocol.md`, `docs/m4_closure.md`, ADR 0004 (motores fuera de
   proceso), ADR 0015 (CLI persistente), ADR 0016 (protocolo live), ADR 0017 (VAD),
-  ADR 0018 (presupuesto de ejecución).
+  ADR 0018 (presupuesto de ejecución), ADR 0019 (integridad, reloj y seguridad).
 
 > **Regla de honestidad.** Cohere Transcribe 2.0 **no tiene streaming nativo**. M5
 > implementa **transcripción incremental segmentada**: VAD sobre audio continuo,
@@ -160,7 +160,8 @@ Control (texto): `{"type":"pause"}`, `{"type":"resume"}`, `{"type":"stop"}`,
 | `error` | `code`, `message`, `fatal` |
 | `stats` | frames, audio recibido/procesado, buffer, cola, RTF sostenido, parciales |
 | `pong` | eco de `id` |
-| `completed` | resumen final: texto, segmentos y duración |
+| `segment_dropped` | `segment_id`, `reason`; un definitivo no existirá y el parcial se retira |
+| `completed` | texto, segmentos, duración, `complete`, `result_status`, `integrity` y métricas de sesión |
 
 - `partial` es **reemplazable**: misma `segment_id`, `revision` creciente. El cliente
   sustituye el texto de ese segmento, no lo concatena.
@@ -168,17 +169,23 @@ Control (texto): `{"type":"pause"}`, `{"type":"resume"}`, `{"type":"stop"}`,
 - Los timestamps son relativos al **reloj global de la sesión** (muestras recibidas /
   16 000), no al inicio del segmento.
 - Los eventos de error usan códigos estables: `protocol_version`, `bad_message`,
-  `ticket_invalid`, `ticket_expired`, `ticket_used`, `origin_denied`,
-  `session_limit`, `unsupported_config`, `frame_too_large`, `sequence_gap`,
-  `sequence_duplicate`, `buffer_overflow`, `inference_backlog`, `engine_error`,
-  `engine_timeout`, `session_timeout`, `session_state`, `client_slow`,
-  `internal_error`.
+  `ticket_invalid`, `ticket_expired`, `ticket_used`, `ticket_limit`,
+  `origin_denied`, `session_limit`, `connection_limit`, `unsupported_config`,
+  `frame_too_large`, `sequence_gap`, `sequence_duplicate`, `buffer_overflow`,
+  `inference_backlog`, `engine_error`, `engine_timeout`, `storage_error`,
+  `empty_segment`, `session_timeout`, `session_state`, `client_slow`,
+  `internal_error`. Los segmentos definitivos perdidos se comunican además con
+  `segment_dropped`.
 
 ### 3.4. Reloj, secuencia y reconexión
 
-- El reloj de audio avanza con las muestras **aceptadas**, no con el reloj de pared. Un
-  hueco de secuencia no se rellena con silencio: los timestamps posteriores no incluyen
-  el audio perdido y el cliente recibe `sequence_gap` de forma explícita.
+- El reloj de audio avanza con el audio aceptado **y** con los huecos explícitos. Un
+  hueco de secuencia cierra el segmento, avanza el reloj por los frames perdidos y
+  registra un intervalo `sequence_gap`; los timestamps posteriores no se comprimen y el
+  cliente recibe el aviso con la duración perdida.
+- En pausa el cliente sigue capturando y avanzando la secuencia, pero no envía. El
+  primer frame tras `resume` se interpreta como intervalo `paused`, no como pérdida;
+  también avanza el reloj. Los intervalos desconocidos viajan en `integrity`.
 - La primera modalidad no ofrece reanudación transparente: una desconexión cierra la
   sesión y libera recursos. El cliente puede reconectar creando una sesión nueva; el
   audio perdido durante la caída no se recupera. La UI lo dice explícitamente.
@@ -194,7 +201,7 @@ CREATED --hello válido--> READY --primer frame--> ACTIVE
    |                        |                   PAUSED
    |                        |                      |
    +------------------------+----------------------+--> STOPPING --> COMPLETED
-   |                                                       |
+   |                                                       |        \--> COMPLETED_INCOMPLETE
    +------------------------------------------------------> FAILED
    +------------------------------------------------------> CANCELLED (desconexión)
 ```
@@ -203,9 +210,9 @@ CREATED --hello válido--> READY --primer frame--> ACTIVE
 - `PAUSED`: cierra el segmento actual, deja de aceptar audio (`session_state`), el
   micrófono puede seguir adquirido en el cliente pero no se envían frames.
 - `STOPPING`: drena la cola de audio, cierra el segmento, espera la inferencia y emite
-  `completed`.
-- `CANCELLED`: desconexión o cierre del servidor; cancela la inferencia y borra
-  buffers y temporales.
+  `completed` (íntegro o `COMPLETED_INCOMPLETE` con `integrity`).
+- `CANCELLED`: desconexión o cierre del servidor; solicita cancelación, espera al hilo
+  del motor, libera el slot y solo entonces borra buffers y temporales.
 - `FAILED`: error fatal (límite, motor irrecuperable, cliente lento).
 - Transiciones inválidas devuelven `session_state` y se cuentan como error de
   protocolo.
@@ -222,9 +229,13 @@ rendimiento.
 | Frame máximo | 200 ms (6 400 B PCM) | `frame_too_large`, se rechaza |
 | Buffer de audio | 30 s | `buffer_overflow`, se rechaza el frame y se avisa |
 | Cola de segmentos | 4 | Espera al procesador; si el buffer se llena, avisa y aplica el límite anterior |
-| Cola de eventos | 1 024 | `client_slow` fatal si el cliente no drena |
+| Cola de eventos normales | 1 024 | Parciales/estadísticas se descartan bajo presión |
+| Cola de eventos críticos | 256 | `final`, `segment_dropped`, `completed`, error fatal |
+| Envío al cliente | 5 s | `client_slow` fatal si no puede entregarse |
 | Mensaje de control | 64 KiB | `bad_message` |
-| Ticket | 30 s, un uso | `ticket_expired`/`ticket_used` |
+| Frame binario máximo | 64 KiB | `frame_too_large` antes de parsear |
+| Ticket | 30 s, un uso; 128 global y 8 por principal | `ticket_expired`/`ticket_used`/`ticket_limit` |
+| Conexiones pendientes de hello | 16 | cierre `4429` |
 | Hello | 5 s | cierre `4408` |
 | Timeout de inferencia | `VOXMANCER_INFERENCE_TIMEOUT_S` | `engine_timeout` |
 | Silencio máximo de sesión | sin límite propio | la sesión sigue activa; el usuario decide |
@@ -400,7 +411,7 @@ texto final.
 | M5-AC08 | Presupuesto de motor compartido con jobs por archivo; latencia de cola medida | test de integración |
 | M5-AC09 | UI Live con captura, VAD, provisionales/definitivos, exportación y grabación opt-in | tests web + build |
 | M5-AC10 | Métricas de M5 expuestas con cardinalidad acotada | test de `/metrics` |
-| M5-AC11 | Replay a velocidad real y sesión de ≥ 10 min sin duplicaciones ni pérdidas silenciosas | `tools/bench/live_replay.py` + informe |
+| M5-AC11 | Replay real a velocidad real y sesión de ≥ 10 min con CrispASR sin pérdidas silenciosas; comparar archivo completo, final-only y partial+final | `tools/bench/live_replay.py`, UI Live y `m5_review.md` §10 |
 | M5-AC12 | Documentación, ADR, riesgos y estado actualizados | docs |
 
 Objetivos experimentales (no resultados hasta medirlos): p95 del primer parcial
@@ -445,12 +456,15 @@ opcional de sesiones).
   exportación TXT/SRT/JSON y grabación local opt-in.
 - Replay reproducible en `tools/bench/live_replay.py`; validación en
   [benchmarks/m5.md](benchmarks/m5.md).
-- Suite: **464 backend passed / 8 skipped**, **57 web passed**, ruff/format/mypy
-  limpios.
+- Suite: **486 backend passed / 8 skipped**, **61 web passed**, ruff/format/mypy
+  limpios. E2E Live: 2 pruebas Playwright con micrófono sintético.
 - Validación: sesión de 10 min con motor falso sin rechazos ni warnings; replay real
   de 6 s idéntico al archivo completo; final-only frente a partial+final comparados.
-- Pendiente: sesión real de 10 min con CrispASR, matriz de doble modelo L1–L5 y
-  revisión del propietario.
+- M5.10: presupuesto global, cancelación esperada, integridad, reloj con gaps/pausas,
+  tickets/origin, cola crítica, límites de grabación y E2E Live. Ver
+  [m5_review.md](m5_review.md).
+- Pendiente: sesión real de 10 min con CrispASR, carga mixta real, matriz de doble
+  modelo L1–L5 y revisión del propietario.
 
 ## 17. Entregables
 

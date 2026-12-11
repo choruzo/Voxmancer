@@ -88,8 +88,9 @@ usan `session_id`, rutas, textos ni nombres de dispositivo como etiquetas.
 | Métrica | Tipo | Etiquetas | Unidad | Nota |
 |---|---|---|---|---|
 | `voxmancer_live_sessions_active` | gauge | — | sesiones | Sesiones abiertas |
-| `voxmancer_live_sessions_total` | counter | `status` | sesiones | `completed`, `failed`, `cancelled` |
-| `voxmancer_live_frames_total` | counter | `result` | frames | `accepted`, `rejected`, `duplicate`, `gap` |
+| `voxmancer_live_sessions_total` | counter | `status` | sesiones | `completed`, `completed_incomplete`, `failed`, `cancelled` |
+| `voxmancer_live_frames_total` | counter | `result` | frames | `accepted`, `processed`, `rejected`, `duplicate` |
+| `voxmancer_live_segments_total` | counter | `outcome` | segmentos | `completed`, `empty`, `failed` |
 | `voxmancer_live_audio_received_seconds_total` | counter | — | s | Audio aceptado |
 | `voxmancer_live_audio_processed_seconds_total` | counter | — | s | Audio pasado por VAD/segmentador |
 | `voxmancer_live_buffer_seconds` | gauge | — | s | Máximo buffer pendiente entre sesiones |
@@ -100,15 +101,26 @@ usan `session_id`, rutas, textos ni nombres de dispositivo como etiquetas.
 | `voxmancer_live_rtf_sustained_ratio` | gauge | `engine` | ratio | Última ratio por sesión (incluye parciales); usar los contadores para agregados |
 | `voxmancer_live_inference_seconds_total` | counter | `engine` | s | Tiempo de motor live acumulado (final y parcial) |
 | `voxmancer_live_audio_inferred_seconds_total` | counter | `engine` | s | Audio enviado a inferencia live (incluye parciales) |
+| `voxmancer_live_audio_unique_seconds_total` | counter | `engine` | s | Audio único aceptado (denominador de `rtf_unique`) |
+| `voxmancer_live_audio_lost_seconds_total` | counter | `engine,reason` | s | Audio perdido por gaps/rechazos |
+| `voxmancer_live_session_wall_seconds_total` | counter | `engine` | s | Pared acumulada de sesiones live |
+| `voxmancer_live_client_slow_drops_total` | counter | `kind` | eventos | Eventos descartados por cliente lento |
 | `voxmancer_live_partials_total` | counter | — | parciales | Parciales emitidos |
 | `voxmancer_live_segments_discarded_total` | counter | `reason` | segmentos | `timeout`, `engine_error`, `empty`, `partial_error`, `storage_error` |
 | `voxmancer_live_reconnections_total` | counter | — | sesiones | `hello` con `reconnect=true` (no hay reanudación transparente) |
 | `voxmancer_live_protocol_errors_total` | counter | `code` | errores | Códigos estables del protocolo |
 | `voxmancer_live_session_seconds` | histogram | — | s | Duración de la sesión |
 
-`/api/v1/system` incluye un bloque `live` con `active_sessions`, `max_sessions` y un
-resumen acotado por sesión (id, estado, motor, modelo y si usa parciales). No incluye
-audio ni texto.
+Cada evento `stats` y el `completed` incluyen métricas por sesión: `engine_rtf`,
+`rtf_unique`, `work_amplification` (audio inferido / audio único), `wall_s`,
+`inference_s`, `reprocessed_audio_s`, `segment_lag_s`, latencia de cola y latencia de
+cierre a definitivo. La gauge `rtf_sustained` describe **solo la última sesión** de ese
+motor; para agregados se usan los contadores. No se usa el audio reprocesado como
+denominador para afirmar tiempo real.
+
+`/api/v1/system` incluye un bloque `live` con `active_sessions`, `max_sessions`,
+`pending_connections`, `max_pending_connections` y un resumen acotado por sesión (id,
+estado, motor, modelo y si usa parciales). No incluye audio ni texto.
 
 ## 4. GPU
 

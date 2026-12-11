@@ -241,13 +241,17 @@ Diseño, protocolo y criterios: [docs/m5_plan.md](m5_plan.md). ADR:
 | M5.7 Interfaz Live | ✅ | `/live`, fuente, dispositivo, modelo/idioma, VAD, nivel, provisionales/definitivos, copia, TXT/SRT/JSON y grabación local opt-in |
 | M5.8 Observabilidad | ✅ | métricas live de sesiones, frames, audio, buffer, latencias, parciales, descartes y errores; sin etiquetas de alta cardinalidad |
 | M5.9 Validación | 🔄 | replay reproducible; sesión de 10 min con motor falso (6 000 frames, 86 finales, 0 rechazos, p95 final 0,155 s); replay real de 6 s idéntico al archivo completo; final-only vs partial+final; falta sesión real de 10 min y matriz de doble modelo |
+| M5.10 Hardening | ✅ | presupuesto global+por motor, cancelación esperada, integridad completa/incompleta, reloj con gaps/pausas, tickets/origin acotados, cola crítica y E2E Live; ver `docs/m5_review.md` |
+| M5-AC11 Sesión real | ⏳ | pendiente de ejecutar con voz del propietario: ≥10 min CrispASR, comparación completa/final-only/partial+final y carga mixta real |
 
 **Motor persistente.** No se adopta CrispASR `--server` en M5. El coste de recarga
 sigue siendo real, pero el servidor no conserva cancelación, timeout, concurrencia ni
 observabilidad equivalentes (ADR 0015). Cualquier adaptador futuro debe preservarlas.
 
-**Estado:** M5 implementado en la rama `feat/m5-live-transcription`, pendiente de la
-validación sostenida y de la revisión del propietario. No se declara streaming nativo:
+**Estado:** M5 implementado y endurecido en la rama `feat/m5-live-transcription`;
+M5.10 corregido, pero **M5 no está cerrado**. Falta M5-AC11 (sesión real ≥10 min con
+voz del propietario, comparación de modos y carga mixta real) y la autorización de
+merge. No se declara streaming nativo:
 la UI y la documentación lo llaman transcripción incremental segmentada.
 
 ## 8. Bloqueos
@@ -322,3 +326,4 @@ la UI y la documentación lo llaman transcripción incremental segmentada.
 | 2026-12-11 | M5 UI: `/live` con AudioWorklet, resampler 16 kHz, VAD, nivel, parciales/definitivos, copia, TXT/SRT/JSON y grabación local opt-in; 57 web passed. |
 | 2026-12-11 | M5 validación: replay falso 4 s y CrispASR real 6 s a 1×; final 1,34 s, primer parcial 2,90 s, RTF 0,293; VAD comparado con Silero (ADR 0017). |
 | 2026-12-11 | M5 sesión sostenida: 600 s con motor falso, 6 000 frames, 86 finales, 344 parciales, 0 rechazos/errores, p95 final 0,155 s; texto live idéntico al archivo completo en el clip real de 6 s. Falta sesión real de 10 min. |
+| 2026-12-11 | M5.10 revisión técnica: M5-R01…R12 resueltos en código y tests. Presupuesto global+por motor, finalización esperada, integridad `completed_incomplete`, reloj con gaps/pausas, tickets/origin/proxy, cola crítica, límites de grabación y E2E Live con micrófono sintético. Gates: 486 backend / 8 skipped, 61 web, 2 E2E Live; ruff/format/mypy limpios. M5 no cerrado. |

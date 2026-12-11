@@ -21,14 +21,21 @@ privado ni descartarlo en silencio.
 
 ## Decisión
 
-1. **Un único semáforo por motor** (`JobManager.engine_slot(engine_id)`) protege tanto
-   los jobs por archivo como los segmentos live. El límite es el ya configurado
-   (`VOXMANCER_MAX_CONCURRENT_JOBS` y `crispasr_max_concurrency`); live no lo amplía.
+1. **Un presupuesto global y uno por motor**, adquiridos siempre en ese orden:
+   `JobManager.inference_slot(engine_id)` toma primero el semáforo global
+   (`VOXMANCER_MAX_CONCURRENT_INFERENCE`, por defecto igual a
+   `VOXMANCER_MAX_CONCURRENT_JOBS`) y después el semáforo por motor
+   (`crispasr_max_concurrency`). Jobs por archivo y segmentos live usan la misma
+   función, así que live no puede ampliar el total ni evitar el límite por motor.
 2. **Una llamada live = una llamada al motor** con el mismo contrato de cancelación,
    timeout, proceso hijo y observabilidad que un job.
-3. **Colas acotadas en todos los niveles**: audio (30 s por defecto), segmentos (4) y
-   eventos (1 024). Un frame rechazado genera `warning` y se cuenta; nunca se descarta
-   audio en silencio.
+3. **Colas acotadas en todos los niveles**: audio (30 s por defecto), segmentos (4),
+   eventos normales (1 024) y eventos críticos (256). Un frame rechazado genera
+   `warning` y se cuenta; nunca se descarta audio en silencio. Los parciales y las
+   estadísticas pueden descartarse bajo presión, pero `final`, `segment_dropped`,
+   `completed` y los errores fatales van a la cola crítica. Si esa cola se llena o un
+   envío supera `VOXMANCER_LIVE_SEND_TIMEOUT_S`, la sesión termina con `client_slow`
+   en lugar de perder resultados terminales en silencio.
 4. **Backpressure explícito.** Si la cola de audio se llena, el servidor rechaza
    frames nuevos con `buffer_overflow` y lo comunica en `stats`. Si la situación
    persiste, la sesión termina con `overloaded` en lugar de fingir que transcribe.
@@ -77,13 +84,16 @@ privado ni descartarlo en silencio.
 
 ## Verificación
 
-- Test de integración: un job largo ocupa el slot y un segmento live espera; la
-  latencia de cola se registra y no se supera el número de procesos.
+- Tests unitarios con dos motores y límites global/por motor distintos: el máximo
+  observado nunca supera ambos y no hay deadlock en la adquisición global→motor.
+- Test de `run_blocking`: cancelar la corrutina espera al hilo y solo entonces libera
+  el slot; `active_processes` vuelve a cero.
 - Test de límites: buffer lleno → `buffer_overflow`, contadores y `stats` coherentes;
-  saturación persistente → `overloaded`.
-- Test de cancelación: desconectar durante una inferencia mata el proceso, libera el
-  slot y no deja temporales.
-- Replay con un job por archivo concurrente.
+  saturación persistente → `overloaded`; cola normal llena no descarta un `final`.
+- Test de cancelación: desconectar durante una inferencia espera al motor, limpia
+  temporales y deja `active_sessions` y `pending_connections` a cero.
+- Replay con un job por archivo concurrente: pendiente de la sesión real con CrispASR
+  (M5-AC11), que se ejecutará con el propietario.
 
 ## Referencias
 
