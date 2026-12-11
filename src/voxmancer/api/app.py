@@ -1149,6 +1149,7 @@ def _job_out(job: Job) -> JobOut:
         transcript_mode=job.transcript_mode,
         word_timestamps=job.word_timestamps,
         progress=job.progress,
+        priority=job.priority,
         source=job.source,
         batch_id=job.batch_id,
         integrity=integrity,

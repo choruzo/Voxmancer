@@ -2175,6 +2175,11 @@
             "type": "integer",
             "title": "Progress"
           },
+          "priority": {
+            "type": "integer",
+            "title": "Priority",
+            "default": 0
+          },
           "source": {
             "type": "string",
             "title": "Source",

@@ -29,6 +29,7 @@ const JOB: Job = {
   transcript_mode: "verbatim",
   word_timestamps: true,
   progress: 100,
+  priority: 0,
   source: "file",
   engine_version: "1.2.0",
   device: "cpu",

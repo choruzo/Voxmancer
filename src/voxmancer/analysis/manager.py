@@ -35,7 +35,14 @@ from voxmancer.analysis.diarization import (
     build_diarizer,
     unavailable_reason,
 )
-from voxmancer.analysis.llm.client import LlmClient, LlmDisabled, build_client
+from voxmancer.analysis.llm.client import (
+    LlmClient,
+    LlmDisabled,
+    LlmError,
+    LlmInvalidResponse,
+    LlmTimeout,
+    build_client,
+)
 from voxmancer.analysis.llm.pipeline import AnalysisSource, SourceSegment, run_analysis
 from voxmancer.analysis.models import (
     ANALYSIS_STATUSES,
@@ -363,6 +370,15 @@ class AnalysisManager:
         except DiarizationUnavailable as exc:
             error_code, error_message = exc.code, exc.message
         except VoxmancerError as exc:
+            outcome = None
+            if isinstance(exc, LlmTimeout):
+                outcome = "timeout"
+            elif isinstance(exc, LlmInvalidResponse):
+                outcome = "invalid"
+            elif isinstance(exc, LlmError):
+                outcome = "error"
+            if outcome is not None:
+                LLM_REQUESTS_TOTAL.labels(outcome=outcome).inc()
             error_code, error_message = exc.code, exc.message
         except asyncio.CancelledError:
             status, error_code = "cancelled", "analysis_cancelled"

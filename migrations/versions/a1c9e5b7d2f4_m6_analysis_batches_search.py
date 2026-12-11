@@ -96,45 +96,50 @@ def upgrade() -> None:
         )
 
     # Full-text index over the effective transcript text. Both columns are
-    # indexed so an edit does not destroy the original ASR text.
-    op.execute(
-        """
-        CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
-            text_raw,
-            text_edited,
-            content='segments',
-            content_rowid='id',
-            tokenize='unicode61 remove_diacritics 2'
+    # indexed so an edit does not destroy the original ASR text. If this SQLite
+    # build lacks FTS5 the migration continues and the application starts in the
+    # declared ``LIKE`` mode instead of failing to boot.
+    try:
+        op.execute(
+            """
+            CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
+                text_raw,
+                text_edited,
+                content='segments',
+                content_rowid='id',
+                tokenize='unicode61 remove_diacritics 2'
+            )
+            """
         )
-        """
-    )
-    op.execute(
-        """
-        CREATE TRIGGER IF NOT EXISTS segments_fts_ai AFTER INSERT ON segments BEGIN
-            INSERT INTO segments_fts(rowid, text_raw, text_edited)
-            VALUES (new.id, new.text_raw, new.text_edited);
-        END
-        """
-    )
-    op.execute(
-        """
-        CREATE TRIGGER IF NOT EXISTS segments_fts_ad AFTER DELETE ON segments BEGIN
-            INSERT INTO segments_fts(segments_fts, rowid, text_raw, text_edited)
-            VALUES('delete', old.id, old.text_raw, old.text_edited);
-        END
-        """
-    )
-    op.execute(
-        """
-        CREATE TRIGGER IF NOT EXISTS segments_fts_au AFTER UPDATE ON segments BEGIN
-            INSERT INTO segments_fts(segments_fts, rowid, text_raw, text_edited)
-            VALUES('delete', old.id, old.text_raw, old.text_edited);
-            INSERT INTO segments_fts(rowid, text_raw, text_edited)
-            VALUES (new.id, new.text_raw, new.text_edited);
-        END
-        """
-    )
-    op.execute("INSERT INTO segments_fts(segments_fts) VALUES('rebuild')")
+        op.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS segments_fts_ai AFTER INSERT ON segments BEGIN
+                INSERT INTO segments_fts(rowid, text_raw, text_edited)
+                VALUES (new.id, new.text_raw, new.text_edited);
+            END
+            """
+        )
+        op.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS segments_fts_ad AFTER DELETE ON segments BEGIN
+                INSERT INTO segments_fts(segments_fts, rowid, text_raw, text_edited)
+                VALUES('delete', old.id, old.text_raw, old.text_edited);
+            END
+            """
+        )
+        op.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS segments_fts_au AFTER UPDATE ON segments BEGIN
+                INSERT INTO segments_fts(segments_fts, rowid, text_raw, text_edited)
+                VALUES('delete', old.id, old.text_raw, old.text_edited);
+                INSERT INTO segments_fts(rowid, text_raw, text_edited)
+                VALUES (new.id, new.text_raw, new.text_edited);
+            END
+            """
+        )
+        op.execute("INSERT INTO segments_fts(segments_fts) VALUES('rebuild')")
+    except sa.exc.SQLAlchemyError:
+        pass
 
 
 def downgrade() -> None:

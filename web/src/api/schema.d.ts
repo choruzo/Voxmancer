@@ -764,6 +764,11 @@ export interface components {
             /** Progress */
             progress: number;
             /**
+             * Priority
+             * @default 0
+             */
+            priority: number;
+            /**
              * Source
              * @default file
              */
