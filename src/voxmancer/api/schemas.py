@@ -93,6 +93,36 @@ class ResultEdit(BaseModel):
     segments: list[SegmentEdit] = Field(min_length=1, max_length=10_000)
 
 
+class RetainedStats(BaseModel):
+    """Figures computed from the jobs that are still retained."""
+
+    total_jobs: int
+    by_status: dict[str, int]
+    audio_seconds: float
+    average_rtf: float | None
+    weighted_rtf: float | None
+    inference_seconds: float
+    completed_last_24h: int
+    failed_last_24h: int
+
+
+class HistoricalStats(BaseModel):
+    """All-time counters persisted before retention can delete a job."""
+
+    total_jobs: int
+    completed_jobs: int
+    failed_jobs: int
+    cancelled_jobs: int
+    audio_seconds: float
+    inference_seconds: float
+    average_rtf: float | None
+    weighted_rtf: float | None
+    completed_last_24h: int
+    failed_last_24h: int
+    since: datetime | None = None
+    as_of: datetime | None = None
+
+
 class StatsOut(BaseModel):
     total_jobs: int
     by_status: dict[str, int]
@@ -103,6 +133,14 @@ class StatsOut(BaseModel):
     queue_depth: int
     completed_last_24h: int
     failed_last_24h: int
+    retained: RetainedStats
+    historical: HistoricalStats
+
+
+class PlaybackTokenOut(BaseModel):
+    token: str
+    expires_at: datetime
+    url: str
 
 
 class KeyCreate(BaseModel):

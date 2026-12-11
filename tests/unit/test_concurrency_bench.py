@@ -385,7 +385,7 @@ def test_manifest_labels_fake_runs() -> None:
     assert "FAKE ENGINE" in manifest["notes"]
     assert manifest["server_env"] == {"VOXMANCER_ENGINE": "fake"}
     assert manifest["variables"]["concurrency_max"] == 2
-    assert manifest["controls"]["min_free_mib"] == 512.0
+    assert manifest["controls"]["min_free_mib"] == 1024.0
 
 
 def test_fingerprint_never_invents_gpu_availability() -> None:

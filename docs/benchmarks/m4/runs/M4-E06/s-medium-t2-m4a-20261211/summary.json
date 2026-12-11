@@ -1,0 +1,936 @@
+{
+  "experiment_id": "M4-E06",
+  "run_id": "s-medium-t2-m4a-20261211",
+  "generated_at": "2026-12-11T01:50:02.482151+00:00",
+  "fake": false,
+  "engine": {
+    "id": "crispasr-cli",
+    "version": "0.8.57",
+    "threads": 2,
+    "max_concurrency": 4,
+    "note": "each concurrent job is a separate CLI process with its own model copy; RAM scales with the level and no GPU is involved"
+  },
+  "audio": {
+    "name": "medium.wav",
+    "sha256": "834e14cee5cd7fde4270e80410a37089a25828a69575407bf889d56fa342e187",
+    "duration_s": 19.584
+  },
+  "levels": [
+    {
+      "level": 1,
+      "rep": 1,
+      "jobs": 1,
+      "jobs_ok": 1,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 19.584,
+      "wall_seconds_sum": 2.141,
+      "burst_wall_s": 2.141,
+      "throughput_audio_s_per_wall_s": 9.148,
+      "latency_s": {
+        "p50": 2.141,
+        "p95": 2.141,
+        "p99": 2.141
+      },
+      "health_ms": {
+        "n": 11,
+        "p50": 2.041,
+        "p95": 10.833,
+        "p99": 15.966
+      },
+      "resources": {
+        "peak_cpu_utilization": 0.450363196125908,
+        "peak_api_rss_bytes": 100294656,
+        "peak_inference_rss_bytes": 463192064,
+        "min_memory_available_bytes": 5460385792,
+        "peak_inference_in_flight": 1.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 2.0,
+          "postprocessing": 2.0,
+          "preprocessing": 3.0,
+          "running": 3.0
+        }
+      },
+      "min_free_mib_observed": 5207.4,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 1,
+      "rep": 2,
+      "jobs": 1,
+      "jobs_ok": 1,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 19.584,
+      "wall_seconds_sum": 2.132,
+      "burst_wall_s": 2.132,
+      "throughput_audio_s_per_wall_s": 9.185,
+      "latency_s": {
+        "p50": 2.132,
+        "p95": 2.132,
+        "p99": 2.132
+      },
+      "health_ms": {
+        "n": 11,
+        "p50": 2.128,
+        "p95": 4.884,
+        "p99": 6.516
+      },
+      "resources": {
+        "peak_cpu_utilization": 0.44160583941605835,
+        "peak_api_rss_bytes": 100347904,
+        "peak_inference_rss_bytes": 452624384,
+        "min_memory_available_bytes": 5472923648,
+        "peak_inference_in_flight": 1.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 3.0,
+          "postprocessing": 3.0,
+          "preprocessing": 4.0,
+          "running": 4.0
+        }
+      },
+      "min_free_mib_observed": 5219.4,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 1,
+      "rep": 3,
+      "jobs": 1,
+      "jobs_ok": 1,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 19.584,
+      "wall_seconds_sum": 2.138,
+      "burst_wall_s": 2.138,
+      "throughput_audio_s_per_wall_s": 9.162,
+      "latency_s": {
+        "p50": 2.138,
+        "p95": 2.138,
+        "p99": 2.138
+      },
+      "health_ms": {
+        "n": 11,
+        "p50": 2.102,
+        "p95": 2.715,
+        "p99": 2.79
+      },
+      "resources": {
+        "peak_cpu_utilization": 0.4311594202898551,
+        "peak_api_rss_bytes": 100405248,
+        "peak_inference_rss_bytes": 451055616,
+        "min_memory_available_bytes": 5466345472,
+        "peak_inference_in_flight": 1.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 4.0,
+          "postprocessing": 4.0,
+          "preprocessing": 5.0,
+          "running": 5.0
+        }
+      },
+      "min_free_mib_observed": 5213.1,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 1,
+      "rep": 4,
+      "jobs": 1,
+      "jobs_ok": 1,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 19.584,
+      "wall_seconds_sum": 2.143,
+      "burst_wall_s": 2.143,
+      "throughput_audio_s_per_wall_s": 9.14,
+      "latency_s": {
+        "p50": 2.143,
+        "p95": 2.143,
+        "p99": 2.143
+      },
+      "health_ms": {
+        "n": 11,
+        "p50": 1.935,
+        "p95": 6.939,
+        "p99": 10.206
+      },
+      "resources": {
+        "peak_cpu_utilization": 0.4304715840386941,
+        "peak_api_rss_bytes": 100413440,
+        "peak_inference_rss_bytes": 456482816,
+        "min_memory_available_bytes": 5475815424,
+        "peak_inference_in_flight": 1.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 5.0,
+          "postprocessing": 5.0,
+          "preprocessing": 6.0,
+          "running": 6.0
+        }
+      },
+      "min_free_mib_observed": 5222.1,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 1,
+      "rep": 5,
+      "jobs": 1,
+      "jobs_ok": 1,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 19.584,
+      "wall_seconds_sum": 2.138,
+      "burst_wall_s": 2.138,
+      "throughput_audio_s_per_wall_s": 9.158,
+      "latency_s": {
+        "p50": 2.138,
+        "p95": 2.138,
+        "p99": 2.138
+      },
+      "health_ms": {
+        "n": 11,
+        "p50": 1.922,
+        "p95": 3.68,
+        "p99": 4.235
+      },
+      "resources": {
+        "peak_cpu_utilization": 0.4411057692307693,
+        "peak_api_rss_bytes": 100433920,
+        "peak_inference_rss_bytes": 461312000,
+        "min_memory_available_bytes": 5485060096,
+        "peak_inference_in_flight": 1.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 6.0,
+          "postprocessing": 6.0,
+          "preprocessing": 7.0,
+          "running": 7.0
+        }
+      },
+      "min_free_mib_observed": 5231.0,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 2,
+      "rep": 1,
+      "jobs": 2,
+      "jobs_ok": 2,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 39.169,
+      "wall_seconds_sum": 5.641,
+      "burst_wall_s": 2.854,
+      "throughput_audio_s_per_wall_s": 13.725,
+      "latency_s": {
+        "p50": 2.82,
+        "p95": 2.851,
+        "p99": 2.853
+      },
+      "health_ms": {
+        "n": 14,
+        "p50": 3.104,
+        "p95": 12.802,
+        "p99": 17.841
+      },
+      "resources": {
+        "peak_cpu_utilization": 0.6197352587244285,
+        "peak_api_rss_bytes": 101044224,
+        "peak_inference_rss_bytes": 874168320,
+        "min_memory_available_bytes": 5074436096,
+        "peak_inference_in_flight": 2.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 9.0,
+          "postprocessing": 9.0,
+          "preprocessing": 11.0,
+          "running": 11.0
+        }
+      },
+      "min_free_mib_observed": 4839.4,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 2,
+      "rep": 2,
+      "jobs": 2,
+      "jobs_ok": 2,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 39.169,
+      "wall_seconds_sum": 5.862,
+      "burst_wall_s": 3.051,
+      "throughput_audio_s_per_wall_s": 12.838,
+      "latency_s": {
+        "p50": 2.931,
+        "p95": 3.039,
+        "p99": 3.049
+      },
+      "health_ms": {
+        "n": 15,
+        "p50": 2.899,
+        "p95": 11.257,
+        "p99": 21.44
+      },
+      "resources": {
+        "peak_cpu_utilization": 0.6353790613718411,
+        "peak_api_rss_bytes": 103632896,
+        "peak_inference_rss_bytes": 919547904,
+        "min_memory_available_bytes": 5034405888,
+        "peak_inference_in_flight": 2.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 11.0,
+          "postprocessing": 11.0,
+          "preprocessing": 13.0,
+          "running": 13.0
+        }
+      },
+      "min_free_mib_observed": 4801.2,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 2,
+      "rep": 3,
+      "jobs": 2,
+      "jobs_ok": 2,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 39.169,
+      "wall_seconds_sum": 6.036,
+      "burst_wall_s": 3.056,
+      "throughput_audio_s_per_wall_s": 12.816,
+      "latency_s": {
+        "p50": 3.018,
+        "p95": 3.052,
+        "p99": 3.056
+      },
+      "health_ms": {
+        "n": 15,
+        "p50": 2.863,
+        "p95": 7.981,
+        "p99": 12.577
+      },
+      "resources": {
+        "peak_cpu_utilization": 0.6425992779783394,
+        "peak_api_rss_bytes": 101109760,
+        "peak_inference_rss_bytes": 928100352,
+        "min_memory_available_bytes": 5038784512,
+        "peak_inference_in_flight": 2.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 13.0,
+          "postprocessing": 13.0,
+          "preprocessing": 15.0,
+          "running": 15.0
+        }
+      },
+      "min_free_mib_observed": 4805.4,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 2,
+      "rep": 4,
+      "jobs": 2,
+      "jobs_ok": 2,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 39.169,
+      "wall_seconds_sum": 6.034,
+      "burst_wall_s": 3.058,
+      "throughput_audio_s_per_wall_s": 12.809,
+      "latency_s": {
+        "p50": 3.017,
+        "p95": 3.054,
+        "p99": 3.057
+      },
+      "health_ms": {
+        "n": 15,
+        "p50": 2.837,
+        "p95": 5.691,
+        "p99": 5.807
+      },
+      "resources": {
+        "peak_cpu_utilization": 0.6826923076923077,
+        "peak_api_rss_bytes": 101163008,
+        "peak_inference_rss_bytes": 928407552,
+        "min_memory_available_bytes": 5030707200,
+        "peak_inference_in_flight": 2.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 15.0,
+          "postprocessing": 15.0,
+          "preprocessing": 17.0,
+          "running": 17.0
+        }
+      },
+      "min_free_mib_observed": 4797.7,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 2,
+      "rep": 5,
+      "jobs": 2,
+      "jobs_ok": 2,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 39.169,
+      "wall_seconds_sum": 6.074,
+      "burst_wall_s": 3.075,
+      "throughput_audio_s_per_wall_s": 12.739,
+      "latency_s": {
+        "p50": 3.037,
+        "p95": 3.071,
+        "p99": 3.074
+      },
+      "health_ms": {
+        "n": 16,
+        "p50": 2.817,
+        "p95": 5.792,
+        "p99": 6.713
+      },
+      "resources": {
+        "peak_cpu_utilization": 0.636038186157518,
+        "peak_api_rss_bytes": 101183488,
+        "peak_inference_rss_bytes": 928350208,
+        "min_memory_available_bytes": 4992180224,
+        "peak_inference_in_flight": 2.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 17.0,
+          "postprocessing": 17.0,
+          "preprocessing": 19.0,
+          "running": 19.0
+        }
+      },
+      "min_free_mib_observed": 4760.9,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 4,
+      "rep": 1,
+      "jobs": 4,
+      "jobs_ok": 4,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 78.337,
+      "wall_seconds_sum": 20.931,
+      "burst_wall_s": 5.485,
+      "throughput_audio_s_per_wall_s": 14.282,
+      "latency_s": {
+        "p50": 5.261,
+        "p95": 5.485,
+        "p99": 5.485
+      },
+      "health_ms": {
+        "n": 25,
+        "p50": 6.317,
+        "p95": 51.994,
+        "p99": 275.538
+      },
+      "resources": {
+        "peak_cpu_utilization": 0.9988465974625144,
+        "peak_api_rss_bytes": 107261952,
+        "peak_inference_rss_bytes": 1775804416,
+        "min_memory_available_bytes": 4160741376,
+        "peak_inference_in_flight": 4.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 27.0,
+          "postprocessing": 27.0,
+          "preprocessing": 27.0,
+          "running": 27.0
+        }
+      },
+      "min_free_mib_observed": 3968.0,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 4,
+      "rep": 2,
+      "jobs": 4,
+      "jobs_ok": 4,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 78.337,
+      "wall_seconds_sum": 19.876,
+      "burst_wall_s": 5.084,
+      "throughput_audio_s_per_wall_s": 15.409,
+      "latency_s": {
+        "p50": 5.001,
+        "p95": 5.072,
+        "p99": 5.082
+      },
+      "health_ms": {
+        "n": 25,
+        "p50": 5.069,
+        "p95": 15.293,
+        "p99": 21.395
+      },
+      "resources": {
+        "peak_cpu_utilization": 1.0,
+        "peak_api_rss_bytes": 109391872,
+        "peak_inference_rss_bytes": 1856606208,
+        "min_memory_available_bytes": 4140457984,
+        "peak_inference_in_flight": 4.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 27.0,
+          "postprocessing": 27.0,
+          "preprocessing": 31.0,
+          "running": 31.0
+        }
+      },
+      "min_free_mib_observed": 3948.6,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 4,
+      "rep": 3,
+      "jobs": 4,
+      "jobs_ok": 4,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 78.337,
+      "wall_seconds_sum": 20.373,
+      "burst_wall_s": 5.16,
+      "throughput_audio_s_per_wall_s": 15.181,
+      "latency_s": {
+        "p50": 5.106,
+        "p95": 5.158,
+        "p99": 5.16
+      },
+      "health_ms": {
+        "n": 25,
+        "p50": 7.23,
+        "p95": 16.365,
+        "p99": 25.143
+      },
+      "resources": {
+        "peak_cpu_utilization": 1.0,
+        "peak_api_rss_bytes": 109559808,
+        "peak_inference_rss_bytes": 1856233472,
+        "min_memory_available_bytes": 4084002816,
+        "peak_inference_in_flight": 4.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 31.0,
+          "postprocessing": 31.0,
+          "preprocessing": 35.0,
+          "running": 35.0
+        }
+      },
+      "min_free_mib_observed": 3894.8,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 4,
+      "rep": 4,
+      "jobs": 4,
+      "jobs_ok": 4,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 78.337,
+      "wall_seconds_sum": 20.743,
+      "burst_wall_s": 5.29,
+      "throughput_audio_s_per_wall_s": 14.807,
+      "latency_s": {
+        "p50": 5.24,
+        "p95": 5.29,
+        "p99": 5.29
+      },
+      "health_ms": {
+        "n": 26,
+        "p50": 6.057,
+        "p95": 27.776,
+        "p99": 74.705
+      },
+      "resources": {
+        "peak_cpu_utilization": 1.0,
+        "peak_api_rss_bytes": 108638208,
+        "peak_inference_rss_bytes": 1856339968,
+        "min_memory_available_bytes": 4113485824,
+        "peak_inference_in_flight": 4.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 37.0,
+          "postprocessing": 37.0,
+          "preprocessing": 39.0,
+          "running": 39.0
+        }
+      },
+      "min_free_mib_observed": 3922.9,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    },
+    {
+      "level": 4,
+      "rep": 5,
+      "jobs": 4,
+      "jobs_ok": 4,
+      "errors": 0,
+      "failure_codes": {},
+      "audio_seconds": 78.337,
+      "wall_seconds_sum": 20.174,
+      "burst_wall_s": 5.169,
+      "throughput_audio_s_per_wall_s": 15.156,
+      "latency_s": {
+        "p50": 5.003,
+        "p95": 5.144,
+        "p99": 5.164
+      },
+      "health_ms": {
+        "n": 25,
+        "p50": 5.705,
+        "p95": 12.825,
+        "p99": 15.083
+      },
+      "resources": {
+        "peak_cpu_utilization": 1.0,
+        "peak_api_rss_bytes": 109899776,
+        "peak_inference_rss_bytes": 1856393216,
+        "min_memory_available_bytes": 4074180608,
+        "peak_inference_in_flight": 4.0,
+        "max_queue_depth": 0,
+        "jobs_total_by_status": {
+          "completed": 39.0,
+          "postprocessing": 39.0,
+          "preprocessing": 43.0,
+          "running": 43.0
+        }
+      },
+      "min_free_mib_observed": 3885.4,
+      "min_free_mib_threshold": 1024.0,
+      "safety_breached": false,
+      "aborted": false,
+      "abort_reason": null,
+      "server_env": {
+        "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+        "VOXMANCER_HOST": "127.0.0.1",
+        "VOXMANCER_PORT": "8115",
+        "VOXMANCER_AUTH_REQUIRED": "false",
+        "VOXMANCER_TEST_MODE": "true",
+        "VOXMANCER_LOG_LEVEL": "warning",
+        "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+        "VOXMANCER_MAX_PENDING_JOBS": "8",
+        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+        "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+        "VOXMANCER_CRISPASR_THREADS": "2",
+        "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+        "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+      }
+    }
+  ],
+  "overall": {
+    "experiment_id": "M4-E06",
+    "run_id": "s-medium-t2-m4a-20261211",
+    "levels_measured": [
+      1,
+      2,
+      4
+    ],
+    "levels_aborted": [],
+    "jobs": 35,
+    "jobs_ok": 35,
+    "errors": 0,
+    "failure_codes": {},
+    "audio_seconds": 685.451,
+    "peak_api_rss_bytes": 109899776,
+    "peak_inference_rss_bytes": 1856606208,
+    "peak_inference_in_flight": 4.0,
+    "min_memory_available_bytes": 4074180608,
+    "min_free_mib_observed": 3885.4,
+    "saturation": {
+      "rule": "first level whose mean throughput gain vs the previous level is < 5 %",
+      "level": null
+    }
+  },
+  "server_env": {
+    "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-concurrency-9gbd3yqv",
+    "VOXMANCER_HOST": "127.0.0.1",
+    "VOXMANCER_PORT": "8115",
+    "VOXMANCER_AUTH_REQUIRED": "false",
+    "VOXMANCER_TEST_MODE": "true",
+    "VOXMANCER_LOG_LEVEL": "warning",
+    "VOXMANCER_MAX_CONCURRENT_JOBS": "4",
+    "VOXMANCER_MAX_PENDING_JOBS": "8",
+    "VOXMANCER_ENGINE": "crispasr-cli",
+    "VOXMANCER_CRISPASR_BIN": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+    "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+    "VOXMANCER_CRISPASR_THREADS": "2",
+    "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "4",
+    "VOXMANCER_CRISPASR_TIMEOUT_S": "3600.0"
+  },
+  "loadavg_end": [
+    7.8046875,
+    5.83935546875,
+    4.57470703125
+  ],
+  "notes": ""
+}

@@ -68,6 +68,7 @@ export function TranscriptPage() {
   const [fatalError, setFatalError] = useState(false);
 
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioExpiresAt, setAudioExpiresAt] = useState<string | null>(null);
   const [audioLoading, setAudioLoading] = useState(false);
   const [audioError, setAudioError] = useState<unknown>(null);
   const [audioExpired, setAudioExpired] = useState(false);
@@ -88,22 +89,21 @@ export function TranscriptPage() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const pendingSeek = useRef<number | null>(null);
   const audioUrlRef = useRef<string | null>(null);
+  const renewAttempts = useRef(0);
   const jobRef = useRef<string | undefined>(jobId);
   const segmentsTabRef = useRef<HTMLButtonElement>(null);
   const textTabRef = useRef<HTMLButtonElement>(null);
 
   const replaceAudioUrl = useCallback((next: string | null) => {
-    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    // M3-R01: the player uses a short-lived Range-capable URL, not a Blob URL,
+    // so there is no object URL to revoke.
     audioUrlRef.current = next;
     setAudioUrl(next);
   }, []);
 
   useEffect(() => {
     return () => {
-      if (audioUrlRef.current) {
-        URL.revokeObjectURL(audioUrlRef.current);
-        audioUrlRef.current = null;
-      }
+      audioUrlRef.current = null;
     };
   }, []);
 
@@ -120,6 +120,8 @@ export function TranscriptPage() {
     setAudioLoading(false);
     setAudioError(null);
     setAudioExpired(false);
+    setAudioExpiresAt(null);
+    renewAttempts.current = 0;
     setTab("segments");
     setEditingIndex(null);
     setDraft("");
@@ -202,16 +204,48 @@ export function TranscriptPage() {
     setFatalError(false);
   };
 
+  const renewAudio = useCallback(
+    async (target: string, resumeAt: number) => {
+      // Cap consecutive failures so a permanently broken URL cannot loop, but
+      // reset on actual playback (onPlaying): a long recording may legitimately
+      // need many short-lived tokens.
+      if (renewAttempts.current >= 3) {
+        setAudioExpired(true);
+        return;
+      }
+      renewAttempts.current += 1;
+      try {
+        const { url, expiresAt } = await api.getAudioStream(target);
+        if (jobRef.current !== target) return;
+        pendingSeek.current = resumeAt;
+        replaceAudioUrl(url);
+        setAudioExpiresAt(expiresAt);
+        setAudioExpired(false);
+        setAudioError(null);
+      } catch (error) {
+        if (jobRef.current !== target) return;
+        if (isExpiredError(error, "audio_expired")) {
+          setAudioExpired(true);
+        } else {
+          setAudioError(error);
+        }
+      }
+    },
+    [api, replaceAudioUrl],
+  );
+
   const loadAudio = async () => {
     if (!jobId) return;
     const target = jobId;
     setAudioLoading(true);
     setAudioError(null);
+    renewAttempts.current = 0;
     try {
-      const blob = await api.getAudioBlob(target);
+      const { url, expiresAt } = await api.getAudioStream(target);
       if (jobRef.current !== target) return;
-      const url = URL.createObjectURL(blob);
+      pendingSeek.current = 0;
       replaceAudioUrl(url);
+      setAudioExpiresAt(expiresAt);
       setAudioExpired(false);
     } catch (error) {
       if (jobRef.current !== target) return;
@@ -224,6 +258,20 @@ export function TranscriptPage() {
       if (jobRef.current === target) setAudioLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!jobId || !audioUrl || !audioExpiresAt) return;
+    const target = jobId;
+    const id = window.setInterval(() => {
+      const element = audioRef.current;
+      if (!element || element.paused) return;
+      const remaining = Date.parse(audioExpiresAt) - Date.now();
+      if (remaining > 0 && remaining < 20_000) {
+        void renewAudio(target, element.currentTime || 0);
+      }
+    }, 5_000);
+    return () => window.clearInterval(id);
+  }, [audioUrl, audioExpiresAt, jobId, renewAudio]);
 
   const updateActive = (time: number) => {
     const segments = result?.segments ?? [];
@@ -480,7 +528,7 @@ export function TranscriptPage() {
 
           <Card
             title="Audio"
-            hint="Se descarga con la cabecera Authorization de la API; no se expone ninguna URL pública."
+            hint="Reproducción progresiva con Range y un token temporal de un solo trabajo; nunca se expone la clave API en la URL."
           >
             {audioExpired ? (
               <div className="banner banner-warning" role="status">
@@ -501,6 +549,14 @@ export function TranscriptPage() {
                   preload="metadata"
                   onTimeUpdate={() => updateActive(audioRef.current?.currentTime ?? 0)}
                   onLoadedMetadata={onLoadedMetadata}
+                  onPlaying={() => {
+                    renewAttempts.current = 0;
+                  }}
+                  onError={() => {
+                    if (!jobId) return;
+                    const at = audioRef.current?.currentTime || 0;
+                    void renewAudio(jobId, at);
+                  }}
                 >
                   Tu navegador no permite reproducir este audio.
                 </audio>
@@ -511,8 +567,9 @@ export function TranscriptPage() {
                   Cargar audio
                 </Button>
                 <p className="small muted no-margin">
-                  La descarga usa la clave API de esta pestaña; el fichero no se cachea en el
-                  navegador ni se sirve por una URL pública.
+                  La reproducción usa una URL temporal de un solo trabajo con soporte
+                  Range; nunca contiene la clave API y el audio no se sirve por una URL
+                  pública permanente.
                 </p>
               </div>
             )}

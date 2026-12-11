@@ -22,14 +22,16 @@ etiquetas.
 |---|---|---|---|---|
 | `voxmancer_system_cpu_utilization_ratio` | gauge | — | 0..1 | Delta de `/proc/stat`; la primera muestra es `NaN` |
 | `voxmancer_process_resident_memory_bytes` | gauge | — | bytes | `VmRSS` del proceso de la API |
-| `voxmancer_inference_resident_memory_bytes` | gauge | — | bytes | Suma de hijos de inferencia registrados |
+| `voxmancer_inference_resident_memory_bytes` | gauge | — | bytes | Suma de hijos de inferencia registrados (solo motor) |
+| `voxmancer_pipeline_resident_memory_bytes` | gauge | — | bytes | Suma de todos los descendientes de la API (motor + ffmpeg/ffprobe + otros) |
+| `voxmancer_ffmpeg_resident_memory_bytes` | gauge | — | bytes | Suma de `ffmpeg`/`ffprobe` hijos |
 | `voxmancer_system_memory_total_bytes` | gauge | — | bytes | `MemTotal` |
 | `voxmancer_system_memory_available_bytes` | gauge | — | bytes | `MemAvailable` |
 | `voxmancer_disk_utilization_ratio` | gauge | `path="data"` | 0..1 | `statvfs` del data dir |
 | `voxmancer_data_dir_bytes` | gauge | `kind` | bytes | `audio`, `artifacts`, `work`, `database`, `wal`, `total` |
 | `voxmancer_system_temperature_celsius` | gauge | `sensor` | °C | Solo si hay `hwmon` legible |
 | `voxmancer_energy_joules` | gauge | — | J acumulados | Solo si existe RAPL/powercap |
-| `voxmancer_metric_available` | gauge | `metric` | 0/1 | `cpu`, `memory`, `disk`, `temperature`, `energy`, `inference_rss`, `gpu` |
+| `voxmancer_metric_available` | gauge | `metric` | 0/1 | `cpu`, `memory`, `disk`, `temperature`, `energy`, `inference_rss`, `pipeline_rss`, `ffmpeg_rss`, `gpu` |
 
 El recorrido del data dir tiene TTL de 10 s para que un scrape no sea costoso. Los
 sensores se limitan a 8 y su etiqueta es un nombre acotado (`hwmon` + índice), no una
@@ -113,3 +115,64 @@ ROCm/XPU reales y solo entonces se declarará soporte.
   `voxmancer_metric_available=0`.
 - **Cardinalidad:** `engine`, `model`, `phase`, `kind`, `metric`, `vendor`, `device` y
   `sensor` están acotados. No se añaden etiquetas sin revisión.
+
+## Contraste independiente (M4-R07)
+
+**Objetivo.** Comprobar que los valores de CPU, RSS, memoria y duración que expone
+Voxmancer no son una interpretación interna sino que coinciden con un observador
+externo que lee `/proc` directamente.
+
+**Herramienta:** `tools/bench/observability_contrast.py`.
+
+- Arranca un servidor desechable (o se conecta con `--base-url`/`--api-key`) y
+  muestrea a `--interval-s` (1 s por defecto) tanto la API (`/api/v1/system`,
+  `/metrics`, delta de `/api/v1/stats`) como un lector independiente de `/proc`:
+  `VmRSS`/`VmHWM` y jiffies de CPU del PID de la API, RSS/PSS del árbol de procesos
+  (`smaps_rollup`), `MemAvailable`, CPU del host, `statvfs` y una comprobación
+  cruzada con `RUSAGE_SELF` (nunca como única fuente).
+- **Alineación:** cada pareja de muestras debe caer dentro de
+  `--alignment-tolerance-s` (0,5 s). La CPU se compara sobre ventanas equivalentes
+  porque `/api/v1/system` publica un delta desde la llamada anterior; la primera
+  muestra es `NaN` y no se compara.
+- **Tolerancias declaradas:** 5 % relativo por defecto (`--rel-tol`), más tolerancia
+  absoluta para valores pequeños (`--abs-tol-bytes`, `--abs-tol-ratio`,
+  `--abs-tol-seconds`). Un valor no disponible se registra como `unavailable` con
+  motivo; no se convierte en 0 ni se descarta en silencio.
+- **Incertidumbre del anfitrión:** un movimiento de `MemAvailable` no mayor que el
+  ruido propio del host en la ventana se cuenta como
+  `within_host_uncertainty_count`, separado de los fallos de tolerancia.
+- **Salida:** `manifest.json` y `fingerprint.json` antes de medir;
+  `samples.jsonl`, `jobs.jsonl` y `summary.json` después, bajo
+  `benchmarks/m4/M4-E01/<run_id>/` (fuera de Git). `--fake` se etiqueta como humo y
+  nunca es evidencia.
+
+**Limitaciones.** Muestreo discreto (puede perder un pico entre muestras); `VmHWM`
+es por proceso; la CPU del proceso incluye el propio colector de la API; PSS puede
+no estar disponible. El contraste no sustituye a los tests unitarios de las métricas.
+
+**Resultado (2026-12-11, `benchmarks/m4/M4-E01/contrast-classified4-20261211`):**
+**13/13 métricas de tolerancia dentro del umbral; 1 no disponible** con CrispASR real,
+2 jobs y audio M4A de 30 s.
+
+| Métrica | n | Desviación relativa media | Veredicto |
+|---|---:|---:|---|
+| RSS del proceso API (`/system` y `/metrics`) | 120 | 0,004 % / 0,002 % | pasa |
+| CPU del host | 119 | 18,9 % (abs. 0,003) | pasa por tolerancia absoluta |
+| Memoria disponible, total, disco, duración | — | dentro de tolerancia | pasa |
+| RSS de inferencia (`/system`) | 4 | 0,0 % | pasa |
+| RSS de inferencia (`/metrics`) | 3 | 0,0 % | pasa |
+| RSS agregado del pipeline (`/system`) | 4 | 0,0 % | pasa |
+| RSS de `ffmpeg`/`ffprobe` | 0 | — | **no disponible** (vida < ventana) |
+
+La corrección separa los conjuntos: `inference_rss_bytes` (solo motor),
+`pipeline_rss_bytes` (todos los descendientes), `ffmpeg_rss_bytes`
+(`ffmpeg`/`ffprobe`) y `process_rss_bytes` (API). El observador clasifica por
+`/proc/<pid>/comm` y compara el mismo conjunto; las métricas de `/metrics` usan una
+lectura de memoria inmediatamente posterior al scrape. Una muestra con transición de
+proceso (>5 % entre las dos lecturas del árbol) se marca como ventana inestable y no
+cuenta como fallo. `ffmpeg` no se capturó por su vida corta: se reporta como
+`unavailable`, nunca como 0.
+
+Los benchmarks siguen usando el muestreador por ejecución de M4-R02 para el RSS por
+trabajo; la métrica de observabilidad es para el servicio, no para atribuir memoria a
+un job concreto.

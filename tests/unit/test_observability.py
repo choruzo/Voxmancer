@@ -200,7 +200,17 @@ def test_missing_sources_are_unavailable_not_zero(tmp_path: Path) -> None:
     assert snapshot.energy_joules is None
     assert snapshot.temperatures == ()
     assert snapshot.data_dir_bytes is None or snapshot.data_dir_bytes.total == 0
-    for key in ("cpu", "memory", "disk", "temperature", "energy", "inference_rss", "gpu"):
+    for key in (
+        "cpu",
+        "memory",
+        "disk",
+        "temperature",
+        "energy",
+        "inference_rss",
+        "pipeline_rss",
+        "ffmpeg_rss",
+        "gpu",
+    ):
         assert snapshot.availability[key] is False
         assert key in snapshot.unavailable_reasons
 
@@ -332,6 +342,32 @@ def test_unavailable_snapshot_never_has_values() -> None:
         "temperature",
         "energy",
         "inference_rss",
+        "pipeline_rss",
+        "ffmpeg_rss",
         "gpu",
     }
     assert set(snapshot.unavailable_reasons.values()) == {"boom"}
+
+
+def test_sampler_separates_pipeline_and_ffmpeg_rss(tmp_path: Path) -> None:
+    import os
+
+    proc = tmp_path / "proc"
+    root = os.getpid()
+    _write(proc / str(root) / "stat", f"{root} (api) S 1 0 0 0 0 0 0 0 0 0 0 0\n")
+    _write(proc / "700" / "stat", f"700 (crispasr) S {root} 0 0 0 0 0 0 0 0 0 0 0 0\n")
+    _write(proc / "700" / "status", "Name:\tcrispasr\nVmRSS:\t 300 kB\n")
+    _write(proc / "700" / "comm", "crispasr\n")
+    _write(proc / "701" / "stat", f"701 (ffmpeg) S {root} 0 0 0 0 0 0 0 0 0 0 0 0\n")
+    _write(proc / "701" / "status", "Name:\tffmpeg\nVmRSS:\t 100 kB\n")
+    _write(proc / "701" / "comm", "ffmpeg\n")
+    _write(proc / "702" / "stat", f"702 (other) S {root} 0 0 0 0 0 0 0 0 0 0 0 0\n")
+    _write(proc / "702" / "status", "Name:\tother\nVmRSS:\t 50 kB\n")
+    _write(proc / "702" / "comm", "other\n")
+
+    sampler = SystemSampler(data_dir=tmp_path / "data", proc_root=proc, sys_root=tmp_path / "sys")
+    snapshot = sampler.sample()
+    assert snapshot.pipeline_rss_bytes == (300 + 100 + 50) * 1024
+    assert snapshot.ffmpeg_rss_bytes == 100 * 1024
+    assert snapshot.availability["pipeline_rss"] is True
+    assert snapshot.availability["ffmpeg_rss"] is True

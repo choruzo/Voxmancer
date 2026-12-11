@@ -1,0 +1,203 @@
+{
+  "dataset": "voxmancer-tech-es-natural",
+  "status": "partial",
+  "status_reason": [
+    "Read sentences from Common Voice, not spontaneous IT conversation.",
+    "Clips are short (4-14 s), below the 20-60 s target of Q-14.",
+    "References are human-written but have not been re-listened to by a Voxmancer reviewer; every clip is pending_human_validation.",
+    "Technical density is low: clips mention one to three IT terms instead of being sysadmin or developer discourse."
+  ],
+  "generated_at": "2026-12-10T23:10:00+00:00",
+  "subset": "natural",
+  "synthetic": false,
+  "source": {
+    "name": "mozilla-common-voice",
+    "dataset": "fsicoli/common_voice_17_0",
+    "revision": "8262c16bf297c87a9cd88c51997c4758ed7a8ba2",
+    "page": "https://huggingface.co/datasets/fsicoli/common_voice_17_0",
+    "official_page": "https://commonvoice.mozilla.org/datasets",
+    "split": "es/test",
+    "language": "es",
+    "speech_style": "read aloud (volunteer speakers)",
+    "mirror": true,
+    "mirror_note": "Public Hugging Face mirror of Mozilla Common Voice 17.0; the official download is gated. The mirror card declares license: cc0-1.0.",
+    "licence_evidence": [
+      "https://huggingface.co/datasets/fsicoli/common_voice_17_0/raw/main/README.md",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ]
+  },
+  "license": {
+    "id": "CC0-1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "statement_url": "https://huggingface.co/datasets/fsicoli/common_voice_17_0",
+    "note": "CC0-1.0; attribution is not required but the source is recorded."
+  },
+  "archive": {
+    "url": "https://huggingface.co/datasets/fsicoli/common_voice_17_0/resolve/8262c16bf297c87a9cd88c51997c4758ed7a8ba2/audio/es/test/es_test_0.tar",
+    "sha256": "16b33afe9c947ef4f1b0f55bcbc899e9024114484c7012cd1e0095df61788416",
+    "bytes": 749712896,
+    "members_extracted": 60
+  },
+  "tool": {
+    "ffmpeg_version": "8.0.1-3ubuntu2",
+    "ffprobe_version": "8.0.1-3ubuntu2"
+  },
+  "clips": 60,
+  "categories": {
+    "data-ai": 8,
+    "electronics": 2,
+    "gaming": 1,
+    "hardware": 7,
+    "networking": 6,
+    "operating-systems": 3,
+    "robotics": 1,
+    "security": 3,
+    "software-engineering": 20,
+    "storage": 2,
+    "technology": 2,
+    "web": 5
+  },
+  "domains": {
+    "data-ai": 9,
+    "electronics": 2,
+    "gaming": 1,
+    "hardware": 8,
+    "networking": 11,
+    "operating-systems": 3,
+    "robotics": 1,
+    "security": 3,
+    "software-engineering": 21,
+    "storage": 4,
+    "technology": 2,
+    "web": 8
+  },
+  "duration_buckets": {
+    "medium": 4,
+    "short": 56
+  },
+  "duration_s": {
+    "min": 4.128,
+    "median": 6.204,
+    "max": 14.256,
+    "total": 384.024
+  },
+  "audio_bytes_total": 12293448,
+  "terms_per_clip": {
+    "min": 1,
+    "median": 1.0,
+    "max": 3
+  },
+  "glossary": [
+    "algoritmo",
+    "almacenamiento",
+    "antena",
+    "aplicaciones",
+    "aplicación",
+    "archivos",
+    "bases de datos",
+    "blog",
+    "chip",
+    "cifrado",
+    "cisco",
+    "cliente",
+    "computación",
+    "computadora",
+    "computadoras",
+    "conexión",
+    "correo electrónico",
+    "código",
+    "código fuente",
+    "datos",
+    "desarrollo de software",
+    "descargar",
+    "digital",
+    "digitales",
+    "fichero",
+    "hardware",
+    "informática",
+    "interfaz",
+    "java",
+    "jekyll",
+    "memoria",
+    "mensajería",
+    "navegadores",
+    "ordenador",
+    "pantalla",
+    "privacidad",
+    "programa",
+    "programación",
+    "protocolo",
+    "página web",
+    "recursividad",
+    "robot",
+    "seguridad",
+    "semiconductor",
+    "sensores",
+    "servidor",
+    "servidores",
+    "sistema operativo",
+    "sitio web",
+    "slackware",
+    "sockets",
+    "software",
+    "subrutinas",
+    "tar",
+    "teclado",
+    "telegram",
+    "versión",
+    "videojuegos",
+    "web",
+    "wiki",
+    "windows"
+  ],
+  "glossary_size": 61,
+  "speaker_gender": {
+    "female_feminine": 2,
+    "male_masculine": 3,
+    "unknown": 55
+  },
+  "speaker_accents": {
+    "Andino-Pacífico: Colombia, Perú, Ecuador, oeste de Bolivia y Venezuela andina": 1,
+    "Caribe: Cuba, Venezuela, Puerto Rico, República Dominicana, Panamá, Colombia caribeña, México caribeño, Costa del golfo de México": 1,
+    "Chileno: Chile, Cuyo": 1,
+    "España: Norte peninsular (Asturias, Castilla y León, Cantabria, País Vasco, Navarra, Aragón, La Rioja, Guadalajara, Cuenca)": 1,
+    "México": 1,
+    "Rioplatense: Argentina, Uruguay, este de Bolivia, Paraguay": 1,
+    "unknown": 54
+  },
+  "reference_status": {
+    "value": "pending_human_validation",
+    "clips": 60,
+    "human_validated_by_voxmancer": 0,
+    "note": "Sentences are human-written and the recordings passed Common Voice community review (up_votes >= 2, down_votes == 0), but no second Voxmancer reviewer has checked them. The owner must validate before this is gold."
+  },
+  "selection": {
+    "rules": [
+      "Common Voice 17.0 es test split, clips with up_votes >= 2 and down_votes == 0",
+      "the sentence contains at least one curated technical term",
+      "the sentence was read and kept only when the term is used in a computing sense"
+    ],
+    "method": "curated by hand over the candidate sentences; polysemous keyword hits were rejected. The frozen list lives in tools/datasets/build_natural_tech.py",
+    "seed": 20261210,
+    "note": "seed is recorded for parity; the curation is explicit, not sampled"
+  },
+  "manifest": {
+    "file": "natural_tech_manifest.jsonl",
+    "sha256": "a985a29e32875d03bc7367218c14fda5f7370322fb34127aa3a7876989b9f052"
+  },
+  "command": "python tools/datasets/build_natural_tech.py --out <dataset>/natural-tech --manifest docs/benchmarks/m4/natural_tech_manifest.jsonl --summary docs/benchmarks/m4/natural_tech_summary.json --archive <dataset>/natural-tech/work/es_test_0.tar --force",
+  "limitations": [
+    "Read speech, not spontaneous conversation: no disfluencies, overlaps or noise.",
+    "Short clips (mostly 4-9 s): not suitable for chunking or long-form RTF.",
+    "Weak domain: general prose that mentions computing terms, not IT discourse.",
+    "Speaker demographics are mostly missing in the source metadata (gender unknown for 55/60 clips, accent unknown for 54/60); accent subgroup analysis is not possible.",
+    "References are human-written Common Voice sentences, pending owner validation.",
+    "No audio in Git: only hashes, references and metadata are versioned.",
+    "20-60 s clip coverage is not met; the corpus is a partial answer to Q-14."
+  ],
+  "notes": [
+    "Natural subset only; keep results separate from FLEURS and from synthetic audio.",
+    "Not gold: reference_status is pending_human_validation for every clip.",
+    "Audio is not stored in the repository; rebuild it from the pinned archive."
+  ]
+}

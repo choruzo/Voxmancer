@@ -51,6 +51,7 @@ import os
 import platform
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -88,27 +89,52 @@ DEFAULT_OUT_ROOT = REPO_ROOT / "benchmarks" / "m4"
 DATA_DIR_KINDS = ("audio", "artifacts", "work", "database", "wal", "total")
 API_RSS_GROWTH_RATIO = 0.10
 DB_WAL_GROWTH_LIMIT_BYTES = 5 * 1024 * 1024
+# M4-R03 revised criterion (declared before the 2 h soak). The old 5 MiB cap on
+# DB+WAL conflated legitimate row growth with WAL churn. The revised rule looks
+# at the two files separately and normalises by completed jobs:
+#   - database growth per completed job is bounded (schema rows: jobs, events,
+#     segments, artifacts), and
+#   - WAL must be small after a checkpoint, because WAL growth is recoverable
+#     and checkpointed on shutdown.
+# A WAL that stays large *after* a successful TRUNCATE checkpoint is the real
+# anomaly. The legacy cap is kept as an informational check so the original
+# ten-minute stable=False result stays reproducible and is not rewritten.
+DB_GROWTH_PER_JOB_LIMIT_BYTES = 16 * 1024
+WAL_AFTER_CHECKPOINT_LIMIT_BYTES = 4 * 1024 * 1024
 PROTOCOL_DEFAULT_DURATION_S = 2 * 3600
-DEFAULT_MIN_FREE_MIB = 512.0
+DEFAULT_MIN_FREE_MIB = 1024.0
 
 # Keys kept as a flat resource series in samples.jsonl and summary.json.
 RESOURCE_KEYS = (
     "api_rss_bytes",
     "inference_rss_bytes",
+    "inference_pss_bytes",
+    "inference_processes",
     "memory_available_bytes",
+    "temperature_celsius_max",
     "cpu_utilization",
     "queue_depth",
     "inference_in_flight",
     "db_wal_bytes",
+    "db_bytes",
+    "wal_bytes",
     "data_dir_total_bytes",
 )
-SLOPE_KEYS = ("api_rss_bytes", "inference_rss_bytes", "db_wal_bytes", "data_dir_total_bytes")
+SLOPE_KEYS = (
+    "api_rss_bytes",
+    "inference_rss_bytes",
+    "db_wal_bytes",
+    "db_bytes",
+    "wal_bytes",
+    "data_dir_total_bytes",
+)
 
 
 @dataclass
 class SoakConfig:
     audio: Path
-    duration_s: float
+    audios: list[Path] = field(default_factory=list)
+    duration_s: float = 600.0
     concurrency: int = 2
     interval_s: float = 5.0
     cancel_every: int = 4
@@ -130,6 +156,7 @@ class SoakConfig:
     fake_delay_s: float = 0.0
     port: int = 8098
     timeout_s: float = 3600.0
+    engine_timeout_s: float = 3600.0
     min_free_mib: float = DEFAULT_MIN_FREE_MIB
     poll_interval_s: float = 0.2
     sample_interval_s: float = 2.0
@@ -147,6 +174,8 @@ class StabilityThresholds:
 
     api_rss_growth_ratio: float = API_RSS_GROWTH_RATIO
     db_wal_growth_bytes: int = DB_WAL_GROWTH_LIMIT_BYTES
+    db_growth_per_job_bytes: int = DB_GROWTH_PER_JOB_LIMIT_BYTES
+    wal_after_checkpoint_bytes: int = WAL_AFTER_CHECKPOINT_LIMIT_BYTES
 
 
 @dataclass
@@ -238,6 +267,14 @@ def stability_verdict(
     db_wal_first: int | float | None,
     db_wal_last: int | float | None,
     wal_peak_churn_bytes: int | float | None = None,
+    db_first: int | float | None = None,
+    db_last: int | float | None = None,
+    wal_first: int | float | None = None,
+    wal_last: int | float | None = None,
+    completed_jobs: int = 0,
+    wal_after_checkpoint_bytes: int | float | None = None,
+    integrity_ok: bool | None = None,
+    retention_ok: bool | None = None,
     residual_processes: int = 0,
     stale_leftover_files: int = 0,
     pending_sweep_files: int = 0,
@@ -280,30 +317,132 @@ def stability_verdict(
         )
 
     if db_wal_first is None or db_wal_last is None:
+        legacy = {
+            "name": "db_wal_growth_legacy",
+            "passed": False,
+            "evaluated": False,
+            "required": False,
+            "detail": "insufficient DB+WAL samples",
+        }
+    else:
+        growth = float(db_wal_last) - float(db_wal_first)
+        legacy = {
+            "name": "db_wal_growth_legacy",
+            "passed": growth <= limits.db_wal_growth_bytes,
+            "evaluated": True,
+            "required": False,
+            "growth_bytes": round(growth, 1),
+            "limit_bytes": limits.db_wal_growth_bytes,
+            "wal_peak_churn_bytes": None
+            if wal_peak_churn_bytes is None
+            else round(float(wal_peak_churn_bytes), 1),
+            "detail": (
+                f"Legacy informational cap: DB+WAL grew {growth:.0f} B; "
+                f"cap {limits.db_wal_growth_bytes} B. Not part of the revised verdict."
+            ),
+        }
+    checks.append(legacy)
+
+    if db_first is None or db_last is None or completed_jobs <= 0:
         checks.append(
             {
-                "name": "db_wal_growth",
+                "name": "db_growth_per_job",
                 "passed": False,
                 "evaluated": False,
-                "detail": "insufficient DB+WAL samples; stability is not demonstrated",
+                "required": True,
+                "detail": (
+                    "insufficient database samples or no completed jobs; "
+                    "per-job growth is not demonstrated"
+                ),
             }
         )
     else:
-        growth = float(db_wal_last) - float(db_wal_first)
+        db_growth = float(db_last) - float(db_first)
+        per_job = db_growth / float(completed_jobs)
         checks.append(
             {
-                "name": "db_wal_growth",
-                "passed": growth <= limits.db_wal_growth_bytes,
+                "name": "db_growth_per_job",
+                "passed": per_job <= float(limits.db_growth_per_job_bytes),
                 "evaluated": True,
-                "growth_bytes": round(growth, 1),
-                "limit_bytes": limits.db_wal_growth_bytes,
-                "wal_peak_churn_bytes": None
-                if wal_peak_churn_bytes is None
-                else round(float(wal_peak_churn_bytes), 1),
+                "required": True,
+                "db_first_bytes": round(float(db_first), 1),
+                "db_last_bytes": round(float(db_last), 1),
+                "db_growth_bytes": round(db_growth, 1),
+                "completed_jobs": completed_jobs,
+                "growth_per_job_bytes": round(per_job, 1),
+                "limit_bytes_per_job": limits.db_growth_per_job_bytes,
                 "detail": (
-                    f"DB+WAL grew {growth:.0f} B; limit is "
-                    f"{limits.db_wal_growth_bytes} B (WAL churn is reported, not failed)"
+                    f"database grew {db_growth:.0f} B over {completed_jobs} completed "
+                    f"job(s) = {per_job:.0f} B/job; limit "
+                    f"{limits.db_growth_per_job_bytes} B/job"
                 ),
+            }
+        )
+
+    if wal_after_checkpoint_bytes is None:
+        checks.append(
+            {
+                "name": "wal_after_checkpoint",
+                "passed": False,
+                "evaluated": False,
+                "required": True,
+                "detail": ("no post-checkpoint WAL measurement; WAL recovery is not demonstrated"),
+            }
+        )
+    else:
+        checks.append(
+            {
+                "name": "wal_after_checkpoint",
+                "passed": float(wal_after_checkpoint_bytes)
+                <= float(limits.wal_after_checkpoint_bytes),
+                "evaluated": True,
+                "required": True,
+                "wal_after_checkpoint_bytes": round(float(wal_after_checkpoint_bytes), 1),
+                "limit_bytes": limits.wal_after_checkpoint_bytes,
+                "detail": (
+                    f"WAL is {float(wal_after_checkpoint_bytes):.0f} B after TRUNCATE "
+                    f"checkpoint; limit {limits.wal_after_checkpoint_bytes} B"
+                ),
+            }
+        )
+
+    if wal_first is not None and wal_last is not None:
+        checks.append(
+            {
+                "name": "wal_growth_informational",
+                "passed": True,
+                "evaluated": True,
+                "required": False,
+                "wal_first_bytes": round(float(wal_first), 1),
+                "wal_last_bytes": round(float(wal_last), 1),
+                "wal_growth_bytes": round(float(wal_last) - float(wal_first), 1),
+                "detail": "WAL growth is recoverable via checkpoint; reported, not failed",
+            }
+        )
+
+    if integrity_ok is not None:
+        checks.append(
+            {
+                "name": "database_integrity",
+                "passed": bool(integrity_ok),
+                "evaluated": True,
+                "required": True,
+                "integrity_ok": bool(integrity_ok),
+                "detail": "PRAGMA integrity_check" + (" passed" if integrity_ok else " failed"),
+            }
+        )
+
+    if retention_ok is not None:
+        checks.append(
+            {
+                "name": "retention_policy",
+                "passed": bool(retention_ok),
+                "evaluated": True,
+                "required": True,
+                "retention_ok": bool(retention_ok),
+                "detail": "retention files within policy"
+                if retention_ok
+                else "retention policy violated",
             }
         )
 
@@ -365,12 +504,19 @@ def stability_verdict(
         }
     )
     return {
-        "stable": all(check["passed"] for check in checks),
+        "stable": all(check["passed"] for check in checks if check.get("required", True)),
         "checks": checks,
         "thresholds": {
             "api_rss_growth_ratio": limits.api_rss_growth_ratio,
             "db_wal_growth_bytes": limits.db_wal_growth_bytes,
+            "db_growth_per_job_bytes": limits.db_growth_per_job_bytes,
+            "wal_after_checkpoint_bytes": limits.wal_after_checkpoint_bytes,
         },
+        "rule": (
+            "revised M4-R03: database growth is bounded per completed job, WAL must "
+            "shrink after a TRUNCATE checkpoint, and DB integrity plus retention must "
+            "hold. The legacy DB+WAL cap is reported but does not decide stability."
+        ),
     }
 
 
@@ -379,6 +525,57 @@ def _file_size(path: Path) -> int:
         return path.stat().st_size
     except OSError:
         return 0
+
+
+def checkpoint_database(data_dir: Path) -> dict[str, Any]:
+    """Measure, checkpoint and integrity-check the soak database (M4-R03).
+
+    Sizes are recorded before and after ``PRAGMA wal_checkpoint(TRUNCATE)`` so
+    recoverable WAL space is distinguished from database growth. A failed
+    integrity check is recorded, never hidden.
+    """
+    db_path = data_dir / "voxmancer.db"
+    wal_path = data_dir / "voxmancer.db-wal"
+    payload: dict[str, Any] = {
+        "database_path_name": db_path.name,
+        "available": db_path.is_file(),
+        "db_bytes_before": _file_size(db_path),
+        "wal_bytes_before": _file_size(wal_path),
+        "integrity_ok": None,
+        "integrity_result": None,
+        "freelist_pages": None,
+        "page_count": None,
+        "page_size_bytes": None,
+        "recoverable_bytes": None,
+        "error": None,
+    }
+    if not db_path.is_file():
+        payload["error"] = "database file not found after shutdown"
+        return payload
+    try:
+        connection = sqlite3.connect(db_path)
+        try:
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()
+            payload["integrity_result"] = str(integrity[0]) if integrity else None
+            payload["integrity_ok"] = payload["integrity_result"] == "ok"
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            freelist = connection.execute("PRAGMA freelist_count").fetchone()
+            page_count = connection.execute("PRAGMA page_count").fetchone()
+            page_size = connection.execute("PRAGMA page_size").fetchone()
+            payload["freelist_pages"] = int(freelist[0]) if freelist else None
+            payload["page_count"] = int(page_count[0]) if page_count else None
+            payload["page_size_bytes"] = int(page_size[0]) if page_size else None
+            if payload["freelist_pages"] is not None and payload["page_size_bytes"]:
+                payload["recoverable_bytes"] = (
+                    payload["freelist_pages"] * payload["page_size_bytes"]
+                )
+        finally:
+            connection.close()
+    except sqlite3.Error as exc:
+        payload["error"] = f"{type(exc).__name__}: {exc}"
+    payload["db_bytes_after"] = _file_size(db_path)
+    payload["wal_bytes_after"] = _file_size(wal_path)
+    return payload
 
 
 def inspect_data_dir(
@@ -620,6 +817,7 @@ def build_soak_server_env(cfg: SoakConfig, data_dir: Path) -> dict[str, str]:
         binary=cfg.binary,
         model=cfg.model,
         threads=cfg.threads,
+        timeout_s=cfg.engine_timeout_s,
     )
     environment.update(
         {
@@ -656,6 +854,7 @@ def build_manifest(
     server_env: dict[str, str],
     created_at: str,
     argv: list[str],
+    audio_variants: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     fake_note = "FAKE ENGINE: synthetic smoke data; not benchmark evidence. " if cfg.fake else ""
     return {
@@ -670,6 +869,7 @@ def build_manifest(
             "audio_name": cfg.audio.name,
             "sha256": audio_sha,
             "duration_s": round(audio_duration, 3),
+            "variants": audio_variants or None,
         },
         "variables": {
             "engine": "fake" if cfg.fake else "crispasr-cli",
@@ -723,12 +923,14 @@ def build_fingerprint(
     server_env: dict[str, str],
     created_at: str,
     argv: list[str],
+    audio_variants: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     return {
         "experiment_id": cfg.experiment_id,
         "run_id": cfg.run_id,
         "created_at": created_at,
         "fake": cfg.fake,
+        "audio_variants": audio_variants or None,
         "host": {
             "cpu": cpu_model(),
             "ram_gib": mem_total_gib(),
@@ -758,6 +960,7 @@ def build_fingerprint(
             "audio_name": cfg.audio.name,
             "sha256": audio_sha,
             "duration_s": round(audio_duration, 3),
+            "variants": audio_variants or None,
         },
         "runtime": {
             "python": platform.python_version(),
@@ -796,6 +999,7 @@ def build_summary(
     samples: list[dict[str, Any]],
     health_ms: list[float],
     inspection: dict[str, Any],
+    checkpoint: dict[str, Any],
     residual_processes: list[dict[str, Any]],
     terminated: dict[str, Any],
     abort_reason: str | None,
@@ -822,6 +1026,18 @@ def build_summary(
     slopes = aggregate_slopes(samples)
     api_rss = resources["api_rss_bytes"]
     db_wal = resources["db_wal_bytes"]
+    db = resources.get("db_bytes") or {
+        "first": None,
+        "last": None,
+        "min": None,
+        "max": None,
+    }
+    wal = resources.get("wal_bytes") or {
+        "first": None,
+        "last": None,
+        "min": None,
+        "max": None,
+    }
     health_p95 = percentile(health_ms, 0.95) if health_ms else None
     verdict = stability_verdict(
         api_rss_first=api_rss["first"],
@@ -829,6 +1045,14 @@ def build_summary(
         db_wal_first=db_wal["first"],
         db_wal_last=db_wal["last"],
         wal_peak_churn_bytes=_wal_churn_bytes(samples),
+        db_first=db["first"],
+        db_last=db["last"],
+        wal_first=wal["first"],
+        wal_last=wal["last"],
+        completed_jobs=counts["completed"],
+        wal_after_checkpoint_bytes=checkpoint.get("wal_bytes_after"),
+        integrity_ok=checkpoint.get("integrity_ok"),
+        retention_ok=inspection["stale_files"]["count"] == 0,
         residual_processes=len(residual_processes),
         stale_leftover_files=inspection["stale_files"]["count"],
         pending_sweep_files=inspection["pending_sweep_files"]["count"],
@@ -879,6 +1103,19 @@ def build_summary(
         },
         "duration_s_requested": cfg.duration_s,
         "duration_s_actual": round(duration_s_actual, 3),
+        "throughput_audio_s_per_wall_s": (
+            round(
+                sum(
+                    float(record.get("audio_seconds") or 0.0)
+                    for record in records
+                    if record.get("status") == "completed"
+                )
+                / duration_s_actual,
+                3,
+            )
+            if duration_s_actual > 0
+            else None
+        ),
         "concurrency": cfg.concurrency,
         "interval_s": cfg.interval_s,
         "cancel_every": cfg.cancel_every,
@@ -900,6 +1137,7 @@ def build_summary(
         },
         "resources": resources,
         "slopes_per_minute": slopes,
+        "database": checkpoint,
         "retention": {
             "audio_s": cfg.retention_audio_s,
             "artifact_s": cfg.retention_artifact_s,
@@ -944,11 +1182,16 @@ def _empty_sample() -> dict[str, Any]:
         "cpu_utilization": None,
         "api_rss_bytes": None,
         "inference_rss_bytes": None,
+        "inference_pss_bytes": None,
+        "inference_processes": None,
         "memory_available_bytes": None,
+        "temperature_celsius_max": None,
         "queue_depth": None,
         "inference_in_flight": None,
         "data_dir_bytes": None,
         "db_wal_bytes": None,
+        "db_bytes": None,
+        "wal_bytes": None,
         "data_dir_total_bytes": None,
         "jobs_by_status": {},
     }
@@ -961,6 +1204,16 @@ def sample_from_system(payload: dict[str, Any]) -> dict[str, Any]:
     disk = resources.get("disk") or {}
     data = disk.get("data_dir_bytes") or None
     sample = _empty_sample()
+    temperatures = resources.get("temperature_celsius") or []
+    if temperatures:
+        sample["temperature_celsius_max"] = max(
+            (
+                float(item.get("celsius"))
+                for item in temperatures
+                if item.get("celsius") is not None
+            ),
+            default=None,
+        )
     sample.update(
         {
             "cpu_utilization": resources.get("cpu_utilization"),
@@ -976,6 +1229,8 @@ def sample_from_system(payload: dict[str, Any]) -> dict[str, Any]:
         wal = data.get("wal")
         if database is not None or wal is not None:
             sample["db_wal_bytes"] = (database or 0) + (wal or 0)
+        sample["db_bytes"] = database
+        sample["wal_bytes"] = wal
         sample["data_dir_total_bytes"] = data.get("total")
     return sample
 
@@ -987,6 +1242,60 @@ async def _sleep_or_stop(stop: asyncio.Event, seconds: float) -> None:
         pass
 
 
+def sample_inference_processes(marker: str) -> dict[str, Any]:
+    """Sum RSS/PSS of live processes whose cmdline contains the run marker.
+
+    The API exposes aggregate child RSS, but not PSS and not the process count.
+    This independent read is cheap and is recorded per sample so the soak can
+    distinguish a leaked process from normal churn.
+    """
+    rss = 0
+    pss = 0
+    count = 0
+    pss_available = False
+    try:
+        entries = list(Path("/proc").iterdir())
+    except OSError:
+        return {"count": None, "rss_bytes": None, "pss_bytes": None}
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            cmdline = (
+                (entry / "cmdline")
+                .read_bytes()
+                .replace(b"\x00", b" ")
+                .decode("utf-8", errors="replace")
+            )
+        except OSError:
+            continue
+        if marker not in cmdline:
+            continue
+        count += 1
+        try:
+            status = (entry / "status").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line in status.splitlines():
+            if line.startswith("VmRSS:"):
+                rss += int(line.split()[1]) * 1024
+                break
+        try:
+            rollup = (entry / "smaps_rollup").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line in rollup.splitlines():
+            if line.startswith("Pss:"):
+                pss += int(line.split()[1]) * 1024
+                pss_available = True
+                break
+    return {
+        "count": count,
+        "rss_bytes": rss,
+        "pss_bytes": pss if pss_available else None,
+    }
+
+
 async def _collect_samples(
     client: httpx.AsyncClient,
     cfg: SoakConfig,
@@ -995,6 +1304,7 @@ async def _collect_samples(
     samples: list[dict[str, Any]],
     sink: TextIO,
     alive: Callable[[], bool],
+    marker: str,
 ) -> None:
     while not state.stop.is_set():
         sample = _empty_sample()
@@ -1002,6 +1312,16 @@ async def _collect_samples(
             response = await client.get("/api/v1/system")
             response.raise_for_status()
             sample = sample_from_system(response.json())
+            inference = sample_inference_processes(marker)
+            sample["inference_processes"] = inference["count"]
+            if inference["count"]:
+                sample["inference_pss_bytes"] = inference["pss_bytes"]
+                if inference["rss_bytes"] is not None:
+                    sample["inference_rss_bytes"] = inference["rss_bytes"]
+            else:
+                # No live inference process: keep the API's null + reason
+                # semantics instead of writing a misleading 0.
+                sample["inference_pss_bytes"] = None
             metrics = await client.get("/metrics")
             if metrics.status_code == 200:
                 parsed = parse_prometheus_samples(metrics.text)
@@ -1049,9 +1369,10 @@ async def _probe_health(
 # --------------------------------------------------------------------------- #
 
 
-def make_job_record(cfg: SoakConfig, ordinal: int) -> dict[str, Any]:
+def make_job_record(cfg: SoakConfig, ordinal: int, audio_name: str | None = None) -> dict[str, Any]:
     """One ``results.jsonl`` line before the job runs; failures stay first-class."""
     return {
+        "audio_name": audio_name or cfg.audio.name,
         "experiment_id": cfg.experiment_id,
         "run_id": cfg.run_id,
         "scenario": "soak",
@@ -1096,6 +1417,7 @@ async def _run_one_job(
     cfg: SoakConfig,
     *,
     record: dict[str, Any],
+    audio_name: str,
     audio_bytes: bytes,
     audio_seconds: float,
     state: LoadState,
@@ -1103,7 +1425,7 @@ async def _run_one_job(
 ) -> dict[str, Any]:
     started = time.perf_counter()
     try:
-        files = {"file": (cfg.audio.name, audio_bytes, "audio/wav")}
+        files = {"file": (audio_name, audio_bytes, "audio/wav")}
         data = {"language": cfg.language, "word_timestamps": "true"}
         try:
             response = await client.post("/api/v1/jobs", files=files, data=data)
@@ -1187,8 +1509,7 @@ async def _drive_load(
     cfg: SoakConfig,
     *,
     state: LoadState,
-    audio_bytes: bytes,
-    audio_seconds: float,
+    audio_variants: list[dict[str, Any]],
     alive: Callable[[], bool],
     results_sink: TextIO,
     stream: TextIO,
@@ -1230,14 +1551,18 @@ async def _drive_load(
             and (submit_now or now - last_submit >= cfg.interval_s)
         ):
             submitted += 1
-            record = make_job_record(cfg, submitted)
+            variant = audio_variants[(submitted - 1) % len(audio_variants)]
+            record = make_job_record(cfg, submitted, audio_name=variant["name"])
+            record["audio_variant"] = variant["label"]
+            record["audio_seconds"] = round(float(variant["duration_s"]), 3)
             task = asyncio.create_task(
                 _run_one_job(
                     client,
                     cfg,
                     record=record,
-                    audio_bytes=audio_bytes,
-                    audio_seconds=audio_seconds,
+                    audio_name=variant["name"],
+                    audio_bytes=variant["bytes"],
+                    audio_seconds=float(variant["duration_s"]),
                     state=state,
                     alive=alive,
                 )
@@ -1287,10 +1612,10 @@ async def _drive_load(
 async def _measure(
     cfg: SoakConfig,
     *,
-    audio_bytes: bytes,
-    audio_seconds: float,
+    audio_variants: list[dict[str, Any]],
     base_url: str,
     handle: Any,
+    marker: str,
     server_env: dict[str, str],  # noqa: ARG001 - kept for signature symmetry
     results_sink: TextIO,
     samples_sink: TextIO,
@@ -1311,14 +1636,16 @@ async def _measure(
         httpx.AsyncClient(base_url=base_url, timeout=timeout, trust_env=False) as probe_client,
     ):
         warm_state = LoadState(t0=time.perf_counter())
-        warm_record = make_job_record(cfg, 0)
+        warm_variant = audio_variants[0]
+        warm_record = make_job_record(cfg, 0, audio_name=warm_variant["name"])
         warm_record["cancel_scheduled"] = False
         await _run_one_job(
             app_client,
             cfg,
             record=warm_record,
-            audio_bytes=audio_bytes,
-            audio_seconds=audio_seconds,
+            audio_name=warm_variant["name"],
+            audio_bytes=warm_variant["bytes"],
+            audio_seconds=float(warm_variant["duration_s"]),
             state=warm_state,
             alive=alive,
         )
@@ -1338,6 +1665,7 @@ async def _measure(
                 samples=samples,
                 sink=samples_sink,
                 alive=alive,
+                marker=marker,
             )
         )
         prober = asyncio.create_task(
@@ -1348,8 +1676,7 @@ async def _measure(
                 app_client,
                 cfg,
                 state=state,
-                audio_bytes=audio_bytes,
-                audio_seconds=audio_seconds,
+                audio_variants=audio_variants,
                 alive=alive,
                 results_sink=results_sink,
                 stream=stream,
@@ -1371,8 +1698,9 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
 
 
 def _validate_inputs(cfg: SoakConfig) -> None:
-    if not cfg.audio.is_file():
-        raise SetupError(f"audio file not found: {cfg.audio}", code="audio_missing")
+    for path in cfg.audios or [cfg.audio]:
+        if not path.is_file():
+            raise SetupError(f"audio file not found: {path}", code="audio_missing")
     if cfg.duration_s <= 0:
         raise SetupError("--duration-s must be positive", code="invalid_duration")
     if cfg.concurrency < 1:
@@ -1407,16 +1735,27 @@ def run_harness(
         )
     run_dir.mkdir(parents=True, exist_ok=True)
 
-    try:
-        info = probe(cfg.audio)
-    except Exception as exc:  # noqa: BLE001 - ffprobe failures are setup errors
-        raise SetupError(
-            f"cannot probe audio {cfg.audio}: {type(exc).__name__}: {exc}",
-            code="audio_invalid",
-        ) from exc
-    audio_sha = sha256_file(cfg.audio)
-    audio_duration = info.duration_s
-    audio_bytes = cfg.audio.read_bytes()
+    audio_variants: list[dict[str, Any]] = []
+    for path in cfg.audios or [cfg.audio]:
+        try:
+            info = probe(path)
+        except Exception as exc:  # noqa: BLE001 - ffprobe failures are setup errors
+            raise SetupError(
+                f"cannot probe audio {path}: {type(exc).__name__}: {exc}",
+                code="audio_invalid",
+            ) from exc
+        audio_variants.append(
+            {
+                "label": path.stem,
+                "name": path.name,
+                "path": str(path),
+                "sha256": sha256_file(path),
+                "duration_s": info.duration_s,
+                "bytes": path.read_bytes(),
+            }
+        )
+    audio_sha = audio_variants[0]["sha256"]
+    audio_duration = float(audio_variants[0]["duration_s"])
     engine_id, engine_version = _probe_engine(cfg)
 
     tmp_parent = Path(os.environ.get("VOXMANCER_BENCH_TMP", "/tmp"))
@@ -1434,6 +1773,10 @@ def run_harness(
             server_env=server_env,
             created_at=created_at,
             argv=command,
+            audio_variants=[
+                {key: value for key, value in variant.items() if key != "bytes"}
+                for variant in audio_variants
+            ],
         ),
     )
     _write_json(
@@ -1447,6 +1790,10 @@ def run_harness(
             server_env=server_env,
             created_at=created_at,
             argv=command,
+            audio_variants=[
+                {key: value for key, value in variant.items() if key != "bytes"}
+                for variant in audio_variants
+            ],
         ),
     )
 
@@ -1459,6 +1806,7 @@ def run_harness(
     residual: list[dict[str, Any]] = []
     terminated: dict[str, Any] = {}
     inspection: dict[str, Any] | None = None
+    checkpoint: dict[str, Any] = {}
     try:
         handle = start_server(cfg, data_dir, server_env)
         if not wait_healthy(handle, cfg.port, cfg.startup_timeout_s):
@@ -1473,10 +1821,10 @@ def run_harness(
             records, samples, health_ms, abort_reason, duration_actual = asyncio.run(
                 _measure(
                     cfg,
-                    audio_bytes=audio_bytes,
-                    audio_seconds=audio_duration,
+                    audio_variants=audio_variants,
                     base_url=base_url,
                     handle=handle,
+                    marker=str(data_dir),
                     server_env=server_env,
                     results_sink=results_sink,
                     samples_sink=samples_sink,
@@ -1492,6 +1840,7 @@ def run_harness(
             terminated = terminate_residual(residual)
             time.sleep(1.0)
             residual = find_residual_processes(marker)
+        checkpoint = checkpoint_database(data_dir)
         inspection = inspect_data_dir(
             data_dir,
             retention_audio_s=cfg.retention_audio_s,
@@ -1513,6 +1862,7 @@ def run_harness(
         samples=samples,
         health_ms=health_ms,
         inspection=inspection,
+        checkpoint=checkpoint,
         residual_processes=residual,
         terminated=terminated,
         abort_reason=abort_reason,
@@ -1576,7 +1926,13 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--model", type=Path, default=None, help="path to the GGUF model")
     parser.add_argument("--model-label", default="nano")
     parser.add_argument("--quant", default="q4_k")
-    parser.add_argument("--audio", type=Path, required=True)
+    parser.add_argument(
+        "--audio",
+        type=Path,
+        action="append",
+        required=True,
+        help="audio file; repeat to cycle short/medium/long jobs",
+    )
     parser.add_argument("--language", default="es")
     parser.add_argument("--duration-s", type=_positive_float, default=600.0)
     parser.add_argument("--concurrency", type=_positive_int, default=2)
@@ -1595,6 +1951,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--fake-delay-s", type=float, default=0.0)
     parser.add_argument("--port", type=_positive_int, default=8098)
     parser.add_argument("--timeout-s", type=_positive_float, default=3600.0)
+    parser.add_argument("--engine-timeout-s", type=_positive_float, default=3600.0)
     parser.add_argument("--min-free-mib", type=_positive_float, default=DEFAULT_MIN_FREE_MIB)
     parser.add_argument("--sample-interval-s", type=_positive_float, default=2.0)
     parser.add_argument("--health-interval-s", type=_positive_float, default=1.0)
@@ -1611,7 +1968,8 @@ def _config_from_args(args: argparse.Namespace) -> SoakConfig:
     if "/" in run_id or "\\" in run_id or run_id in {".", ".."}:
         raise SetupError("--run-id must be a single directory name", code="invalid_run_id")
     return SoakConfig(
-        audio=args.audio,
+        audio=args.audio[0],
+        audios=list(args.audio),
         duration_s=args.duration_s,
         concurrency=args.concurrency,
         interval_s=args.interval_s,
@@ -1634,6 +1992,7 @@ def _config_from_args(args: argparse.Namespace) -> SoakConfig:
         fake_delay_s=args.fake_delay_s,
         port=args.port,
         timeout_s=args.timeout_s,
+        engine_timeout_s=args.engine_timeout_s,
         min_free_mib=args.min_free_mib,
         sample_interval_s=args.sample_interval_s,
         health_interval_s=args.health_interval_s,

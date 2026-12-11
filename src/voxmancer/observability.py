@@ -34,6 +34,8 @@ AVAILABILITY_KEYS: tuple[str, ...] = (
     "temperature",
     "energy",
     "inference_rss",
+    "pipeline_rss",
+    "ffmpeg_rss",
     "gpu",
 )
 
@@ -69,6 +71,8 @@ class SystemSnapshot:
     cpu_utilization: float | None = None
     process_rss_bytes: int | None = None
     inference_rss_bytes: int | None = None
+    pipeline_rss_bytes: int | None = None
+    ffmpeg_rss_bytes: int | None = None
     memory_total_bytes: int | None = None
     memory_available_bytes: int | None = None
     disk_utilization: float | None = None
@@ -190,6 +194,68 @@ def sum_status_rss(proc_root: Path, pids: Iterable[int]) -> int | None:
         total += rss
         found = True
     return total if found else None
+
+
+def _read_stat_ppid(text: str) -> int | None:
+    """Parent PID from a ``/proc/<pid>/stat`` body (comm may contain spaces)."""
+    close = text.rfind(")")
+    if close < 0:
+        return None
+    fields = text[close + 2 :].split()
+    if len(fields) < 2:
+        return None
+    try:
+        return int(fields[1])
+    except ValueError:
+        return None
+
+
+def descendant_pids(proc_root: Path, root_pid: int) -> list[int]:
+    """All transitive children of ``root_pid`` from the given ``/proc`` tree."""
+    if root_pid <= 0:
+        return []
+    parents: dict[int, int] = {}
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError:
+        return []
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            text = (entry / "stat").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        ppid = _read_stat_ppid(text)
+        if ppid is not None:
+            parents[int(entry.name)] = ppid
+    children: dict[int, list[int]] = {}
+    for pid, ppid in parents.items():
+        children.setdefault(ppid, []).append(pid)
+    found: list[int] = []
+    seen = {root_pid}
+    frontier = [root_pid]
+    while frontier:
+        current = frontier.pop()
+        for child in children.get(current, []):
+            if child not in seen:
+                seen.add(child)
+                found.append(child)
+                frontier.append(child)
+    return sorted(found)
+
+
+def process_comm(proc_root: Path, pid: int) -> str:
+    """Process name from ``comm``; empty when it cannot be read."""
+    try:
+        return (
+            (proc_root / str(pid) / "comm")
+            .read_text(encoding="utf-8", errors="replace")
+            .strip()
+            .lower()
+        )
+    except OSError:
+        return ""
 
 
 def measure_data_dir(data_dir: Path) -> DataDirBytes:
@@ -335,6 +401,7 @@ class SystemSampler:
             memory_total, memory_available = self._sample_memory()
             process_rss = self._sample_process_rss()
             inference_rss = self._sample_inference_rss()
+            pipeline_rss, ffmpeg_rss = self._sample_pipeline_rss(inference_rss)
             disk_utilization, data_dir_bytes = self._sample_disk()
             temperatures = read_temperatures(self._sys_root)
             energy = read_energy_joules(self._sys_root)
@@ -366,6 +433,12 @@ class SystemSampler:
         mark("temperature", bool(temperatures), "no_readable_sensors")
         mark("energy", energy is not None, "no_rapl_counter")
         mark("inference_rss", inference_rss is not None, "no_active_inference_process")
+        mark(
+            "pipeline_rss",
+            pipeline_rss is not None,
+            "no_child_processes",
+        )
+        mark("ffmpeg_rss", ffmpeg_rss is not None, "no_active_ffmpeg_process")
         gpu_ok = isinstance(gpu, GpuSnapshot)
         gpu_reason = (
             "gpu_provider_error"
@@ -378,6 +451,8 @@ class SystemSampler:
             cpu_utilization=cpu,
             process_rss_bytes=process_rss,
             inference_rss_bytes=inference_rss,
+            pipeline_rss_bytes=pipeline_rss,
+            ffmpeg_rss_bytes=ffmpeg_rss,
             memory_total_bytes=memory_total,
             memory_available_bytes=memory_available,
             disk_utilization=disk_utilization,
@@ -422,6 +497,25 @@ class SystemSampler:
         if not pids:
             return None
         return sum_status_rss(self._proc_root, pids)
+
+    def _sample_pipeline_rss(self, inference_rss: int | None) -> tuple[int | None, int | None]:
+        """RSS for all children and for ffmpeg/ffprobe separately (M4-R07).
+
+        ``inference_rss_bytes`` deliberately counts only registered engine
+        children. The pipeline aggregate includes short-lived helpers, which is
+        why the independent contrast used to fail: it compared the engine-only
+        claim against a tree that also held ffmpeg. Both numbers are now
+        reported instead of conflating them.
+        """
+        pids = descendant_pids(self._proc_root, os.getpid())
+        if not pids:
+            return inference_rss, None
+        pipeline = sum_status_rss(self._proc_root, pids)
+        ffmpeg_pids = [
+            pid for pid in pids if process_comm(self._proc_root, pid) in {"ffmpeg", "ffprobe"}
+        ]
+        ffmpeg = sum_status_rss(self._proc_root, ffmpeg_pids) if ffmpeg_pids else None
+        return pipeline, ffmpeg
 
     def _sample_gpu(self) -> GpuSnapshot | GpuUnavailable:
         try:

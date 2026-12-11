@@ -19,6 +19,7 @@ import signal
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 from threading import Event
 from typing import Any
@@ -59,6 +60,7 @@ class CrispAsrEngine(Transcriber):
         threads: int = 4,
         timeout_s: float = 3600.0,
         max_concurrency: int = 1,
+        on_child_start: Callable[[int], None] | None = None,
     ) -> None:
         if max_concurrency < 1:
             raise ValueError("max_concurrency must be >= 1")
@@ -85,6 +87,10 @@ class CrispAsrEngine(Transcriber):
         self.last_wall_seconds: float | None = None
         self.last_engine_seconds: float | None = None
         self.last_audio_seconds: float | None = None
+        self.last_pid: int | None = None
+        # Optional hook used by benchmarks to start a per-run process-tree
+        # sampler as soon as the child exists. It must never affect inference.
+        self.on_child_start = on_child_start
 
     # -- public API -----------------------------------------------------
 
@@ -223,6 +229,12 @@ class CrispAsrEngine(Transcriber):
             raise EngineUnavailableError(f"cannot execute {self.binary}") from exc
 
         register_process(proc.pid)
+        self.last_pid = proc.pid
+        if self.on_child_start is not None:
+            try:
+                self.on_child_start(proc.pid)
+            except Exception:  # noqa: BLE001 - an observer must never abort inference
+                pass
         deadline = time.monotonic() + timeout_s
         try:
             while proc.poll() is None:

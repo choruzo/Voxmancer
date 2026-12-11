@@ -91,7 +91,8 @@ ecosistema y conservar los avisos de licencia.
 | Audio del repo del modelo | Apache-2.0 | Clips de prueba | Aviso de licencia |
 | Set técnico sintético (eSpeak NG) | Generado localmente; herramienta GPL-3.0 | Complemento M4-E05 | Audio no redistribuido; etiquetado sintético |
 | MUSAN (previsto M4) | CC-BY-4.0 | Ruido | Atribución |
-| Common Voice (previsto M4) | CC0 | Acentos | Ninguna |
+| Common Voice 17.0 `es` | CC0-1.0 | Corpus natural leído M4-E05 | Ninguna; no se redistribuye audio en Git |
+| Bricolabs Podcast #07 | CC BY-SA 4.0 | Conversación técnica M4 (30 extractos) | Atribución y compartir igual; audio fuera de Git; no se usa como oro |
 | AMI (previsto M4) | CC-BY-4.0 | Conversaciones | Atribución |
 
 No se publican audios privados. Los clips de M1 son públicos y se referencian por hash

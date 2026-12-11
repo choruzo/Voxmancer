@@ -31,6 +31,8 @@ cerrar cada hito y cuando cambie una versión de motor, driver o modelo.
 | R-21 | Cadena de suministro de imágenes y modelos | B | A | M2–M7 |
 | R-22 | El 422 estricto rompe clientes existentes (LiteLLM) | M | M | M2 |
 | R-23 | El host de ejecución no es el host objetivo (sin GPU, 11 GiB) | A | A | M1–M4 |
+| R-24 | El RSS de inferencia de la API no mide el árbol real | M | M | M4–M7 |
+| R-25 | Corpus técnico natural sin validación humana | A | A | M4 |
 
 ## 2. Detalle
 
@@ -271,6 +273,34 @@ hardware futuro. Las cifras de RTF/RSS de M1 no representan el rendimiento objet
 **Mitigación.** Etiquetar cada resultado con el host real; no presentar M1 como
 validación del 9900X/R9700; repetir el benchmark en Fase B cuando el hardware esté
 disponible; mantener las metas de `docs/requirements.md` referidas al host objetivo.
+
+### R-24 — El RSS de inferencia de la API no mide el árbol real
+
+**Descripción.** La primera versión de `inference_rss_bytes` se comparaba contra todos
+los descendientes de la API, incluidos `ffmpeg`/`ffprobe` transitorios, y fallaba en
+7–49 %. Se separó en `inference_rss_bytes` (motor), `pipeline_rss_bytes`
+(descendientes), `ffmpeg_rss_bytes` y `process_rss_bytes` (API); el observador compara
+el mismo conjunto y descarta ventanas con transición >5 %.
+
+**Señal.** Volver a mezclar conjuntos o presentar `ffmpeg` no disponible como 0.
+
+**Mitigación.** Mantener la comparación por conjunto; usar el muestreador por
+ejecución de M4-R02 para benchmarks; `ffmpeg` se reporta `unavailable` si su vida es
+menor que la ventana. Resultado actual: 13/13 métricas de tolerancia pasan.
+
+### R-25 — Corpus técnico natural sin validación humana
+
+**Descripción.** El corpus natural de 60 clips CC0 tiene referencias humanas de Common
+Voice, pero Voxmancer no las ha re-escuchado. Además son frases de 4–14 s, no
+conversación espontánea IT de 20–60 s.
+
+**Señal.** Presentar WER/`term_recall` de ese corpus como calidad oficial o cerrar
+Q-14 sin revisión.
+
+**Mitigación.** Etiquetar `pending_human_validation`; no usarlo como oro; validación del
+propietario con `tools/datasets/review_natural_tech.py`. Se añadió un conjunto de
+conversación real (30 extractos, CC BY-SA 4.0) pero sus referencias son borradores de
+ASR (`pending_human_validation_model_draft`); tampoco es oro.
 
 ## 3. Revisión
 

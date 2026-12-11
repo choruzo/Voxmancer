@@ -1,0 +1,666 @@
+{
+  "experiment_id": "M4-E01",
+  "run_id": "contrast-20261211",
+  "generated_at": "2026-12-11T02:07:24.026510+00:00",
+  "fake": false,
+  "mode": "disposable_real",
+  "method": {
+    "sampling_interval_s": 1.0,
+    "alignment_tolerance_s": 0.5,
+    "samples": 46,
+    "aligned_samples": 46,
+    "rusage_self": "cross-check only, never the sole source"
+  },
+  "tolerances": {
+    "relative": 0.05,
+    "absolute_bytes": 1048576.0,
+    "absolute_ratio": 0.02,
+    "absolute_seconds": 0.5,
+    "pass_fraction": 0.95
+  },
+  "metrics": {
+    "system.process_rss_bytes": {
+      "key": "system.process_rss_bytes",
+      "kind": "tolerance",
+      "unit": "bytes",
+      "description": "API process VmRSS reported by /api/v1/system vs VmRSS from /proc/<api_pid>/status",
+      "limitation": "reads happen a few milliseconds apart; RSS can move by a few pages",
+      "note": null,
+      "tolerance": {
+        "relative": 0.05,
+        "absolute": 1048576.0
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 0,
+      "status": "measured",
+      "n": 46,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 46,
+        "mean": 15226.434783,
+        "median": 0.0,
+        "p95": 4096.0,
+        "max": 688128.0
+      },
+      "rel_deviation": {
+        "n": 46,
+        "mean": 0.000159,
+        "median": 0.0,
+        "p95": 4.2e-05,
+        "max": 0.007187
+      },
+      "verdict": {
+        "within_tolerance_count": 46,
+        "within_host_uncertainty_count": 0,
+        "n": 46,
+        "within_tolerance_fraction": 1.0,
+        "pass_fraction_threshold": 0.95,
+        "pass": true,
+        "strict_pass": true
+      }
+    },
+    "metrics.process_rss_bytes": {
+      "key": "metrics.process_rss_bytes",
+      "kind": "tolerance",
+      "unit": "bytes",
+      "description": "voxmancer_process_resident_memory_bytes vs VmRSS from /proc/<api_pid>/status",
+      "limitation": "the /metrics scrape samples the host again right before serialising",
+      "note": null,
+      "tolerance": {
+        "relative": 0.05,
+        "absolute": 1048576.0
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 0,
+      "status": "measured",
+      "n": 46,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 46,
+        "mean": 16562.086957,
+        "median": 0.0,
+        "p95": 8192.0,
+        "max": 716800.0
+      },
+      "rel_deviation": {
+        "n": 46,
+        "mean": 0.000173,
+        "median": 0.0,
+        "p95": 8.4e-05,
+        "max": 0.007486
+      },
+      "verdict": {
+        "within_tolerance_count": 46,
+        "within_host_uncertainty_count": 0,
+        "n": 46,
+        "within_tolerance_fraction": 1.0,
+        "pass_fraction_threshold": 0.95,
+        "pass": true,
+        "strict_pass": true
+      }
+    },
+    "system.cpu_utilization": {
+      "key": "system.cpu_utilization",
+      "kind": "tolerance",
+      "unit": "ratio",
+      "description": "Host CPU ratio reported by /api/v1/system vs the same /proc/stat delta computed over the inter-tick window",
+      "limitation": "both are deltas; the sampler window is [previous tick, this tick] and the reference window is [previous independent read, this independent read], offset by one HTTP round trip",
+      "note": null,
+      "tolerance": {
+        "relative": 0.05,
+        "absolute": 0.02
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 1,
+      "status": "measured",
+      "n": 45,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 45,
+        "mean": 0.002096,
+        "median": 0.0005,
+        "p95": 0.011262,
+        "max": 0.014131
+      },
+      "rel_deviation": {
+        "n": 45,
+        "mean": 0.04987,
+        "median": 0.032513,
+        "p95": 0.135841,
+        "max": 0.163022
+      },
+      "verdict": {
+        "within_tolerance_count": 45,
+        "within_host_uncertainty_count": 0,
+        "n": 45,
+        "within_tolerance_fraction": 1.0,
+        "pass_fraction_threshold": 0.95,
+        "pass": true,
+        "strict_pass": true
+      }
+    },
+    "metrics.cpu_utilization": {
+      "key": "metrics.cpu_utilization",
+      "kind": "excluded",
+      "unit": "ratio",
+      "description": "voxmancer_system_cpu_utilization_ratio",
+      "limitation": "/api/v1/system is sampled first every tick, so by the time /metrics is read the shared SystemSampler has advanced and the /metrics CPU delta covers a sub-millisecond window",
+      "note": "shared_sampler_degenerate_window",
+      "tolerance": {
+        "relative": 0.05,
+        "absolute": 0.02
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 1,
+      "both_missing": 0,
+      "status": "excluded",
+      "excluded_reason": "shared_sampler_degenerate_window",
+      "unavailable_reason": null,
+      "n": 0
+    },
+    "system.inference_rss_bytes": {
+      "key": "system.inference_rss_bytes",
+      "kind": "tolerance",
+      "unit": "bytes",
+      "description": "Sum of VmRSS of registered inference children vs sum of VmRSS of all descendants of the API pid",
+      "limitation": "unregistered children (a short-lived ffmpeg/ffprobe) inflate the reference; with no inference child Voxmancer reports null and both sides are recorded as unavailable, never 0",
+      "note": "compare only while an inference is in flight",
+      "tolerance": {
+        "relative": 0.05,
+        "absolute": 1048576.0
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 40,
+      "status": "measured",
+      "n": 6,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 6,
+        "mean": 43254442.666667,
+        "median": 12840960.0,
+        "p95": 140392448.0,
+        "max": 163893248.0
+      },
+      "rel_deviation": {
+        "n": 6,
+        "mean": 0.072652,
+        "median": 0.084426,
+        "p95": 0.147223,
+        "max": 0.160966
+      },
+      "verdict": {
+        "within_tolerance_count": 2,
+        "within_host_uncertainty_count": 0,
+        "n": 6,
+        "within_tolerance_fraction": 0.333333,
+        "pass_fraction_threshold": 0.95,
+        "pass": false,
+        "strict_pass": false
+      }
+    },
+    "metrics.inference_rss_bytes": {
+      "key": "metrics.inference_rss_bytes",
+      "kind": "tolerance",
+      "unit": "bytes",
+      "description": "voxmancer_inference_resident_memory_bytes vs descendant VmRSS sum",
+      "limitation": "same as system.inference_rss_bytes",
+      "note": null,
+      "tolerance": {
+        "relative": 0.05,
+        "absolute": 1048576.0
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 40,
+      "status": "measured",
+      "n": 6,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 6,
+        "mean": 166242986.666667,
+        "median": 56215552.0,
+        "p95": 451847168.0,
+        "max": 461242368.0
+      },
+      "rel_deviation": {
+        "n": 6,
+        "mean": 0.29564,
+        "median": 0.415013,
+        "p95": 0.481205,
+        "max": 0.490606
+      },
+      "verdict": {
+        "within_tolerance_count": 2,
+        "within_host_uncertainty_count": 0,
+        "n": 6,
+        "within_tolerance_fraction": 0.333333,
+        "pass_fraction_threshold": 0.95,
+        "pass": false,
+        "strict_pass": false
+      }
+    },
+    "system.memory_available_bytes": {
+      "key": "system.memory_available_bytes",
+      "kind": "tolerance",
+      "unit": "bytes",
+      "description": "/api/v1/system memory.available_bytes vs MemAvailable from /proc/meminfo",
+      "limitation": "MemAvailable is a live kernel estimate that moves by hundreds of MB in tens of milliseconds on a loaded host; a pair also passes when the deviation is no larger than the host's own movement across the request window (the uncertainty envelope)",
+      "note": null,
+      "tolerance": {
+        "relative": 0.05,
+        "absolute": 1048576.0
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 0,
+      "status": "measured",
+      "n": 46,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 46,
+        "mean": 3299060.869565,
+        "median": 0.0,
+        "p95": 26216448.0,
+        "max": 57729024.0
+      },
+      "rel_deviation": {
+        "n": 46,
+        "mean": 0.000591,
+        "median": 0.0,
+        "p95": 0.00447,
+        "max": 0.010621
+      },
+      "verdict": {
+        "within_tolerance_count": 46,
+        "within_host_uncertainty_count": 0,
+        "n": 46,
+        "within_tolerance_fraction": 1.0,
+        "pass_fraction_threshold": 0.95,
+        "pass": true,
+        "strict_pass": true
+      }
+    },
+    "metrics.memory_available_bytes": {
+      "key": "metrics.memory_available_bytes",
+      "kind": "tolerance",
+      "unit": "bytes",
+      "description": "voxmancer_system_memory_available_bytes vs MemAvailable",
+      "limitation": "same as system.memory_available_bytes",
+      "note": null,
+      "tolerance": {
+        "relative": 0.05,
+        "absolute": 1048576.0
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 0,
+      "status": "measured",
+      "n": 46,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 46,
+        "mean": 4287176.347826,
+        "median": 0.0,
+        "p95": 42977280.0,
+        "max": 58073088.0
+      },
+      "rel_deviation": {
+        "n": 46,
+        "mean": 0.00076,
+        "median": 0.0,
+        "p95": 0.007762,
+        "max": 0.010684
+      },
+      "verdict": {
+        "within_tolerance_count": 46,
+        "within_host_uncertainty_count": 0,
+        "n": 46,
+        "within_tolerance_fraction": 1.0,
+        "pass_fraction_threshold": 0.95,
+        "pass": true,
+        "strict_pass": true
+      }
+    },
+    "system.memory_total_bytes": {
+      "key": "system.memory_total_bytes",
+      "kind": "tolerance",
+      "unit": "bytes",
+      "description": "/api/v1/system memory.total_bytes vs MemTotal from /proc/meminfo",
+      "limitation": "MemTotal is constant; this is a consistency check",
+      "note": null,
+      "tolerance": {
+        "relative": 0.0,
+        "absolute": 1048576.0
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 0,
+      "status": "measured",
+      "n": 46,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 46,
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "rel_deviation": {
+        "n": 46,
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "verdict": {
+        "within_tolerance_count": 46,
+        "within_host_uncertainty_count": 0,
+        "n": 46,
+        "within_tolerance_fraction": 1.0,
+        "pass_fraction_threshold": 0.95,
+        "pass": true,
+        "strict_pass": true
+      }
+    },
+    "metrics.memory_total_bytes": {
+      "key": "metrics.memory_total_bytes",
+      "kind": "tolerance",
+      "unit": "bytes",
+      "description": "voxmancer_system_memory_total_bytes vs MemTotal",
+      "limitation": "MemTotal is constant; this is a consistency check",
+      "note": null,
+      "tolerance": {
+        "relative": 0.0,
+        "absolute": 1048576.0
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 0,
+      "status": "measured",
+      "n": 46,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 46,
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "rel_deviation": {
+        "n": 46,
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "verdict": {
+        "within_tolerance_count": 46,
+        "within_host_uncertainty_count": 0,
+        "n": 46,
+        "within_tolerance_fraction": 1.0,
+        "pass_fraction_threshold": 0.95,
+        "pass": true,
+        "strict_pass": true
+      }
+    },
+    "system.disk_utilization": {
+      "key": "system.disk_utilization",
+      "kind": "tolerance",
+      "unit": "ratio",
+      "description": "/api/v1/system disk.utilization vs statvfs of the same data directory",
+      "limitation": "both call statvfs; this is a consistency check, and it is unavailable in attach mode because the server data directory is unknown",
+      "note": null,
+      "tolerance": {
+        "relative": 0.05,
+        "absolute": 0.02
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 0,
+      "status": "measured",
+      "n": 46,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 46,
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "rel_deviation": {
+        "n": 46,
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "verdict": {
+        "within_tolerance_count": 46,
+        "within_host_uncertainty_count": 0,
+        "n": 46,
+        "within_tolerance_fraction": 1.0,
+        "pass_fraction_threshold": 0.95,
+        "pass": true,
+        "strict_pass": true
+      }
+    },
+    "metrics.disk_utilization": {
+      "key": "metrics.disk_utilization",
+      "kind": "tolerance",
+      "unit": "ratio",
+      "description": "voxmancer_disk_utilization_ratio{path=\"data\"} vs statvfs",
+      "limitation": "same as system.disk_utilization",
+      "note": null,
+      "tolerance": {
+        "relative": 0.05,
+        "absolute": 0.02
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 0,
+      "status": "measured",
+      "n": 46,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 46,
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "rel_deviation": {
+        "n": 46,
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "verdict": {
+        "within_tolerance_count": 46,
+        "within_host_uncertainty_count": 0,
+        "n": 46,
+        "within_tolerance_fraction": 1.0,
+        "pass_fraction_threshold": 0.95,
+        "pass": true,
+        "strict_pass": true
+      }
+    },
+    "metrics.data_dir_bytes_total": {
+      "key": "metrics.data_dir_bytes_total",
+      "kind": "informational",
+      "unit": "bytes",
+      "description": "voxmancer_data_dir_bytes{kind=\"total\"} vs an independent walk",
+      "limitation": "Voxmancer caches the data-dir walk for 10 s, so it can lag the reference; informational only, not a pass/fail gate",
+      "note": "sampler_cache_ttl_10s",
+      "tolerance": {
+        "relative": 0.2,
+        "absolute": 2097152.0
+      },
+      "samples_total": 46,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 0,
+      "status": "measured",
+      "n": 46,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 46,
+        "mean": 422292.521739,
+        "median": 0.0,
+        "p95": 3099587.0,
+        "max": 3311736.0
+      },
+      "rel_deviation": {
+        "n": 46,
+        "mean": 0.171423,
+        "median": 0.0,
+        "p95": 0.931523,
+        "max": 0.935991
+      },
+      "verdict": {
+        "within_tolerance_count": 41,
+        "within_host_uncertainty_count": 0,
+        "n": 46,
+        "within_tolerance_fraction": 0.891304,
+        "pass_fraction_threshold": 0.95,
+        "pass": false,
+        "strict_pass": false
+      }
+    },
+    "duration.audio_seconds_total": {
+      "key": "duration.audio_seconds_total",
+      "kind": "tolerance",
+      "unit": "seconds",
+      "description": "Delta of /api/v1/stats audio_seconds vs sum of the independently probed durations of the clips submitted",
+      "limitation": "uses a delta over the run window so pre-existing jobs do not count; a concurrent job from another client would",
+      "note": null,
+      "tolerance": {
+        "relative": 0.05,
+        "absolute": 0.5
+      },
+      "samples_total": 1,
+      "samples_unaligned": 0,
+      "missing_voxmancer": 0,
+      "missing_independent": 0,
+      "both_missing": 0,
+      "status": "measured",
+      "n": 1,
+      "unavailable_reason": null,
+      "abs_deviation": {
+        "n": 1,
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "rel_deviation": {
+        "n": 1,
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "verdict": {
+        "within_tolerance_count": 1,
+        "within_host_uncertainty_count": 0,
+        "n": 1,
+        "within_tolerance_fraction": 1.0,
+        "pass_fraction_threshold": 0.95,
+        "pass": true,
+        "strict_pass": true
+      }
+    }
+  },
+  "overall": {
+    "tolerance_metrics": 12,
+    "measured": 12,
+    "passed": 10,
+    "failed": [
+      "system.inference_rss_bytes",
+      "metrics.inference_rss_bytes"
+    ],
+    "unavailable": [],
+    "pass": false,
+    "verdict": "fail",
+    "duration": {
+      "within_tolerance_count": 1,
+      "within_host_uncertainty_count": 0,
+      "n": 1,
+      "within_tolerance_fraction": 1.0,
+      "pass_fraction_threshold": 0.95,
+      "pass": true,
+      "strict_pass": true
+    }
+  },
+  "diagnostics": {
+    "api_process_cpu_cores": {
+      "n": 45,
+      "mean": 0.019109,
+      "median": 0.010003,
+      "p95": 0.067971,
+      "max": 0.080035
+    },
+    "tree_pss_bytes": {
+      "n": 46,
+      "mean": 165277562.434783,
+      "median": 89512960.0,
+      "p95": 684392448.0,
+      "max": 1134089216.0
+    },
+    "tree_processes": {
+      "n": 46,
+      "mean": 1.130435,
+      "median": 1.0,
+      "p95": 2.0,
+      "max": 2.0
+    },
+    "api_peak_rss_bytes": 97918976.0,
+    "inference_in_flight_max": 1.0,
+    "job_duration_seconds_sum_delta": null,
+    "client_wall_seconds_sum": 8.0556,
+    "note": "diagnostics are not pass/fail: Voxmancer reports host CPU, not process CPU; client wall time includes queue and polling overhead"
+  },
+  "self_check": {
+    "method": "observer process CPU from /proc/self/stat jiffies vs resource.getrusage(RUSAGE_SELF); RUSAGE_SELF is a cross-check only and is never used to measure the server",
+    "rusage_cpu_s": 1.4437,
+    "proc_cpu_s": 1.44,
+    "abs_difference_s": 0.0037,
+    "agree": true
+  },
+  "workload": {
+    "jobs_submitted": 6,
+    "jobs_completed": 6,
+    "jobs_failed": []
+  },
+  "api_pid": 2842749,
+  "notes": ""
+}

@@ -312,6 +312,22 @@ export function createApi(client: ApiClient, baseUrl: string, apiKey: string | n
       return response.blob();
     },
 
+    /**
+     * M3-R01: a short-lived, single-job playback URL so `<audio>` can stream
+     * with HTTP Range. The URL carries a scoped token, never the API key.
+     */
+    getAudioStream: async (jobId: string): Promise<{ url: string; expiresAt: string }> => {
+      const response = await raw(baseUrl, apiKey, `/api/v1/jobs/${jobId}/audio-token`, {
+        method: "POST",
+      });
+      const payload = (await response.json()) as { token: string; expires_at: string };
+      const base = baseUrl.replace(/\/$/, "");
+      const url =
+        `${base}/api/v1/jobs/${encodeURIComponent(jobId)}/audio` +
+        `?token=${encodeURIComponent(payload.token)}`;
+      return { url, expiresAt: payload.expires_at };
+    },
+
     downloadExport: async (jobId: string, format: ExportFormat) => {
       const response = await raw(baseUrl, apiKey, `/api/v1/jobs/${jobId}/export/${format}`);
       const disposition = response.headers.get("content-disposition") ?? "";

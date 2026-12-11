@@ -1,0 +1,178 @@
+{
+  "generated_at": "2026-12-10T23:00:00Z",
+  "purpose": "M4-A model acquisition record: provenance, licence, revision, size and SHA-256. Weights are stored outside the repository and are never committed.",
+  "storage_root": "<models>",
+  "host": {
+    "ram_gib": 11,
+    "cpu": "AMD Ryzen 7 7730U (8C/16T, AVX2)",
+    "disk_free_gib_at_download": 119
+  },
+  "models": [
+    {
+      "id": "cohere-nano-q4_k",
+      "label": "nano",
+      "family": "Cohere Transcribe 2.0 Nano",
+      "quant": "q4_k",
+      "format": "gguf",
+      "runtime": "crispasr-cli",
+      "repo": "cstr/cohere-transcribe-2.0-nano-GGUF",
+      "revision": "e6ea048e799a67d0d41085ccb48d72f34a6aaecb",
+      "file": "cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+      "size_bytes": 283641920,
+      "sha256": "8371a9b6f043166d2775094de78bf070f949959abb5739be247c5300b8deb3b6",
+      "license": "Apache-2.0",
+      "license_source": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano",
+      "status": "available",
+      "purpose": "S2 quantisation contrast"
+    },
+    {
+      "id": "cohere-nano-q8_0",
+      "label": "nano",
+      "family": "Cohere Transcribe 2.0 Nano",
+      "quant": "q8_0",
+      "format": "gguf",
+      "runtime": "crispasr-cli",
+      "repo": "cstr/cohere-transcribe-2.0-nano-GGUF",
+      "revision": "e6ea048e799a67d0d41085ccb48d72f34a6aaecb",
+      "file": "cohere-nano/cohere-transcribe-2-nano-q8_0.gguf",
+      "size_bytes": 504498240,
+      "sha256": "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037",
+      "license": "Apache-2.0",
+      "license_source": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano",
+      "status": "available",
+      "purpose": "S1 quality reference"
+    },
+    {
+      "id": "cohere-nano-f16",
+      "label": "nano",
+      "family": "Cohere Transcribe 2.0 Nano",
+      "quant": "f16",
+      "format": "gguf",
+      "runtime": "crispasr-cli",
+      "repo": "cstr/cohere-transcribe-2.0-nano-GGUF",
+      "revision": "e6ea048e799a67d0d41085ccb48d72f34a6aaecb",
+      "file": "cohere-nano/cohere-transcribe-2-nano-f16.gguf",
+      "size_bytes": 918603776,
+      "sha256": "c3dca05556a881d37d9af2aeeb0b0fe90b2c11be9fda668369522524887f824c",
+      "license": "Apache-2.0",
+      "license_source": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano",
+      "status": "available",
+      "purpose": "S10 maximum-parity contrast"
+    },
+    {
+      "id": "cohere-2b-q4_k",
+      "label": "cohere-2.0",
+      "family": "Cohere Transcribe 2.0 (2B)",
+      "quant": "q4_k",
+      "format": "gguf",
+      "runtime": "crispasr-cli",
+      "repo": "cstr/cohere-transcribe-2.0-GGUF",
+      "revision": "22225efed010d41d55c7b6e188111088fab07be4",
+      "file": "cohere-2b/cohere-transcribe-2-q4_k.gguf",
+      "size_bytes": 1251917792,
+      "sha256": "1d20179c4e6a1025b88be8b688e0fd3889064d81e78ba035c5dc9d1e1a722960",
+      "license": "Apache-2.0",
+      "license_source": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0",
+      "status": "available",
+      "purpose": "S11 2B low-memory"
+    },
+    {
+      "id": "cohere-2b-q8_0",
+      "label": "cohere-2.0",
+      "family": "Cohere Transcribe 2.0 (2B)",
+      "quant": "q8_0",
+      "format": "gguf",
+      "runtime": "crispasr-cli",
+      "repo": "cstr/cohere-transcribe-2.0-GGUF",
+      "revision": "22225efed010d41d55c7b6e188111088fab07be4",
+      "file": "cohere-2b/cohere-transcribe-2-q8_0.gguf",
+      "size_bytes": 2313732064,
+      "sha256": "4f9e7fa9b5af1f4f993d6984f2218ffa38502a8578dc821f99aecefbea561820",
+      "license": "Apache-2.0",
+      "license_source": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0",
+      "status": "available",
+      "purpose": "S5 2B quality reference"
+    },
+    {
+      "id": "cohere-2b-f16",
+      "label": "cohere-2.0",
+      "family": "Cohere Transcribe 2.0 (2B)",
+      "quant": "f16",
+      "format": "gguf",
+      "runtime": "crispasr-cli",
+      "repo": "cstr/cohere-transcribe-2.0-GGUF",
+      "revision": "22225efed010d41d55c7b6e188111088fab07be4",
+      "file": "cohere-transcribe-2-f16.gguf",
+      "size_bytes": 4304633760,
+      "sha256": null,
+      "license": "Apache-2.0",
+      "license_source": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0",
+      "status": "not_downloaded",
+      "reason": "Weights alone are 4.30 GB. MemAvailable at test time was 3.8-4.1 GiB and a 1 GiB safety floor is required; measured RSS overhead of the same family is 1.8x-2.0x the weights (2B Q4_K: 1.25 GB -> 2.37 GiB; 2B Q8_0: 2.31 GB -> 4.35 GiB), so the estimated footprint exceeds the host.",
+      "purpose": "S12 2B F16 was not viable on this host"
+    },
+    {
+      "id": "whisper-turbo-safetensors",
+      "label": "whisper-large-v3-turbo",
+      "family": "Whisper large-v3-turbo",
+      "quant": "fp16",
+      "format": "safetensors",
+      "runtime": "transformers (not viable on this host)",
+      "repo": "openai/whisper-large-v3-turbo",
+      "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+      "file": "whisper-turbo/model.safetensors",
+      "size_bytes": 1617824864,
+      "sha256": "542566a422ae4f3fd23f1ba11add198fca01bbf82e66e6a2857b3f608b1eb9d1",
+      "license": "MIT",
+      "license_source": "https://huggingface.co/openai/whisper-large-v3-turbo",
+      "status": "available_runtime_not_viable",
+      "reason": "The Transformers pipeline in bf16 takes ~70 s for a 6.2 s clip on this CPU and the memory guard tripped at the 1 GiB floor during the first call (see cold_probe aborted_memory). It is recorded as non-viable, not as a result.",
+      "purpose": "S9 reference; not measured"
+    },
+    {
+      "id": "whisper-turbo-ctranslate2",
+      "label": "whisper-large-v3-turbo",
+      "family": "Whisper large-v3-turbo (CTranslate2 conversion)",
+      "quant": "float16 weights loaded as int8",
+      "format": "ctranslate2",
+      "runtime": "faster-whisper 1.2.1 / ctranslate2 4.9.2",
+      "repo": "dropbox-dash/faster-whisper-large-v3-turbo (formerly mobiuslabsgmbh)",
+      "revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+      "file": "~/.cache/huggingface/hub/models--mobiuslabsgmbh--faster-whisper-large-v3-turbo/snapshots/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/model.bin",
+      "size_bytes": 1617884929,
+      "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+      "license": "MIT",
+      "license_source": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo",
+      "status": "available",
+      "purpose": "S13 Whisper deployment baseline"
+    }
+  ],
+  "runtimes": {
+    "crispasr": {
+      "path": "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+      "version": "0.8.57 (328e046a)",
+      "sha256": "4d29d4c23777ac9de64f2e122a1b575cb0ffb9eff224029f23d7cc3cb5d05f3b"
+    },
+    "python_project": {
+      "path": ".venv/bin/python",
+      "version": "3.11.15"
+    },
+    "python_reference": {
+      "path": ".venv-reference/bin/python",
+      "version": "3.11.15",
+      "torch": "2.15.0+cpu",
+      "transformers": "5.27.0"
+    },
+    "python_faster_whisper": {
+      "path": ".venv-fw/bin/python",
+      "version": "3.11.15",
+      "faster_whisper": "1.2.1",
+      "ctranslate2": "4.9.2"
+    }
+  },
+  "notes": [
+    "Weights were downloaded with curl -L on 2026-12-10 after checking disk space (119 GiB free).",
+    "The Nano Q4_K and Q8_0 GGUF files were moved from the tmpfs /tmp to disk before M4 measurements, preserving their SHA-256, to free RAM.",
+    "No model file is tracked by git; .gitignore excludes models, *.gguf and *.safetensors."
+  ]
+}

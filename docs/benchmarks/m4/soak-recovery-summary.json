@@ -1,0 +1,51 @@
+{
+  "experiment_id": "M4-E09",
+  "run_id": "recovery-20261211",
+  "scenario": "crash_restart_recovery",
+  "fake": false,
+  "created_at": "2026-12-11T02:07:40Z",
+  "audio": {
+    "name": "long.wav",
+    "sha256": "5a0bd1d3021380822501897e693018a93e4f8ced3a993e75b788a9b3f279eb6f",
+    "duration_s": 61.36525
+  },
+  "checks": {
+    "restart_healthy": true,
+    "recovered_terminal": true,
+    "fresh_job_terminal": true,
+    "fresh_job_completed": true,
+    "integrity_ok": true,
+    "wal_after_checkpoint_bounded": true,
+    "no_residual_processes": true
+  },
+  "jobs": {
+    "before_crash": {
+      "a2faa1a25e8949c98da734ac6a526a06": "preprocessing",
+      "6e4a918a32ec4e8c9b51019b9715467f": "preprocessing"
+    },
+    "after_restart": {
+      "a2faa1a25e8949c98da734ac6a526a06": "failed",
+      "6e4a918a32ec4e8c9b51019b9715467f": "failed"
+    },
+    "fresh": "completed"
+  },
+  "orphans": {
+    "found": 2,
+    "terminated": {
+      "sigterm": [
+        2843765,
+        2843784
+      ],
+      "sigkill": []
+    },
+    "remaining": 0
+  },
+  "database": {
+    "available": true,
+    "integrity": "ok",
+    "db_bytes": 126976,
+    "wal_bytes_after_checkpoint": 0
+  },
+  "residual_after": [],
+  "passed": true
+}

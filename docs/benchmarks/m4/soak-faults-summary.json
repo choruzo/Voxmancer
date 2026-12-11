@@ -1,0 +1,376 @@
+{
+  "experiment_id": "M4-E09",
+  "run_id": "soak-faults2-20261211",
+  "scenario": "soak",
+  "generated_at": "2026-12-11T02:17:24.199969+00:00",
+  "fake": false,
+  "engine": {
+    "id": "crispasr-cli",
+    "version": "0.8.57",
+    "threads": 4,
+    "concurrency": 2
+  },
+  "audio": {
+    "name": "short.wav",
+    "sha256": "554fbf7058a78e6af661b674082f9d3bdd618ee2a880577e068b6add7c9a9255",
+    "duration_s": 6.24
+  },
+  "duration_s_requested": 240.0,
+  "duration_s_actual": 240.404,
+  "throughput_audio_s_per_wall_s": 5.113,
+  "concurrency": 2,
+  "interval_s": 2.0,
+  "cancel_every": 10,
+  "cancel_delay_s": 0.5,
+  "jobs": {
+    "submitted": 332,
+    "attempted": 332,
+    "completed": 197,
+    "cancelled": 34,
+    "failed": 101,
+    "cancel_scheduled": 33,
+    "failure_codes": {
+      "engine_error": 67,
+      "engine_timeout": 34
+    }
+  },
+  "health_ms": {
+    "n": 239,
+    "p50": 1.954,
+    "p95": 6.918,
+    "p99": 83.923
+  },
+  "resources": {
+    "api_rss_bytes": {
+      "n": 116,
+      "first": 97816576.0,
+      "last": 102137856.0,
+      "min": 97816576.0,
+      "max": 102137856.0
+    },
+    "inference_rss_bytes": {
+      "n": 116,
+      "first": 0.0,
+      "last": 417595392.0,
+      "min": 0.0,
+      "max": 880041984.0
+    },
+    "inference_pss_bytes": {
+      "n": 105,
+      "first": 1287168.0,
+      "last": 425101312.0,
+      "min": 1073152.0,
+      "max": 871871488.0
+    },
+    "inference_processes": {
+      "n": 116,
+      "first": 0.0,
+      "last": 1.0,
+      "min": 0.0,
+      "max": 2.0
+    },
+    "memory_available_bytes": {
+      "n": 116,
+      "first": 5845065728.0,
+      "last": 5622210560.0,
+      "min": 5041856512.0,
+      "max": 5912027136.0
+    },
+    "temperature_celsius_max": {
+      "n": 116,
+      "first": 68.0,
+      "last": 68.0,
+      "min": 66.0,
+      "max": 68.0
+    },
+    "cpu_utilization": {
+      "n": 115,
+      "first": 0.4288826641767818,
+      "last": 0.28324591175563096,
+      "min": 0.21314003701418882,
+      "max": 0.5328376703841388
+    },
+    "queue_depth": {
+      "n": 116,
+      "first": 0.0,
+      "last": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "inference_in_flight": {
+      "n": 116,
+      "first": 0.0,
+      "last": 1.0,
+      "min": 0.0,
+      "max": 2.0
+    },
+    "db_wal_bytes": {
+      "n": 116,
+      "first": 346088.0,
+      "last": 5066352.0,
+      "min": 346088.0,
+      "max": 5066352.0
+    },
+    "db_bytes": {
+      "n": 116,
+      "first": 4096.0,
+      "last": 921600.0,
+      "min": 4096.0,
+      "max": 921600.0
+    },
+    "wal_bytes": {
+      "n": 116,
+      "first": 341992.0,
+      "last": 4144752.0,
+      "min": 341992.0,
+      "max": 4144752.0
+    },
+    "data_dir_total_bytes": {
+      "n": 116,
+      "first": 778432.0,
+      "last": 30668204.0,
+      "min": 778432.0,
+      "max": 30668204.0
+    }
+  },
+  "slopes_per_minute": {
+    "api_rss_bytes": 612679.707,
+    "inference_rss_bytes": 14622702.362,
+    "db_wal_bytes": 571938.456,
+    "db_bytes": 229631.845,
+    "wal_bytes": 342306.611,
+    "data_dir_total_bytes": 3857120.4
+  },
+  "database": {
+    "database_path_name": "voxmancer.db",
+    "available": true,
+    "db_bytes_before": 966656,
+    "wal_bytes_before": 0,
+    "integrity_ok": true,
+    "integrity_result": "ok",
+    "freelist_pages": 0,
+    "page_count": 236,
+    "page_size_bytes": 4096,
+    "recoverable_bytes": 0,
+    "error": null,
+    "db_bytes_after": 966656,
+    "wal_bytes_after": 0
+  },
+  "retention": {
+    "audio_s": 30,
+    "artifact_s": 30,
+    "sweep_s": 30,
+    "effective_sweep_s": 30,
+    "database_bytes": 966656,
+    "wal_bytes": 0,
+    "shm_bytes": 0,
+    "dirs": {
+      "audio": {
+        "count": 43,
+        "bytes": 8589594,
+        "stale_count": 0,
+        "stale_bytes": 0,
+        "pending_sweep_count": 4,
+        "pending_sweep_bytes": 799032,
+        "within_ttl_count": 39,
+        "within_ttl_bytes": 7790562
+      },
+      "artifacts": {
+        "count": 0,
+        "bytes": 0,
+        "stale_count": 0,
+        "stale_bytes": 0,
+        "pending_sweep_count": 0,
+        "pending_sweep_bytes": 0,
+        "within_ttl_count": 0,
+        "within_ttl_bytes": 0
+      },
+      "work": {
+        "count": 23,
+        "bytes": 4594434,
+        "stale_count": 0,
+        "stale_bytes": 0,
+        "pending_sweep_count": 1,
+        "pending_sweep_bytes": 199758,
+        "within_ttl_count": 22,
+        "within_ttl_bytes": 4394676
+      },
+      "tmp": {
+        "count": 0,
+        "bytes": 0,
+        "stale_count": 0,
+        "stale_bytes": 0,
+        "pending_sweep_count": 0,
+        "pending_sweep_bytes": 0,
+        "within_ttl_count": 0,
+        "within_ttl_bytes": 0
+      }
+    },
+    "stale_files": {
+      "count": 0,
+      "bytes": 0
+    },
+    "pending_sweep_files": {
+      "count": 5,
+      "bytes": 998790
+    },
+    "within_ttl_files": {
+      "count": 61,
+      "bytes": 12185238
+    }
+  },
+  "residual": {
+    "processes": [],
+    "terminated": {}
+  },
+  "abort_reason": null,
+  "stable": false,
+  "stability": {
+    "stable": false,
+    "checks": [
+      {
+        "name": "api_rss_growth",
+        "passed": true,
+        "evaluated": true,
+        "growth_bytes": 4321280.0,
+        "limit_bytes": 9781657.6,
+        "growth_ratio": 0.0442,
+        "detail": "API RSS grew 4321280 B from 97816576 B; limit is 10% of the first value"
+      },
+      {
+        "name": "db_wal_growth_legacy",
+        "passed": true,
+        "evaluated": true,
+        "required": false,
+        "growth_bytes": 4720264.0,
+        "limit_bytes": 5242880,
+        "wal_peak_churn_bytes": 3802760.0,
+        "detail": "Legacy informational cap: DB+WAL grew 4720264 B; cap 5242880 B. Not part of the revised verdict."
+      },
+      {
+        "name": "db_growth_per_job",
+        "passed": true,
+        "evaluated": true,
+        "required": true,
+        "db_first_bytes": 4096.0,
+        "db_last_bytes": 921600.0,
+        "db_growth_bytes": 917504.0,
+        "completed_jobs": 197,
+        "growth_per_job_bytes": 4657.4,
+        "limit_bytes_per_job": 16384,
+        "detail": "database grew 917504 B over 197 completed job(s) = 4657 B/job; limit 16384 B/job"
+      },
+      {
+        "name": "wal_after_checkpoint",
+        "passed": true,
+        "evaluated": true,
+        "required": true,
+        "wal_after_checkpoint_bytes": 0.0,
+        "limit_bytes": 4194304,
+        "detail": "WAL is 0 B after TRUNCATE checkpoint; limit 4194304 B"
+      },
+      {
+        "name": "wal_growth_informational",
+        "passed": true,
+        "evaluated": true,
+        "required": false,
+        "wal_first_bytes": 341992.0,
+        "wal_last_bytes": 4144752.0,
+        "wal_growth_bytes": 3802760.0,
+        "detail": "WAL growth is recoverable via checkpoint; reported, not failed"
+      },
+      {
+        "name": "database_integrity",
+        "passed": true,
+        "evaluated": true,
+        "required": true,
+        "integrity_ok": true,
+        "detail": "PRAGMA integrity_check passed"
+      },
+      {
+        "name": "retention_policy",
+        "passed": true,
+        "evaluated": true,
+        "required": true,
+        "retention_ok": true,
+        "detail": "retention files within policy"
+      },
+      {
+        "name": "residual_processes",
+        "passed": true,
+        "evaluated": true,
+        "count": 0,
+        "detail": "0 residual crispasr process(es) after shutdown"
+      },
+      {
+        "name": "leftover_files",
+        "passed": true,
+        "evaluated": true,
+        "stale_files": 0,
+        "pending_sweep_files": 5,
+        "within_ttl_files": 61,
+        "within_ttl_bytes": 12185238,
+        "detail": "0 file(s) older than TTL + one sweep window; 5 pending the next sweep and 61 within TTL are reported only"
+      },
+      {
+        "name": "service_health",
+        "passed": true,
+        "evaluated": true,
+        "abort_reason": null,
+        "detail": "run finished without abort"
+      },
+      {
+        "name": "job_failures",
+        "passed": false,
+        "evaluated": true,
+        "failed_jobs": 101,
+        "detail": "101 failed job(s); stable requires zero"
+      },
+      {
+        "name": "health_responsiveness",
+        "passed": true,
+        "evaluated": true,
+        "health_p95_ms": 6.918,
+        "limit_ms": 1000.0,
+        "detail": "health p95 6.918 ms; limit 1000 ms"
+      }
+    ],
+    "thresholds": {
+      "api_rss_growth_ratio": 0.1,
+      "db_wal_growth_bytes": 5242880,
+      "db_growth_per_job_bytes": 16384,
+      "wal_after_checkpoint_bytes": 4194304
+    },
+    "rule": "revised M4-R03: database growth is bounded per completed job, WAL must shrink after a TRUNCATE checkpoint, and DB integrity plus retention must hold. The legacy DB+WAL cap is reported but does not decide stability."
+  },
+  "server_env": {
+    "VOXMANCER_DATA_DIR": "<tmp>/voxmancer-m4-soak-sjjj65me",
+    "VOXMANCER_HOST": "127.0.0.1",
+    "VOXMANCER_PORT": "8132",
+    "VOXMANCER_AUTH_REQUIRED": "false",
+    "VOXMANCER_TEST_MODE": "true",
+    "VOXMANCER_LOG_LEVEL": "warning",
+    "VOXMANCER_MAX_CONCURRENT_JOBS": "2",
+    "VOXMANCER_MAX_PENDING_JOBS": "8",
+    "VOXMANCER_ENGINE": "crispasr-cli",
+    "VOXMANCER_CRISPASR_BIN": "<dataset>/fault/faulty-crispasr",
+    "VOXMANCER_CRISPASR_MODEL": "<models>/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf",
+    "VOXMANCER_CRISPASR_THREADS": "4",
+    "VOXMANCER_CRISPASR_MAX_CONCURRENCY": "2",
+    "VOXMANCER_CRISPASR_TIMEOUT_S": "3.0",
+    "VOXMANCER_INFERENCE_TIMEOUT_S": "3.0",
+    "VOXMANCER_RETENTION_AUDIO_S": "30",
+    "VOXMANCER_RETENTION_ARTIFACT_S": "30",
+    "VOXMANCER_RETENTION_SWEEP_S": "30"
+  },
+  "loadavg_end": [
+    7.572265625,
+    6.52880859375,
+    6.73876953125
+  ],
+  "limitations": [
+    "Preliminary: ran 240 s; the protocol default soak is 7200 s (2 h). This is not 2 h evidence.",
+    "The retention sweeper clamps its interval to at least 30 s regardless of VOXMANCER_RETENTION_SWEEP_S."
+  ],
+  "notes": ""
+}

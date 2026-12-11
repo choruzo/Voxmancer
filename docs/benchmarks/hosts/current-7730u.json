@@ -1,0 +1,79 @@
+{
+  "host_id": "current-7730u",
+  "captured_at": "2026-12-11T08:43:50Z",
+  "cpu": {
+    "model": "AMD Ryzen 7 7730U with Radeon Graphics",
+    "logical_cpus": 16,
+    "flags_of_interest": {
+      "avx2": true,
+      "avx512f": false,
+      "avx512_bf16": false,
+      "avx512_vnni": false,
+      "amx_tile": false,
+      "fma": true
+    },
+    "lscpu_json": {
+      "available": true,
+      "returncode": 0,
+      "stdout_tail": "      },{\n         \"field\": \"Vulnerabilidad Tsa:\",\n         \"data\": \"Mitigation; Clear CPU buffers\"\n      },{\n         \"field\": \"Vulnerabilidad Tsx async abort:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerabilidad Vmscape:\",\n         \"data\": \"Mitigation; IBPB before exit to userspace\"\n      }\n   ]\n}",
+      "stderr_tail": ""
+    }
+  },
+  "memory": {
+    "total_bytes": 11885109248,
+    "available_bytes": 4404621312,
+    "swap_total_bytes": 4294963200
+  },
+  "os": {
+    "name": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-48-generic",
+    "python": "3.11.15"
+  },
+  "repo_commit": "9fea55f092db81db439468aeea3ef294eef0e230",
+  "tools": {
+    "ffmpeg": {
+      "available": true,
+      "version": "ffmpeg version 8.0.1-3ubuntu2 Copyright (c) 2000-2025 the FFmpeg developers"
+    },
+    "ffprobe": {
+      "available": true,
+      "version": "ffprobe version 8.0.1-3ubuntu2 Copyright (c) 2007-2025 the FFmpeg developers"
+    }
+  },
+  "gpu": {
+    "voxmancer_provider": {
+      "available": true,
+      "vendor": "amd",
+      "device": 0,
+      "memory_total_bytes": null,
+      "source": null
+    },
+    "rocminfo": {
+      "available": false,
+      "reason": "not_installed"
+    },
+    "vulkaninfo": {
+      "available": true,
+      "returncode": 0,
+      "stdout_tail": "\tapiVersion         = 1.4.354\n\tdriverVersion      = 26.2.4\n\tvendorID           = 0x10005\n\tdeviceID           = 0x0000\n\tdeviceType         = PHYSICAL_DEVICE_TYPE_CPU\n\tdeviceName         = llvmpipe (LLVM 22.1.2, 256 bits)\n\tdriverID           = DRIVER_ID_MESA_LLVMPIPE\n\tdriverName         = llvmpipe\n\tdriverInfo         = Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)\n\tconformanceVersion = 1.3.1.1\n\tdeviceUUID         = 6d657361-3236-2e32-2e34-2d3175627500\n\tdriverUUID         = 6c6c766d-7069-7065-5555-494400000000",
+      "stderr_tail": "WARNING: [Loader Message] Code 0 : ICD for selected physical device does not export vkGetPhysicalDeviceDisplayPlanePropertiesKHR!\nWARNING: [Loader Message] Code 0 : ICD for selected physical device does not export vkGetPhysicalDeviceDisplayPropertiesKHR!"
+    },
+    "clinfo": {
+      "available": true,
+      "returncode": 0,
+      "stdout_tail": "#PLATFORMS                                        0\n[OCLICD/*]   CL_ICDL_NAME                                    OpenCL ICD Loader\n[OCLICD/*]   CL_ICDL_VENDOR                                  OCL Icd free software\n[OCLICD/*]   CL_ICDL_VERSION                                 2.3.4\n[OCLICD/*]   CL_ICDL_OCL_VERSION                             OpenCL 3.0",
+      "stderr_tail": ""
+    },
+    "nvidia_smi": {
+      "available": false,
+      "reason": "not_installed"
+    }
+  },
+  "gpu_acceleration_validated": false,
+  "cpu_only_asserted": true,
+  "notes": [
+    "A detected GPU is not a validated acceleration path.",
+    "Set gpu_acceleration_validated only from an M4-B run on this host.",
+    "Keep results separated by host_id; never pool CPU and GPU numbers."
+  ]
+}

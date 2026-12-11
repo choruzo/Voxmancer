@@ -191,7 +191,9 @@ auditoría de accesibilidad sin violaciones críticas.
 
 ## M4 — Observabilidad y optimización
 
-**Estado: en ejecución (M4-A CPU).** Plan: [docs/m4_plan.md](m4_plan.md).
+**Estado: M4-A con evidencia ejecutada, pendiente de revisión final; M4-B bloqueado
+por hardware.** Plan: [docs/m4_plan.md](m4_plan.md). Informe y hallazgos:
+[docs/m4_review.md](m4_review.md), [docs/benchmarks/m4.md](benchmarks/m4.md).
 
 **Objetivo:** saber qué cuesta cada transcripción y comparar motores/hardware.
 

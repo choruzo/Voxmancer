@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from voxmancer.audio.extract import extract_pcm
 from voxmancer.audio.probe import sha256_file
 from voxmancer.engines.registry import EngineRegistry
+from voxmancer.jobs.aggregates import record_terminal_job
 from voxmancer.jobs.state import (
     ACTIVE_STATUSES,
     InvalidTransition,
@@ -94,6 +95,21 @@ class JobManager:
         """Number of blocking engine/extraction threads still running."""
         with self._threads_lock:
             return len(self._threads)
+
+    def diagnostics(self) -> dict[str, int]:
+        """Sizes of the long-lived maps the memory probe watches (M4-R11).
+
+        Read under the event loop; the sets and dicts are only mutated there.
+        """
+        return {
+            "queue_depth": int(self.queue.qsize()),
+            "running_jobs": len(self._running_ids),
+            "waiting_jobs": len(self._waiting_ids),
+            "cancellation_tokens": len(self._cancellation_tokens),
+            "terminal_events": len(self._terminal_events),
+            "terminal_waiters": len(self._terminal_waiters),
+            "blocking_threads": self.active_processes,
+        }
 
     async def start(self) -> None:
         await self._recover_interrupted()
@@ -628,6 +644,15 @@ class JobManager:
             JOBS_CANCELLED.labels(engine=engine_id, model=model_id).inc()
         elif target is JobStatus.FAILED and values and values.get("error_code") == "engine_timeout":
             JOB_TIMEOUTS.labels(engine=engine_id, model=model_id).inc()
+        if target in _TERMINAL:
+            # Persist the all-time aggregate. The per-job marker makes this
+            # safe to replay; a failure here must never undo the transition,
+            # so the sweeper reconciles it later.
+            try:
+                await record_terminal_job(session, job_id)
+            except Exception:
+                await session.rollback()
+                log.exception("could not update the historical aggregate; it will be reconciled")
         return True
 
     async def _persist_result(self, session: AsyncSession, job_id: str, result: Any) -> None:

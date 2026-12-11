@@ -115,6 +115,14 @@ def _verdict(**overrides: object) -> dict:
         "api_rss_last": 105 * MB,
         "db_wal_first": 1 * MB,
         "db_wal_last": 2 * MB,
+        "db_first": 1 * MB,
+        "db_last": 1 * MB + 500 * 1024,
+        "wal_first": 100 * 1024,
+        "wal_last": 200 * 1024,
+        "completed_jobs": 100,
+        "wal_after_checkpoint_bytes": 0,
+        "integrity_ok": True,
+        "retention_ok": True,
         "residual_processes": 0,
         "stale_leftover_files": 0,
         "within_ttl_files": 0,
@@ -134,12 +142,18 @@ def test_stability_verdict_stable_within_thresholds() -> None:
     verdict = _verdict(within_ttl_files=3, within_ttl_bytes=1234)
     assert verdict["stable"] is True
     assert _check(verdict, "api_rss_growth")["passed"] is True
-    assert _check(verdict, "db_wal_growth")["passed"] is True
+    assert _check(verdict, "db_growth_per_job")["passed"] is True
+    assert _check(verdict, "wal_after_checkpoint")["passed"] is True
+    assert _check(verdict, "database_integrity")["passed"] is True
+    assert _check(verdict, "retention_policy")["passed"] is True
+    assert _check(verdict, "db_wal_growth_legacy")["required"] is False
     assert _check(verdict, "residual_processes")["passed"] is True
     assert _check(verdict, "leftover_files")["passed"] is True
     assert _check(verdict, "service_health")["passed"] is True
     assert verdict["thresholds"]["api_rss_growth_ratio"] == 0.10
     assert verdict["thresholds"]["db_wal_growth_bytes"] == 5 * MB
+    assert verdict["thresholds"]["db_growth_per_job_bytes"] == 16 * 1024
+    assert verdict["thresholds"]["wal_after_checkpoint_bytes"] == 4 * MB
 
 
 def test_stability_verdict_fails_on_api_rss_growth_over_ten_percent() -> None:
@@ -151,18 +165,36 @@ def test_stability_verdict_fails_on_api_rss_growth_over_ten_percent() -> None:
     assert check["growth_bytes"] == pytest.approx(11 * MB)
 
 
-def test_stability_verdict_fails_on_db_wal_growth_over_five_mib() -> None:
+def test_legacy_db_wal_cap_is_informational_only() -> None:
+    # M4-R03: the old 5 MiB DB+WAL cap no longer decides stability; DB growth is
+    # bounded per completed job instead.
     verdict = _verdict(db_wal_last=1 * MB + 6 * MB)
-    assert verdict["stable"] is False
-    check = _check(verdict, "db_wal_growth")
+    assert verdict["stable"] is True
+    check = _check(verdict, "db_wal_growth_legacy")
     assert check["passed"] is False
+    assert check["required"] is False
     assert check["limit_bytes"] == 5 * MB
+
+
+def test_stability_verdict_fails_on_database_growth_per_job() -> None:
+    verdict = _verdict(db_last=1 * MB + 2 * MB, completed_jobs=10)  # 200 KiB/job
+    assert verdict["stable"] is False
+    check = _check(verdict, "db_growth_per_job")
+    assert check["passed"] is False
+    assert check["growth_per_job_bytes"] == pytest.approx(2 * MB / 10)
+
+
+def test_stability_verdict_fails_when_wal_survives_checkpoint() -> None:
+    verdict = _verdict(wal_after_checkpoint_bytes=5 * MB)
+    assert verdict["stable"] is False
+    assert _check(verdict, "wal_after_checkpoint")["passed"] is False
 
 
 def test_stability_verdict_wal_churn_is_reported_not_failed() -> None:
     verdict = _verdict(wal_peak_churn_bytes=20 * MB)
     assert verdict["stable"] is True
-    assert _check(verdict, "db_wal_growth")["wal_peak_churn_bytes"] == pytest.approx(20 * MB)
+    check = _check(verdict, "db_wal_growth_legacy")
+    assert check["wal_peak_churn_bytes"] == pytest.approx(20 * MB)
 
 
 def test_stability_verdict_fails_on_residual_processes_and_stale_files() -> None:
@@ -179,9 +211,18 @@ def test_stability_verdict_fails_when_aborted() -> None:
 
 
 def test_stability_verdict_unevaluated_growth_is_not_stable() -> None:
-    verdict = _verdict(api_rss_first=None, api_rss_last=None, db_wal_first=None, db_wal_last=None)
+    verdict = _verdict(
+        api_rss_first=None,
+        api_rss_last=None,
+        db_wal_first=None,
+        db_wal_last=None,
+        db_first=None,
+        db_last=None,
+        wal_after_checkpoint_bytes=None,
+    )
     assert _check(verdict, "api_rss_growth")["evaluated"] is False
-    assert _check(verdict, "db_wal_growth")["evaluated"] is False
+    assert _check(verdict, "db_growth_per_job")["evaluated"] is False
+    assert _check(verdict, "wal_after_checkpoint")["evaluated"] is False
     assert verdict["stable"] is False
 
 
@@ -346,7 +387,7 @@ def test_manifest_labels_fake_and_documents_preliminary_run() -> None:
     assert "2 h" in manifest["protocol_note"]
     assert manifest["variables"]["concurrency"] == 2
     assert manifest["variables"]["retention_audio_s"] == 60
-    assert manifest["controls"]["min_free_mib"] == 512.0
+    assert manifest["controls"]["min_free_mib"] == 1024.0
 
 
 def test_fingerprint_never_invents_gpu_availability() -> None:
@@ -466,6 +507,12 @@ def test_build_summary_with_synthetic_records() -> None:
         samples=samples,
         health_ms=[5.0, 10.0, 20.0, 40.0],
         inspection=_synthetic_inspection(),
+        checkpoint={
+            "available": True,
+            "integrity_ok": True,
+            "wal_bytes_after": 0,
+            "db_bytes_after": 2 * MB,
+        },
         residual_processes=[],
         terminated={},
         abort_reason=None,
@@ -540,3 +587,23 @@ def test_fake_server_smoke(tmp_path: Path) -> None:
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     assert summary["fake"] is True
     assert summary["jobs"]["attempted"] >= 2
+
+
+def test_inference_process_sampler_is_explicit_for_absent_marker() -> None:
+    # A random marker cannot appear in any live command line; an empty reading
+    # must be explicit, never fabricated.
+    import secrets
+
+    result = soak.sample_inference_processes("voxmancer-m4-" + secrets.token_hex(16))
+    assert result["count"] == 0
+    assert result["rss_bytes"] == 0
+    assert result["pss_bytes"] is None
+
+
+def test_sample_has_separate_db_wal_and_temperature_fields() -> None:
+    sample = soak._empty_sample()
+    assert "db_bytes" in sample
+    assert "wal_bytes" in sample
+    assert "inference_pss_bytes" in sample
+    assert "inference_processes" in sample
+    assert "temperature_celsius_max" in sample

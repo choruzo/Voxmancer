@@ -52,6 +52,30 @@ const stats: Stats = {
   queue_depth: 2,
   completed_last_24h: 7,
   failed_last_24h: 1,
+  retained: {
+    total_jobs: 42,
+    by_status: { queued: 2, completed: 30, failed: 4 },
+    audio_seconds: 3725.5,
+    average_rtf: 0.2874,
+    weighted_rtf: 0.2631,
+    inference_seconds: 120.5,
+    completed_last_24h: 7,
+    failed_last_24h: 1,
+  },
+  historical: {
+    total_jobs: 120,
+    completed_jobs: 100,
+    failed_jobs: 12,
+    cancelled_jobs: 8,
+    audio_seconds: 9000.0,
+    inference_seconds: 300.0,
+    average_rtf: 0.3,
+    weighted_rtf: 0.29,
+    completed_last_24h: 9,
+    failed_last_24h: 2,
+    since: "2026-12-01T00:00:00Z",
+    as_of: "2026-12-10T00:00:00Z",
+  },
 };
 
 const job: Job = {
@@ -231,6 +255,30 @@ describe("DashboardPage", () => {
       queue_depth: 0,
       completed_last_24h: 0,
       failed_last_24h: 0,
+      retained: {
+        total_jobs: 0,
+        by_status: {},
+        audio_seconds: 0,
+        average_rtf: null,
+        weighted_rtf: null,
+        inference_seconds: 0,
+        completed_last_24h: 0,
+        failed_last_24h: 0,
+      },
+      historical: {
+        total_jobs: 0,
+        completed_jobs: 0,
+        failed_jobs: 0,
+        cancelled_jobs: 0,
+        audio_seconds: 0,
+        inference_seconds: 0,
+        average_rtf: null,
+        weighted_rtf: null,
+        completed_last_24h: 0,
+        failed_last_24h: 0,
+        since: null,
+        as_of: null,
+      },
     });
     mockState.listJobs.mockResolvedValue({ total: 0, items: [] });
 

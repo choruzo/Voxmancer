@@ -351,6 +351,23 @@
               "type": "string",
               "title": "Job Id"
             }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
           }
         ],
         "responses": {
@@ -359,6 +376,46 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/audio-token": {
+      "post": {
+        "summary": "Issue Audio Token",
+        "description": "Mint a short-lived, single-job playback URL for the media element.",
+        "operationId": "issue_audio_token_api_v1_jobs__job_id__audio_token_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackTokenOut"
+                }
               }
             }
           },
@@ -893,6 +950,103 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HistoricalStats": {
+        "properties": {
+          "total_jobs": {
+            "type": "integer",
+            "title": "Total Jobs"
+          },
+          "completed_jobs": {
+            "type": "integer",
+            "title": "Completed Jobs"
+          },
+          "failed_jobs": {
+            "type": "integer",
+            "title": "Failed Jobs"
+          },
+          "cancelled_jobs": {
+            "type": "integer",
+            "title": "Cancelled Jobs"
+          },
+          "audio_seconds": {
+            "type": "number",
+            "title": "Audio Seconds"
+          },
+          "inference_seconds": {
+            "type": "number",
+            "title": "Inference Seconds"
+          },
+          "average_rtf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Rtf"
+          },
+          "weighted_rtf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Rtf"
+          },
+          "completed_last_24h": {
+            "type": "integer",
+            "title": "Completed Last 24H"
+          },
+          "failed_last_24h": {
+            "type": "integer",
+            "title": "Failed Last 24H"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_jobs",
+          "completed_jobs",
+          "failed_jobs",
+          "cancelled_jobs",
+          "audio_seconds",
+          "inference_seconds",
+          "average_rtf",
+          "weighted_rtf",
+          "completed_last_24h",
+          "failed_last_24h"
+        ],
+        "title": "HistoricalStats",
+        "description": "All-time counters persisted before retention can delete a job."
+      },
       "JobCreated": {
         "properties": {
           "id": {
@@ -1239,6 +1393,30 @@
         ],
         "title": "KeyOut"
       },
+      "PlaybackTokenOut": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "expires_at",
+          "url"
+        ],
+        "title": "PlaybackTokenOut"
+      },
       "ResultEdit": {
         "properties": {
           "segments": {
@@ -1335,6 +1513,72 @@
           "engine"
         ],
         "title": "ResultOut"
+      },
+      "RetainedStats": {
+        "properties": {
+          "total_jobs": {
+            "type": "integer",
+            "title": "Total Jobs"
+          },
+          "by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Status"
+          },
+          "audio_seconds": {
+            "type": "number",
+            "title": "Audio Seconds"
+          },
+          "average_rtf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Rtf"
+          },
+          "weighted_rtf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Rtf"
+          },
+          "inference_seconds": {
+            "type": "number",
+            "title": "Inference Seconds"
+          },
+          "completed_last_24h": {
+            "type": "integer",
+            "title": "Completed Last 24H"
+          },
+          "failed_last_24h": {
+            "type": "integer",
+            "title": "Failed Last 24H"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_jobs",
+          "by_status",
+          "audio_seconds",
+          "average_rtf",
+          "weighted_rtf",
+          "inference_seconds",
+          "completed_last_24h",
+          "failed_last_24h"
+        ],
+        "title": "RetainedStats",
+        "description": "Figures computed from the jobs that are still retained."
       },
       "SegmentEdit": {
         "properties": {
@@ -1468,6 +1712,12 @@
           "failed_last_24h": {
             "type": "integer",
             "title": "Failed Last 24H"
+          },
+          "retained": {
+            "$ref": "#/components/schemas/RetainedStats"
+          },
+          "historical": {
+            "$ref": "#/components/schemas/HistoricalStats"
           }
         },
         "type": "object",
@@ -1478,7 +1728,9 @@
           "average_rtf",
           "queue_depth",
           "completed_last_24h",
-          "failed_last_24h"
+          "failed_last_24h",
+          "retained",
+          "historical"
         ],
         "title": "StatsOut"
       },

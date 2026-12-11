@@ -1,0 +1,102 @@
+{
+  "experiment_id": "M4-E05",
+  "run_id": "S1-m4a-20261211",
+  "created_at": "2026-12-11T00:38:11.187579+00:00",
+  "host": {
+    "cpu": "AMD Ryzen 7 7730U with Radeon Graphics",
+    "ram_gib": 11.1,
+    "kernel": "7.0.0-48-generic",
+    "os": "Linux-7.0.0-48-generic-x86_64-desconocido-with-glibc2.43",
+    "python": "3.11.15"
+  },
+  "loadavg_start": [
+    0.4345703125,
+    2.498046875,
+    3.6494140625
+  ],
+  "engine": {
+    "id": "crispasr-cli",
+    "version": "0.8.57",
+    "binary_sha256": "4d29d4c23777ac9de64f2e122a1b575cb0ffb9eff224029f23d7cc3cb5d05f3b",
+    "threads": 4,
+    "process_mode": "subprocess",
+    "load_seconds": null,
+    "model_format": null,
+    "flags": {
+      "language": "es",
+      "transcript_mode": "verbatim",
+      "timeout_s": 3600.0,
+      "dtype": "float32"
+    }
+  },
+  "model": {
+    "label": "nano",
+    "path_name": "cohere-transcribe-2-nano-q8_0.gguf",
+    "sha256": "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037",
+    "quant": "q8_0"
+  },
+  "dataset": {
+    "manifest_name": "synthetic_tech_manifest.jsonl",
+    "manifest_sha256": "b27c188e28efeef7b7526b0cc9cda10a7737a1d1d86810334d3d2f85dd349cb6",
+    "clips": 30,
+    "license": "Generated locally with eSpeak NG (GPLv3 tool); audio not redistributed"
+  },
+  "runtime": {
+    "python": "3.11.15",
+    "ffmpeg": "ffmpeg version 8.0.1-3ubuntu2 Copyright (c) 2000-2025 the FFmpeg developers",
+    "ffprobe": "ffprobe version 8.0.1-3ubuntu2 Copyright (c) 2007-2025 the FFmpeg developers",
+    "omp_threads": null
+  },
+  "governor": "powersave",
+  "gpu": [
+    {
+      "vendor": "amd",
+      "device": 0,
+      "reason": "not_configured",
+      "detail": "GPU metrics collector not implemented for this backend",
+      "available": false
+    }
+  ],
+  "command": [
+    "<repo>/.venv/bin/python",
+    "<repo>/tools/bench/m4.py",
+    "--manifest",
+    "<repo>/docs/benchmarks/m4/synthetic_tech_manifest.jsonl",
+    "--audio-root",
+    "<dataset>/tech-synthetic",
+    "--binary",
+    "<crispasr>/bin/crispasr-linux-x86_64/crispasr",
+    "--model",
+    "<models>/cohere-nano/cohere-transcribe-2-nano-q8_0.gguf",
+    "--experiment-id",
+    "M4-E05",
+    "--system",
+    "S1",
+    "--model-label",
+    "nano",
+    "--quant",
+    "q8_0",
+    "--threads",
+    "4",
+    "--warmups",
+    "3",
+    "--reps",
+    "3",
+    "--bootstrap",
+    "1000",
+    "--seed",
+    "20261210",
+    "--min-free-mib",
+    "1024",
+    "--out",
+    "<repo>/benchmarks/m4/M4-E05",
+    "--run-id",
+    "S1-m4a-20261211",
+    "--resume"
+  ],
+  "loadavg_end": [
+    2.9697265625,
+    3.35107421875,
+    3.81591796875
+  ]
+}

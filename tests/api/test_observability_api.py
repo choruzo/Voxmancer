@@ -133,6 +133,8 @@ def test_system_exposes_resources_and_availability(tmp_path: Path) -> None:
         "temperature",
         "energy",
         "inference_rss",
+        "pipeline_rss",
+        "ffmpeg_rss",
         "gpu",
     }
     assert resources["available"]["gpu"] is False

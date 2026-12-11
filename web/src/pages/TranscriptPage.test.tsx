@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ const { api } = vi.hoisted(() => ({
     getJob: vi.fn(),
     getResult: vi.fn(),
     editResult: vi.fn(),
-    getAudioBlob: vi.fn(),
+    getAudioStream: vi.fn(),
     downloadExport: vi.fn(),
   },
 }));
@@ -91,6 +91,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.getJob.mockResolvedValue(JOB);
   api.getResult.mockResolvedValue(RESULT);
+  api.getAudioStream.mockResolvedValue({
+    url: `/api/v1/jobs/${JOB_ID}/audio?token=test-token`,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  });
   Object.defineProperty(URL, "createObjectURL", {
     configurable: true,
     writable: true,
@@ -131,10 +135,32 @@ describe("TranscriptPage", () => {
       expect(element).not.toBeNull();
       return element as HTMLAudioElement;
     });
-    expect(api.getAudioBlob).toHaveBeenCalledWith(JOB_ID);
+    expect(api.getAudioStream).toHaveBeenCalledWith(JOB_ID);
 
     await user.click(screen.getByRole("button", { name: "Ir a 00:02.500" }));
     expect(audio.currentTime).toBe(2.5);
+  });
+
+  it("renews the playback token repeatedly without false expiry", async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await screen.findByRole("button", { name: "Hola" });
+    await user.click(screen.getByRole("button", { name: "Cargar audio" }));
+    const audio = await waitFor(() => {
+      const element = container.querySelector("audio");
+      expect(element).not.toBeNull();
+      return element as HTMLAudioElement;
+    });
+    expect(api.getAudioStream).toHaveBeenCalledTimes(1);
+
+    fireEvent.error(audio);
+    fireEvent.error(audio);
+    fireEvent.error(audio);
+    await waitFor(() => expect(api.getAudioStream).toHaveBeenCalledTimes(4));
+    expect(screen.queryByText(/ha caducado/i)).not.toBeInTheDocument();
+
+    fireEvent.error(audio);
+    await waitFor(() => expect(screen.getByText(/ha caducado/i)).toBeInTheDocument());
   });
 
   it("sends the edited segment text and keeps the original visible", async () => {

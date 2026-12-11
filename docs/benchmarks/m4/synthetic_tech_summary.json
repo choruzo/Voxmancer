@@ -182,7 +182,7 @@
     "índice"
   ],
   "glossary_size": 117,
-  "command": "python tools/datasets/build_synthetic_tech.py --out /tmp/opencode/voxmancer-m4/tech-synthetic --manifest /tmp/opencode/voxmancer-m4/tech-synthetic/synthetic_tech_manifest.jsonl --summary /tmp/opencode/voxmancer-m4/tech-synthetic/synthetic_tech_summary.json --count 30 --seed 20261210 --force",
+  "command": "python tools/datasets/build_synthetic_tech.py --out <dataset>/tech-synthetic --manifest <dataset>/tech-synthetic/synthetic_tech_manifest.jsonl --summary <dataset>/tech-synthetic/synthetic_tech_summary.json --count 30 --seed 20261210 --force",
   "limitations": [
     "Synthetic TTS audio (eSpeak NG): prosody, rhythm and intonation are robotic and do not represent natural speech.",
     "One fixed voice at a fixed rate and pitch: no gender, accent or regional variation.",

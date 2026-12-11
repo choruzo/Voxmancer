@@ -29,9 +29,15 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from voxmancer import __version__
+from voxmancer.api.audio_access import (
+    AudioFileResponse,
+    AudioLeaseRegistry,
+    redact_token_query,
+)
 from voxmancer.api.body_limit import BodyLimitMiddleware
 from voxmancer.api.deps import (
     Principal,
+    authenticate_audio,
     get_auth_limiter,
     get_manager,
     get_registry,
@@ -40,16 +46,20 @@ from voxmancer.api.deps import (
     require_scope,
 )
 from voxmancer.api.errors import APIError, install_error_handlers
+from voxmancer.api.playback import PlaybackTokenStore
 from voxmancer.api.schemas import (
     CapabilitiesOut,
+    HistoricalStats,
     JobCreated,
     JobList,
     JobOut,
     KeyCreate,
     KeyCreated,
     KeyOut,
+    PlaybackTokenOut,
     ResultEdit,
     ResultOut,
+    RetainedStats,
     SegmentOut,
     StatsOut,
     WordOut,
@@ -59,8 +69,10 @@ from voxmancer.engines.registry import EngineNotFound, EngineRegistry, build_reg
 from voxmancer.export.writers import to_json, to_markdown, to_srt, to_txt, to_vtt
 from voxmancer.gpu import GpuSnapshot, GpuUnavailable
 from voxmancer.instance_lock import InstanceLock
+from voxmancer.jobs.aggregates import aggregate_snapshot, reconcile_all
 from voxmancer.jobs.manager import JobManager
 from voxmancer.jobs.state import ACTIVE_STATUSES, InvalidTransition, JobStatus
+from voxmancer.memory_probe import MemoryProbe, start_tracemalloc_if_requested
 from voxmancer.metrics import mark_system_metrics_unavailable, update_system_metrics
 from voxmancer.models import (
     EngineInfo,
@@ -70,7 +82,7 @@ from voxmancer.models import (
     Word,
     WordTimestampsInfo,
 )
-from voxmancer.models_db import ApiKey, Artifact, AudioAsset, Job
+from voxmancer.models_db import ApiKey, Artifact, AudioAsset, Job, JobStatEvent
 from voxmancer.models_db import Segment as DbSegment
 from voxmancer.models_db import Word as DbWord
 from voxmancer.observability import (
@@ -94,6 +106,9 @@ ADMIN = require_scope("admin")
 def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Voxmancer", version=__version__, docs_url="/docs", redoc_url=None)
     app.state.settings = settings or Settings()
+    # Start tracing before the app builds its state when the probe is enabled,
+    # so retained allocations are attributable from the beginning.
+    start_tracemalloc_if_requested(app.state.settings.memory_probe_path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -116,6 +131,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.registry = registry
         app.state.manager = manager
         app.state.sampler = SystemSampler(data_dir=cfg.data_dir)
+        app.state.playback_tokens = PlaybackTokenStore()
+        app.state.audio_leases = AudioLeaseRegistry()
 
         if cfg.auth_is_required:
             async with sessionmaker() as session:
@@ -129,12 +146,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Startup cleanup runs before the scheduler accepts work and before
         # Uvicorn starts serving requests.
         await cleanup_orphans(sessionmaker, cfg)
+        # Backfill the all-time aggregate for terminal jobs that predate it.
+        async with sessionmaker() as session:
+            await reconcile_all(session)
         await manager.start()
-        sweeper = asyncio.create_task(run_sweeper(sessionmaker, cfg), name="retention-sweeper")
+        sweeper = asyncio.create_task(
+            run_sweeper(sessionmaker, cfg, app.state.audio_leases),
+            name="retention-sweeper",
+        )
         app.state.sweeper = sweeper
+        probe: MemoryProbe | None = None
+        if cfg.memory_probe_path is not None:
+
+            def _long_lived() -> dict[str, int]:
+                values = manager.diagnostics()
+                values["playback_tokens"] = len(app.state.playback_tokens)
+                values["audio_leases"] = len(app.state.audio_leases)
+                return values
+
+            probe = MemoryProbe(
+                cfg.memory_probe_path,
+                interval_s=cfg.memory_probe_interval_s,
+                data_dir=cfg.data_dir,
+                long_lived=_long_lived,
+            )
+            probe.start()
+            app.state.memory_probe = probe
         try:
             yield
         finally:
+            if probe is not None:
+                await probe.stop()
             sweeper.cancel()
             await asyncio.gather(sweeper, return_exceptions=True)
             await manager.stop()
@@ -354,20 +396,54 @@ def _register_routes(app: FastAPI) -> None:
     @app.get("/api/v1/jobs/{job_id}/audio")
     async def get_audio(
         job_id: str,
+        request: Request,
+        token: Annotated[str | None, Query(max_length=512)] = None,
         session: AsyncSession = Depends(get_session),
-        _: Principal = Depends(READ),
+        settings: Settings = Depends(get_settings),
     ) -> Response:
+        # The token is only ever sent by the browser's media element; remove it
+        # from the scope the access log reads before anything can log it.
+        if token is not None:
+            redact_token_query(request.scope)
+        await authenticate_audio(request, session, settings, token)
         job = await _get_job(session, job_id)
-        audio = await session.get(AudioAsset, job.audio_id)
-        if audio is None or not audio.path:
-            raise APIError(410, "audio_expired", "the audio is no longer available")
-        path = Path(audio.path)
-        if not path.is_file():
-            raise APIError(410, "audio_expired", "the audio is no longer available")
-        return FileResponse(
+        audio, path = await _available_audio(session, job)
+        leases: AudioLeaseRegistry = request.app.state.audio_leases
+        lease_key = leases.acquire(path)
+        try:
+            audio.last_accessed_at = datetime.now(UTC)
+            await session.commit()
+        except Exception:
+            leases.release(lease_key)
+            raise
+        return AudioFileResponse(
             path,
             media_type=audio.mime or "application/octet-stream",
             headers={"Cache-Control": "private, no-store", "Accept-Ranges": "bytes"},
+            lease_registry=leases,
+            lease_key=lease_key,
+        )
+
+    @app.post("/api/v1/jobs/{job_id}/audio-token", response_model=PlaybackTokenOut)
+    async def issue_audio_token(
+        job_id: str,
+        request: Request,
+        session: AsyncSession = Depends(get_session),
+        _principal: Principal = Depends(READ),
+    ) -> PlaybackTokenOut:
+        """Mint a short-lived, single-job playback URL for the media element."""
+        job = await _get_job(session, job_id)
+        audio, _ = await _available_audio(session, job)
+        # Touch the asset so the retention sweep treats this as active access.
+        audio.last_accessed_at = datetime.now(UTC)
+        await session.commit()
+        store: PlaybackTokenStore = request.app.state.playback_tokens
+        grant, expires_at = store.issue(job.id)
+        # The path is relative so it works same-origin and with a custom base URL.
+        return PlaybackTokenOut(
+            token=grant,
+            expires_at=expires_at,
+            url=f"/api/v1/jobs/{job.id}/audio?token={grant}",
         )
 
     @app.post("/api/v1/jobs/{job_id}/cancel", status_code=202, response_model=JobOut)
@@ -389,6 +465,7 @@ def _register_routes(app: FastAPI) -> None:
     @app.delete("/api/v1/jobs/{job_id}", status_code=204)
     async def delete_job(
         job_id: str,
+        request: Request,
         session: AsyncSession = Depends(get_session),
         _: Principal = Depends(WRITE),
     ) -> Response:
@@ -396,6 +473,9 @@ def _register_routes(app: FastAPI) -> None:
         if JobStatus(job.status) in ACTIVE_STATUSES:
             raise APIError(409, "job_active", "cannot delete an active job")
         audio = await session.get(AudioAsset, job.audio_id)
+        leases: AudioLeaseRegistry = request.app.state.audio_leases
+        if audio is not None and audio.path and leases.is_active(audio.path):
+            raise APIError(409, "audio_in_use", "the audio is being played back")
         artifacts = await session.scalars(select(Artifact).where(Artifact.job_id == job_id))
         for artifact in artifacts:
             if not _unlink(artifact.path):
@@ -541,16 +621,29 @@ def _register_routes(app: FastAPI) -> None:
             if weighted_numerator is not None and weighted_denominator
             else None
         )
-        return StatsOut(
+        retained = RetainedStats(
             total_jobs=total,
             by_status=by_status,
             audio_seconds=float(audio_seconds or 0.0),
             average_rtf=float(average_rtf) if average_rtf is not None else None,
             weighted_rtf=weighted_rtf,
             inference_seconds=float(weighted_numerator or 0.0),
-            queue_depth=manager.queue.qsize(),
             completed_last_24h=int(completed_24h or 0),
             failed_last_24h=int(failed_24h or 0),
+        )
+        historical = await _historical_stats(session, cutoff)
+        return StatsOut(
+            total_jobs=retained.total_jobs,
+            by_status=retained.by_status,
+            audio_seconds=retained.audio_seconds,
+            average_rtf=retained.average_rtf,
+            weighted_rtf=retained.weighted_rtf,
+            inference_seconds=retained.inference_seconds,
+            queue_depth=manager.queue.qsize(),
+            completed_last_24h=retained.completed_last_24h,
+            failed_last_24h=retained.failed_last_24h,
+            retained=retained,
+            historical=historical,
         )
 
     # -- API keys -----------------------------------------------------
@@ -750,6 +843,8 @@ def _resources_payload(snapshot: SystemSnapshot) -> dict[str, Any]:
         "cpu_utilization": snapshot.cpu_utilization,
         "process_rss_bytes": snapshot.process_rss_bytes,
         "inference_rss_bytes": snapshot.inference_rss_bytes,
+        "pipeline_rss_bytes": snapshot.pipeline_rss_bytes,
+        "ffmpeg_rss_bytes": snapshot.ffmpeg_rss_bytes,
         "memory": {
             "total_bytes": snapshot.memory_total_bytes,
             "available_bytes": snapshot.memory_available_bytes,
@@ -809,6 +904,49 @@ async def _get_job(session: AsyncSession, job_id: str) -> Job:
     if job is None:
         raise APIError(404, "job_not_found", "job not found")
     return job
+
+
+async def _available_audio(session: AsyncSession, job: Job) -> tuple[AudioAsset, str]:
+    audio = await session.get(AudioAsset, job.audio_id)
+    if audio is None or not audio.path:
+        raise APIError(410, "audio_expired", "the audio is no longer available")
+    path = Path(audio.path)
+    if not path.is_file():
+        raise APIError(410, "audio_expired", "the audio is no longer available")
+    return audio, str(path)
+
+
+async def _historical_stats(session: AsyncSession, cutoff: datetime) -> HistoricalStats:
+    aggregate = await aggregate_snapshot(session)
+    completed_24h = await session.scalar(
+        select(func.count())
+        .select_from(JobStatEvent)
+        .where(JobStatEvent.status == JobStatus.COMPLETED.value, JobStatEvent.counted_at >= cutoff)
+    )
+    failed_24h = await session.scalar(
+        select(func.count())
+        .select_from(JobStatEvent)
+        .where(JobStatEvent.status == JobStatus.FAILED.value, JobStatEvent.counted_at >= cutoff)
+    )
+    since = await session.scalar(select(func.min(JobStatEvent.counted_at)))
+    audio_seconds = float(aggregate.audio_seconds or 0.0)
+    inference_seconds = float(aggregate.inference_seconds or 0.0)
+    rtf_count = int(aggregate.rtf_count or 0)
+    rtf_sum = float(aggregate.rtf_sum or 0.0)
+    return HistoricalStats(
+        total_jobs=int(aggregate.total_jobs or 0),
+        completed_jobs=int(aggregate.completed_jobs or 0),
+        failed_jobs=int(aggregate.failed_jobs or 0),
+        cancelled_jobs=int(aggregate.cancelled_jobs or 0),
+        audio_seconds=audio_seconds,
+        inference_seconds=inference_seconds,
+        average_rtf=(rtf_sum / rtf_count) if rtf_count else None,
+        weighted_rtf=(inference_seconds / audio_seconds) if audio_seconds > 0 else None,
+        completed_last_24h=int(completed_24h or 0),
+        failed_last_24h=int(failed_24h or 0),
+        since=_utc_opt(since) if isinstance(since, datetime) else None,
+        as_of=_utc_opt(aggregate.updated_at),
+    )
 
 
 async def _ensure_capacity(session: AsyncSession, settings: Settings) -> None:

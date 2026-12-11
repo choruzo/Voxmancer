@@ -1,0 +1,804 @@
+{
+  "generated_at": "2026-12-11T08:49:43Z",
+  "host": {
+    "cpu": "desconocido",
+    "nproc": 16,
+    "kernel": "7.0.0-48-generic",
+    "cgroup": {}
+  },
+  "binary": {
+    "path_name": "crispasr",
+    "diagnostics": "=== build info ===\n  version       : 0.8.57\n  git sha       : 328e046a\n  git date      : 2026-12-07T14:48:34+01:00\n  git subject   : release-_bump_VERSION_to_0.8.57\n  build date    : 2026-12-07T15:10:23Z\n  build type    : Release\n  compiler      : gcc 11.4.0\n  os            : linux\n  arch          : x86_64\n  ggml backends : cpu\n\n=== runtime env ===\n  PATH                         = <home>/.local/bin:<home>/.opencode/bin:<home>/.local/share/pi-node/node-v22.23.2-linux-x64/bin:<home>/.nvm/versions/node/v20.20.1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin:/usr/bin\n  LD_LIBRARY_PATH              = (unset)\n  LIBRARY_PATH                 = (unset)\n  CUDA_HOME                    = (unset)\n  CUDA_PATH                    = (unset)\n  CUDA_VISIBLE_DEVICES         = (unset)\n  NVIDIA_VISIBLE_DEVICES       = (unset)\n  NVIDIA_DRIVER_CAPABILITIES   = (unset)\n  GGML_CUDA_DEBUG              = (unset)\n  GGML_VK_VISIBLE_DEVICES      = (unset)\n  GGML_VK_PIPELINE_CACHE_DEBUG = (unset)\n  CRISPASR_USE_CUDA_COMPAT     = (unset)\n  CRISPASR_BACKEND             = (unset)\n  CRISPASR_CACHE_DIR           = (unset)\n\n=== ld.so.conf.d (cuda-compat shadows host libcuda when present) ===\n  /etc/ld.so.conf.d/\n\n=== /usr/local/cuda/compat (forward-compat libcuda — opt-in only) ===\n\n=== nvidia driver (host) ===\n\n=== ggml backends + devices ===\n  registered backends: 1\n    [0] CPU (devices: 1)\n  registered devices : 1\n    [0] cpu    name=CPU desc=AMD Ryzen 7 7730U with Radeon Graphics mem=11334/11334 MiB id=?"
+  },
+  "linked_libraries": [
+    "linux-vdso.so.1 (0x0000791e54d25000)",
+    "libc2pa_c.so => <crispasr>/bin/crispasr-linux-x86_64/libc2pa_c.so (0x0000791e518fd000)",
+    "libopenblas.so.0 => <crispasr>/bin/crispasr-linux-x86_64/libopenblas.so.0 (0x0000791e4f448000)",
+    "libgomp.so.1 => <crispasr>/bin/crispasr-linux-x86_64/libgomp.so.1 (0x0000791e4f3f9000)",
+    "libstdc++.so.6 => /usr/lib/x86_64-linux-gnu/libstdc++.so.6 (0x0000791e4f000000)",
+    "libm.so.6 => /usr/lib/x86_64-linux-gnu/libm.so.6 (0x0000791e4f2b4000)",
+    "libgcc_s.so.1 => /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 (0x0000791e4efd2000)",
+    "libc.so.6 => /usr/lib/x86_64-linux-gnu/libc.so.6 (0x0000791e4ec00000)",
+    "/lib64/ld-linux-x86-64.so.2 (0x0000791e54d27000)",
+    "libgfortran.so.5 => <crispasr>/bin/crispasr-linux-x86_64/libgfortran.so.5 (0x0000791e4e918000)",
+    "libquadmath.so.0 => <crispasr>/bin/crispasr-linux-x86_64/libquadmath.so.0 (0x0000791e4ef89000)"
+  ],
+  "audio": {
+    "name": "long.wav",
+    "bytes": 4122702
+  },
+  "summary": {
+    "groups": [
+      {
+        "threads_arg": 1,
+        "runs": 2,
+        "wall_mean_s": 8.7915,
+        "engine_mean_s": 8.29,
+        "avg_cores_mean": 4.4345,
+        "max_threads_max": 31,
+        "hot_threads_max": 4
+      },
+      {
+        "threads_arg": 2,
+        "runs": 2,
+        "wall_mean_s": 8.956,
+        "engine_mean_s": 8.435,
+        "avg_cores_mean": 4.436999999999999,
+        "max_threads_max": 31,
+        "hot_threads_max": 4
+      },
+      {
+        "threads_arg": 4,
+        "runs": 2,
+        "wall_mean_s": 8.913499999999999,
+        "engine_mean_s": 8.405,
+        "avg_cores_mean": 4.46,
+        "max_threads_max": 36,
+        "hot_threads_max": 4
+      },
+      {
+        "threads_arg": 8,
+        "runs": 2,
+        "wall_mean_s": 8.722999999999999,
+        "engine_mean_s": 8.22,
+        "avg_cores_mean": 4.458,
+        "max_threads_max": 31,
+        "hot_threads_max": 4
+      }
+    ],
+    "env_isolation_groups": [
+      {
+        "threads_arg": 1,
+        "runs": 1,
+        "wall_mean_s": 8.433,
+        "engine_mean_s": 8.01,
+        "avg_cores_mean": 3.63,
+        "max_threads_max": 4,
+        "hot_threads_max": 4
+      },
+      {
+        "threads_arg": 2,
+        "runs": 1,
+        "wall_mean_s": 8.44,
+        "engine_mean_s": 8.02,
+        "avg_cores_mean": 3.633,
+        "max_threads_max": 4,
+        "hot_threads_max": 4
+      },
+      {
+        "threads_arg": 4,
+        "runs": 1,
+        "wall_mean_s": 8.478,
+        "engine_mean_s": 8.07,
+        "avg_cores_mean": 3.631,
+        "max_threads_max": 4,
+        "hot_threads_max": 4
+      },
+      {
+        "threads_arg": 8,
+        "runs": 1,
+        "wall_mean_s": 8.423,
+        "engine_mean_s": 8.01,
+        "avg_cores_mean": 3.627,
+        "max_threads_max": 4,
+        "hot_threads_max": 4
+      }
+    ],
+    "wall_dispersion_pct": 2.63,
+    "wall_max_over_min": 1.027,
+    "cores_dispersion_pct": 0.57,
+    "hot_thread_counts": [
+      4,
+      4,
+      4,
+      4
+    ],
+    "conclusion": "thread_flag_no_scalable_effect",
+    "reason": "active cores stayed within 10 % and wall time stayed within 20 % across threads_arg values, without a monotonic speed-up; the backend/runtime, not Voxmancer, decides CPU parallelism in this build",
+    "cause_identified": false,
+    "cause_note": "The probe measures the effect, not the source line. A fixed 4-way hot path is consistent with a backend thread pool; OMP_NUM_THREADS, OPENBLAS_NUM_THREADS and COHERE_THREADS did not change it in controlled runs, so the exact cause remains open."
+  },
+  "runs": [
+    {
+      "threads_arg": 1,
+      "env": {},
+      "exit_code": 0,
+      "wall_s": 8.823,
+      "engine_s": 8.32,
+      "audio_s": 128.8,
+      "rtf": 0.0646,
+      "max_threads": 31,
+      "thread_samples": 169,
+      "active_threads": 19,
+      "cpu_s": 39.07,
+      "avg_cores": 4.428,
+      "hot_threads": [
+        {
+          "tid": 3406561,
+          "name": "crispasr",
+          "cpu_s": 8.76
+        },
+        {
+          "tid": 3406589,
+          "name": "crispasr",
+          "cpu_s": 7.76
+        },
+        {
+          "tid": 3406588,
+          "name": "crispasr",
+          "cpu_s": 7.75
+        },
+        {
+          "tid": 3406590,
+          "name": "crispasr",
+          "cpu_s": 7.74
+        },
+        {
+          "tid": 3406574,
+          "name": "crispasr",
+          "cpu_s": 0.59
+        },
+        {
+          "tid": 3406567,
+          "name": "crispasr",
+          "cpu_s": 0.55
+        },
+        {
+          "tid": 3406577,
+          "name": "crispasr",
+          "cpu_s": 0.54
+        },
+        {
+          "tid": 3406575,
+          "name": "crispasr",
+          "cpu_s": 0.52
+        }
+      ],
+      "thread_names": [
+        "crispasr"
+      ],
+      "stderr_tail": "cohere_v2: options: direct_conv=1 gqa_broadcast=0 batch=8 batch_beam=0 graph_cache=0 flash=0 cross_f16=0\ncohere_v2: options: kstep=0 kstep_batch=0 step_cache=0 enc_flash=1 fused_glu=1 cpu_blas=0\ncrispasr: audio: 2061312 samples (128.8 s) @ 16000 Hz, 1 threads\ncrispasr: transcribed 128.8s audio in 8.32s (15.5x realtime)",
+      "rep": 1,
+      "variant": "default"
+    },
+    {
+      "threads_arg": 1,
+      "env": {},
+      "exit_code": 0,
+      "wall_s": 8.76,
+      "engine_s": 8.26,
+      "audio_s": 128.8,
+      "rtf": 0.0641,
+      "max_threads": 31,
+      "thread_samples": 168,
+      "active_threads": 19,
+      "cpu_s": 38.9,
+      "avg_cores": 4.441,
+      "hot_threads": [
+        {
+          "tid": 3406798,
+          "name": "crispasr",
+          "cpu_s": 8.68
+        },
+        {
+          "tid": 3406815,
+          "name": "crispasr",
+          "cpu_s": 7.69
+        },
+        {
+          "tid": 3406816,
+          "name": "crispasr",
+          "cpu_s": 7.69
+        },
+        {
+          "tid": 3406817,
+          "name": "crispasr",
+          "cpu_s": 7.68
+        },
+        {
+          "tid": 3406814,
+          "name": "crispasr",
+          "cpu_s": 0.57
+        },
+        {
+          "tid": 3406807,
+          "name": "crispasr",
+          "cpu_s": 0.56
+        },
+        {
+          "tid": 3406806,
+          "name": "crispasr",
+          "cpu_s": 0.53
+        },
+        {
+          "tid": 3406808,
+          "name": "crispasr",
+          "cpu_s": 0.53
+        }
+      ],
+      "thread_names": [
+        "crispasr"
+      ],
+      "stderr_tail": "cohere_v2: options: direct_conv=1 gqa_broadcast=0 batch=8 batch_beam=0 graph_cache=0 flash=0 cross_f16=0\ncohere_v2: options: kstep=0 kstep_batch=0 step_cache=0 enc_flash=1 fused_glu=1 cpu_blas=0\ncrispasr: audio: 2061312 samples (128.8 s) @ 16000 Hz, 1 threads\ncrispasr: transcribed 128.8s audio in 8.26s (15.6x realtime)",
+      "rep": 2,
+      "variant": "default"
+    },
+    {
+      "threads_arg": 2,
+      "env": {},
+      "exit_code": 0,
+      "wall_s": 9.032,
+      "engine_s": 8.49,
+      "audio_s": 128.8,
+      "rtf": 0.0659,
+      "max_threads": 31,
+      "thread_samples": 173,
+      "active_threads": 19,
+      "cpu_s": 39.81,
+      "avg_cores": 4.407,
+      "hot_threads": [
+        {
+          "tid": 3406938,
+          "name": "crispasr",
+          "cpu_s": 8.94
+        },
+        {
+          "tid": 3407019,
+          "name": "crispasr",
+          "cpu_s": 7.9
+        },
+        {
+          "tid": 3407020,
+          "name": "crispasr",
+          "cpu_s": 7.88
+        },
+        {
+          "tid": 3407018,
+          "name": "crispasr",
+          "cpu_s": 7.83
+        },
+        {
+          "tid": 3406945,
+          "name": "crispasr",
+          "cpu_s": 0.61
+        },
+        {
+          "tid": 3406946,
+          "name": "crispasr",
+          "cpu_s": 0.59
+        },
+        {
+          "tid": 3406951,
+          "name": "crispasr",
+          "cpu_s": 0.58
+        },
+        {
+          "tid": 3406953,
+          "name": "crispasr",
+          "cpu_s": 0.55
+        }
+      ],
+      "thread_names": [
+        "crispasr"
+      ],
+      "stderr_tail": "cohere_v2: options: direct_conv=1 gqa_broadcast=0 batch=8 batch_beam=0 graph_cache=0 flash=0 cross_f16=0\ncohere_v2: options: kstep=0 kstep_batch=0 step_cache=0 enc_flash=1 fused_glu=1 cpu_blas=0\ncrispasr: audio: 2061312 samples (128.8 s) @ 16000 Hz, 2 threads\ncrispasr: transcribed 128.8s audio in 8.49s (15.2x realtime)",
+      "rep": 1,
+      "variant": "default"
+    },
+    {
+      "threads_arg": 2,
+      "env": {},
+      "exit_code": 0,
+      "wall_s": 8.88,
+      "engine_s": 8.38,
+      "audio_s": 128.8,
+      "rtf": 0.0651,
+      "max_threads": 31,
+      "thread_samples": 170,
+      "active_threads": 19,
+      "cpu_s": 39.67,
+      "avg_cores": 4.467,
+      "hot_threads": [
+        {
+          "tid": 3407309,
+          "name": "crispasr",
+          "cpu_s": 8.81
+        },
+        {
+          "tid": 3407326,
+          "name": "crispasr",
+          "cpu_s": 7.8
+        },
+        {
+          "tid": 3407327,
+          "name": "crispasr",
+          "cpu_s": 7.8
+        },
+        {
+          "tid": 3407328,
+          "name": "crispasr",
+          "cpu_s": 7.8
+        },
+        {
+          "tid": 3407312,
+          "name": "crispasr",
+          "cpu_s": 0.63
+        },
+        {
+          "tid": 3407311,
+          "name": "crispasr",
+          "cpu_s": 0.62
+        },
+        {
+          "tid": 3407315,
+          "name": "crispasr",
+          "cpu_s": 0.6
+        },
+        {
+          "tid": 3407318,
+          "name": "crispasr",
+          "cpu_s": 0.6
+        }
+      ],
+      "thread_names": [
+        "crispasr"
+      ],
+      "stderr_tail": "cohere_v2: options: direct_conv=1 gqa_broadcast=0 batch=8 batch_beam=0 graph_cache=0 flash=0 cross_f16=0\ncohere_v2: options: kstep=0 kstep_batch=0 step_cache=0 enc_flash=1 fused_glu=1 cpu_blas=0\ncrispasr: audio: 2061312 samples (128.8 s) @ 16000 Hz, 2 threads\ncrispasr: transcribed 128.8s audio in 8.38s (15.4x realtime)",
+      "rep": 2,
+      "variant": "default"
+    },
+    {
+      "threads_arg": 4,
+      "env": {},
+      "exit_code": 0,
+      "wall_s": 9.035,
+      "engine_s": 8.52,
+      "audio_s": 128.8,
+      "rtf": 0.0661,
+      "max_threads": 36,
+      "thread_samples": 173,
+      "active_threads": 19,
+      "cpu_s": 40.13,
+      "avg_cores": 4.441,
+      "hot_threads": [
+        {
+          "tid": 3407603,
+          "name": "crispasr",
+          "cpu_s": 8.94
+        },
+        {
+          "tid": 3407620,
+          "name": "crispasr",
+          "cpu_s": 7.88
+        },
+        {
+          "tid": 3407622,
+          "name": "crispasr",
+          "cpu_s": 7.88
+        },
+        {
+          "tid": 3407621,
+          "name": "crispasr",
+          "cpu_s": 7.85
+        },
+        {
+          "tid": 3407607,
+          "name": "crispasr",
+          "cpu_s": 0.62
+        },
+        {
+          "tid": 3407612,
+          "name": "crispasr",
+          "cpu_s": 0.61
+        },
+        {
+          "tid": 3407611,
+          "name": "crispasr",
+          "cpu_s": 0.6
+        },
+        {
+          "tid": 3407613,
+          "name": "crispasr",
+          "cpu_s": 0.56
+        }
+      ],
+      "thread_names": [
+        "crispasr"
+      ],
+      "stderr_tail": "cohere_v2: options: direct_conv=1 gqa_broadcast=0 batch=8 batch_beam=0 graph_cache=0 flash=0 cross_f16=0\ncohere_v2: options: kstep=0 kstep_batch=0 step_cache=0 enc_flash=1 fused_glu=1 cpu_blas=0\ncrispasr: audio: 2061312 samples (128.8 s) @ 16000 Hz, 4 threads\ncrispasr: transcribed 128.8s audio in 8.52s (15.1x realtime)",
+      "rep": 1,
+      "variant": "default"
+    },
+    {
+      "threads_arg": 4,
+      "env": {},
+      "exit_code": 0,
+      "wall_s": 8.792,
+      "engine_s": 8.29,
+      "audio_s": 128.8,
+      "rtf": 0.0644,
+      "max_threads": 31,
+      "thread_samples": 169,
+      "active_threads": 19,
+      "cpu_s": 39.38,
+      "avg_cores": 4.479,
+      "hot_threads": [
+        {
+          "tid": 3407932,
+          "name": "crispasr",
+          "cpu_s": 8.75
+        },
+        {
+          "tid": 3407949,
+          "name": "crispasr",
+          "cpu_s": 7.73
+        },
+        {
+          "tid": 3407950,
+          "name": "crispasr",
+          "cpu_s": 7.73
+        },
+        {
+          "tid": 3407951,
+          "name": "crispasr",
+          "cpu_s": 7.71
+        },
+        {
+          "tid": 3407940,
+          "name": "crispasr",
+          "cpu_s": 0.62
+        },
+        {
+          "tid": 3407945,
+          "name": "crispasr",
+          "cpu_s": 0.6
+        },
+        {
+          "tid": 3407944,
+          "name": "crispasr",
+          "cpu_s": 0.59
+        },
+        {
+          "tid": 3407934,
+          "name": "crispasr",
+          "cpu_s": 0.58
+        }
+      ],
+      "thread_names": [
+        "crispasr"
+      ],
+      "stderr_tail": "cohere_v2: options: direct_conv=1 gqa_broadcast=0 batch=8 batch_beam=0 graph_cache=0 flash=0 cross_f16=0\ncohere_v2: options: kstep=0 kstep_batch=0 step_cache=0 enc_flash=1 fused_glu=1 cpu_blas=0\ncrispasr: audio: 2061312 samples (128.8 s) @ 16000 Hz, 4 threads\ncrispasr: transcribed 128.8s audio in 8.29s (15.5x realtime)",
+      "rep": 2,
+      "variant": "default"
+    },
+    {
+      "threads_arg": 8,
+      "env": {},
+      "exit_code": 0,
+      "wall_s": 8.722,
+      "engine_s": 8.22,
+      "audio_s": 128.8,
+      "rtf": 0.0638,
+      "max_threads": 31,
+      "thread_samples": 167,
+      "active_threads": 19,
+      "cpu_s": 38.74,
+      "avg_cores": 4.442,
+      "hot_threads": [
+        {
+          "tid": 3408105,
+          "name": "crispasr",
+          "cpu_s": 8.62
+        },
+        {
+          "tid": 3408124,
+          "name": "crispasr",
+          "cpu_s": 7.67
+        },
+        {
+          "tid": 3408123,
+          "name": "crispasr",
+          "cpu_s": 7.66
+        },
+        {
+          "tid": 3408122,
+          "name": "crispasr",
+          "cpu_s": 7.65
+        },
+        {
+          "tid": 3408107,
+          "name": "crispasr",
+          "cpu_s": 0.63
+        },
+        {
+          "tid": 3408110,
+          "name": "crispasr",
+          "cpu_s": 0.57
+        },
+        {
+          "tid": 3408120,
+          "name": "crispasr",
+          "cpu_s": 0.53
+        },
+        {
+          "tid": 3408108,
+          "name": "crispasr",
+          "cpu_s": 0.51
+        }
+      ],
+      "thread_names": [
+        "crispasr"
+      ],
+      "stderr_tail": "cohere_v2: options: direct_conv=1 gqa_broadcast=0 batch=8 batch_beam=0 graph_cache=0 flash=0 cross_f16=0\ncohere_v2: options: kstep=0 kstep_batch=0 step_cache=0 enc_flash=1 fused_glu=1 cpu_blas=0\ncrispasr: audio: 2061312 samples (128.8 s) @ 16000 Hz, 8 threads\ncrispasr: transcribed 128.8s audio in 8.22s (15.7x realtime)",
+      "rep": 1,
+      "variant": "default"
+    },
+    {
+      "threads_arg": 8,
+      "env": {},
+      "exit_code": 0,
+      "wall_s": 8.724,
+      "engine_s": 8.22,
+      "audio_s": 128.8,
+      "rtf": 0.0638,
+      "max_threads": 31,
+      "thread_samples": 168,
+      "active_threads": 19,
+      "cpu_s": 39.03,
+      "avg_cores": 4.474,
+      "hot_threads": [
+        {
+          "tid": 3408247,
+          "name": "crispasr",
+          "cpu_s": 8.65
+        },
+        {
+          "tid": 3408265,
+          "name": "crispasr",
+          "cpu_s": 7.66
+        },
+        {
+          "tid": 3408266,
+          "name": "crispasr",
+          "cpu_s": 7.65
+        },
+        {
+          "tid": 3408264,
+          "name": "crispasr",
+          "cpu_s": 7.6
+        },
+        {
+          "tid": 3408259,
+          "name": "crispasr",
+          "cpu_s": 0.59
+        },
+        {
+          "tid": 3408251,
+          "name": "crispasr",
+          "cpu_s": 0.58
+        },
+        {
+          "tid": 3408256,
+          "name": "crispasr",
+          "cpu_s": 0.58
+        },
+        {
+          "tid": 3408257,
+          "name": "crispasr",
+          "cpu_s": 0.54
+        }
+      ],
+      "thread_names": [
+        "crispasr"
+      ],
+      "stderr_tail": "cohere_v2: options: direct_conv=1 gqa_broadcast=0 batch=8 batch_beam=0 graph_cache=0 flash=0 cross_f16=0\ncohere_v2: options: kstep=0 kstep_batch=0 step_cache=0 enc_flash=1 fused_glu=1 cpu_blas=0\ncrispasr: audio: 2061312 samples (128.8 s) @ 16000 Hz, 8 threads\ncrispasr: transcribed 128.8s audio in 8.22s (15.7x realtime)",
+      "rep": 2,
+      "variant": "default"
+    },
+    {
+      "threads_arg": 1,
+      "env": {
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1"
+      },
+      "exit_code": 0,
+      "wall_s": 8.433,
+      "engine_s": 8.01,
+      "audio_s": 128.8,
+      "rtf": 0.0622,
+      "max_threads": 4,
+      "thread_samples": 167,
+      "active_threads": 4,
+      "cpu_s": 30.61,
+      "avg_cores": 3.63,
+      "hot_threads": [
+        {
+          "tid": 3408399,
+          "name": "crispasr",
+          "cpu_s": 8.41
+        },
+        {
+          "tid": 3408415,
+          "name": "crispasr",
+          "cpu_s": 7.4
+        },
+        {
+          "tid": 3408416,
+          "name": "crispasr",
+          "cpu_s": 7.4
+        },
+        {
+          "tid": 3408417,
+          "name": "crispasr",
+          "cpu_s": 7.4
+        }
+      ],
+      "thread_names": [
+        "crispasr"
+      ],
+      "stderr_tail": "cohere_v2: options: direct_conv=1 gqa_broadcast=0 batch=8 batch_beam=0 graph_cache=0 flash=0 cross_f16=0\ncohere_v2: options: kstep=0 kstep_batch=0 step_cache=0 enc_flash=1 fused_glu=1 cpu_blas=0\ncrispasr: audio: 2061312 samples (128.8 s) @ 16000 Hz, 1 threads\ncrispasr: transcribed 128.8s audio in 8.01s (16.1x realtime)",
+      "rep": 1,
+      "variant": "omp1_blas1"
+    },
+    {
+      "threads_arg": 2,
+      "env": {
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1"
+      },
+      "exit_code": 0,
+      "wall_s": 8.44,
+      "engine_s": 8.02,
+      "audio_s": 128.8,
+      "rtf": 0.0623,
+      "max_threads": 4,
+      "thread_samples": 167,
+      "active_threads": 4,
+      "cpu_s": 30.66,
+      "avg_cores": 3.633,
+      "hot_threads": [
+        {
+          "tid": 3408502,
+          "name": "crispasr",
+          "cpu_s": 8.41
+        },
+        {
+          "tid": 3408518,
+          "name": "crispasr",
+          "cpu_s": 7.42
+        },
+        {
+          "tid": 3408519,
+          "name": "crispasr",
+          "cpu_s": 7.42
+        },
+        {
+          "tid": 3408520,
+          "name": "crispasr",
+          "cpu_s": 7.41
+        }
+      ],
+      "thread_names": [
+        "crispasr"
+      ],
+      "stderr_tail": "cohere_v2: options: direct_conv=1 gqa_broadcast=0 batch=8 batch_beam=0 graph_cache=0 flash=0 cross_f16=0\ncohere_v2: options: kstep=0 kstep_batch=0 step_cache=0 enc_flash=1 fused_glu=1 cpu_blas=0\ncrispasr: audio: 2061312 samples (128.8 s) @ 16000 Hz, 2 threads\ncrispasr: transcribed 128.8s audio in 8.02s (16.1x realtime)",
+      "rep": 1,
+      "variant": "omp1_blas1"
+    },
+    {
+      "threads_arg": 4,
+      "env": {
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1"
+      },
+      "exit_code": 0,
+      "wall_s": 8.478,
+      "engine_s": 8.07,
+      "audio_s": 128.8,
+      "rtf": 0.0627,
+      "max_threads": 4,
+      "thread_samples": 168,
+      "active_threads": 4,
+      "cpu_s": 30.78,
+      "avg_cores": 3.631,
+      "hot_threads": [
+        {
+          "tid": 3408592,
+          "name": "crispasr",
+          "cpu_s": 8.46
+        },
+        {
+          "tid": 3408610,
+          "name": "crispasr",
+          "cpu_s": 7.45
+        },
+        {
+          "tid": 3408608,
+          "name": "crispasr",
+          "cpu_s": 7.44
+        },
+        {
+          "tid": 3408609,
+          "name": "crispasr",
+          "cpu_s": 7.43
+        }
+      ],
+      "thread_names": [
+        "crispasr"
+      ],
+      "stderr_tail": "cohere_v2: options: direct_conv=1 gqa_broadcast=0 batch=8 batch_beam=0 graph_cache=0 flash=0 cross_f16=0\ncohere_v2: options: kstep=0 kstep_batch=0 step_cache=0 enc_flash=1 fused_glu=1 cpu_blas=0\ncrispasr: audio: 2061312 samples (128.8 s) @ 16000 Hz, 4 threads\ncrispasr: transcribed 128.8s audio in 8.07s (16.0x realtime)",
+      "rep": 1,
+      "variant": "omp1_blas1"
+    },
+    {
+      "threads_arg": 8,
+      "env": {
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1"
+      },
+      "exit_code": 0,
+      "wall_s": 8.423,
+      "engine_s": 8.01,
+      "audio_s": 128.8,
+      "rtf": 0.0622,
+      "max_threads": 4,
+      "thread_samples": 166,
+      "active_threads": 4,
+      "cpu_s": 30.55,
+      "avg_cores": 3.627,
+      "hot_threads": [
+        {
+          "tid": 3408736,
+          "name": "crispasr",
+          "cpu_s": 8.36
+        },
+        {
+          "tid": 3408753,
+          "name": "crispasr",
+          "cpu_s": 7.4
+        },
+        {
+          "tid": 3408754,
+          "name": "crispasr",
+          "cpu_s": 7.4
+        },
+        {
+          "tid": 3408752,
+          "name": "crispasr",
+          "cpu_s": 7.39
+        }
+      ],
+      "thread_names": [
+        "crispasr"
+      ],
+      "stderr_tail": "cohere_v2: options: direct_conv=1 gqa_broadcast=0 batch=8 batch_beam=0 graph_cache=0 flash=0 cross_f16=0\ncohere_v2: options: kstep=0 kstep_batch=0 step_cache=0 enc_flash=1 fused_glu=1 cpu_blas=0\ncrispasr: audio: 2061312 samples (128.8 s) @ 16000 Hz, 8 threads\ncrispasr: transcribed 128.8s audio in 8.01s (16.1x realtime)",
+      "rep": 1,
+      "variant": "omp1_blas1"
+    }
+  ],
+  "limitations": [
+    "Per-thread CPU is sampled every 50 ms; short spikes may be missed.",
+    "The probe measures the effect of --threads, not the backend source line.",
+    "Only this host, build and model are represented; results are not universal."
+  ]
+}
