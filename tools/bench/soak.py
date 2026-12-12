@@ -707,17 +707,26 @@ def parse_ps_output(text: str, marker: str, *, own_pid: int | None = None) -> li
     return entries
 
 
+RESIDUAL_HINTS = ("crispasr", "diarization_worker")
+
+
 def find_residual_processes(
     marker: str, *, ps_command: Sequence[str] = ("ps", "-eww", "-o", "pid=,args=")
 ) -> list[dict[str, Any]]:
-    """Find processes whose command line contains the run marker."""
+    """Find inference processes whose command line contains the run marker.
+
+    The observer and scenario scripts also carry the data directory in their
+    arguments. They are part of the harness, not orphaned inference work, so
+    only engine/diarization commands count as residuals.
+    """
     try:
         completed = subprocess.run(
             list(ps_command), capture_output=True, text=True, timeout=5, check=False
         )
     except (OSError, subprocess.TimeoutExpired):
         return []
-    return parse_ps_output(completed.stdout, marker, own_pid=os.getpid())
+    entries = parse_ps_output(completed.stdout, marker, own_pid=os.getpid())
+    return [entry for entry in entries if any(hint in entry["cmdline"] for hint in RESIDUAL_HINTS)]
 
 
 def _pid_alive(pid: int) -> bool:

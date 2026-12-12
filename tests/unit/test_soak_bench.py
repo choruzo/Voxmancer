@@ -650,3 +650,22 @@ def test_scenario_environment_maps_only_explicit_soak_variables(
     assert environment["VOXMANCER_DIARIZATION_BACKEND"] == "sherpa-onnx"
     assert environment["VOXMANCER_DIARIZATION_SEGMENTATION_MODEL"] == "/m/seg.onnx"
     assert environment["VOXMANCER_CRISPASR_SHA256"] == "a" * 64
+
+
+def test_residual_scan_ignores_harness_observers(tmp_path: Path) -> None:
+    marker = str(tmp_path)
+    text = "\n".join(
+        [
+            f"100 python tools/bench/soak_observer.py --data-dir {marker}",
+            f"101 /usr/bin/crispasr -m model -f {marker}/audio/x.wav",
+            f"102 python -m voxmancer.analysis.diarization_worker --request {marker}/work/x.json",
+            "103 unrelated --flag value",
+        ]
+    )
+    entries = soak.parse_ps_output(text, marker)
+    filtered = [
+        entry
+        for entry in entries
+        if any(hint in entry["cmdline"] for hint in soak.RESIDUAL_HINTS)
+    ]
+    assert [entry["pid"] for entry in filtered] == [101, 102]
