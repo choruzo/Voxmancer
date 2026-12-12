@@ -72,6 +72,20 @@ def build_parser() -> argparse.ArgumentParser:
     upgrade = db_sub.add_parser("upgrade", help="apply migrations (default: head)")
     upgrade.add_argument("revision", nargs="?", default="head")
     db_sub.add_parser("current", help="print the current schema revision")
+
+    backup = sub.add_parser("backup", help="consistent backup and restore")
+    backup_sub = backup.add_subparsers(dest="backup_command", required=True)
+    backup_create = backup_sub.add_parser("create", help="create a stopped-service backup")
+    backup_create.add_argument("--output", type=Path, required=True)
+    backup_create.add_argument("--data-dir", type=Path, default=None)
+    backup_create.add_argument(
+        "--config", type=Path, default=None, help="optional env/config file to include"
+    )
+    backup_verify = backup_sub.add_parser("verify", help="verify an archive and its hashes")
+    backup_verify.add_argument("archive", type=Path)
+    backup_restore = backup_sub.add_parser("restore", help="restore into an empty directory")
+    backup_restore.add_argument("archive", type=Path)
+    backup_restore.add_argument("--target", type=Path, required=True)
     return parser
 
 
@@ -86,6 +100,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "db":
         return _db_command(args)
+
+    if args.command == "backup":
+        return _backup_command(args)
 
     if args.command == "engines":
         try:
@@ -256,6 +273,39 @@ def _db_command(args: argparse.Namespace) -> int:
         else:  # pragma: no cover - argparse enforces the choices
             raise ValueError(f"unknown db command '{args.db_command}'")
     except Exception as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _backup_command(args: argparse.Namespace) -> int:
+    from voxmancer.backup import (
+        BackupError,
+        create_backup,
+        restore_backup,
+        verify_backup,
+    )
+    from voxmancer.settings import Settings
+
+    try:
+        if args.backup_command == "create":
+            data_dir = args.data_dir or Settings().data_dir
+            report = create_backup(data_dir, args.output, config=args.config)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            print(
+                "warning: the backup contains transcripts, audio and API key hashes; "
+                "keep it private (mode 0600).",
+                file=sys.stderr,
+            )
+        elif args.backup_command == "verify":
+            report = verify_backup(args.archive)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        elif args.backup_command == "restore":
+            report = restore_backup(args.archive, args.target)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:  # pragma: no cover - argparse enforces the choices
+            raise ValueError(f"unknown backup command '{args.backup_command}'")
+    except (BackupError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     return 0
