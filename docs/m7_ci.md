@@ -93,3 +93,17 @@ se descargan en cada ejecución.
   Playwright se mantienen locales. El typecheck y vitest cubren la web.
 - Un workflow verde no sustituye la puerta local completa ni la revisión del
   propietario.
+
+## 7. Ejecución verificada
+
+La rama `feat/m7-distribution` ejecutó el workflow completo el 2026-12-12:
+
+- Run: https://github.com/choruzo/Voxmancer/actions/runs/48995834486
+- Commit: `29ab9d5` (los cambios posteriores de M7.7 no alteran los workflows)
+- Resultado: `Python 3.11`, `Python 3.12`, `Frontend`, `Wheel and sdist` y
+  `Docker smoke (fake engine)` en verde.
+
+La primera ejecución detectó tres defectos reales del pipeline y se corrigieron
+antes de darlo por bueno: `uv sync` intentaba construir el paquete sin
+`web/dist`, el runner no tenía `ffmpeg` para las pruebas de audio y los dos
+contenedores del smoke usaban tmpfs separados para el backup.
