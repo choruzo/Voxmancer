@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -148,5 +149,51 @@ async def test_startup_cleanup_removes_unreferenced_analysis_artifacts(tmp_path)
         orphan.write_text("{}", encoding="utf-8")
         await cleanup_orphans(sessionmaker, settings)
         assert not orphan.exists()
+    finally:
+        await engine.dispose()
+
+
+def _temp_name() -> str:
+    return "." + "a" * 32 + "." + "b" * 32 + ".tmp"
+
+
+@pytest.mark.asyncio
+async def test_startup_cleanup_removes_interrupted_atomic_writes_only(tmp_path) -> None:
+    settings = _settings(tmp_path)
+    engine = create_engine(settings)
+    try:
+        await init_db(engine)
+        sessionmaker = create_sessionmaker(engine)
+        settings.ensure_dirs()
+        interrupted = settings.artifact_dir / _temp_name()
+        interrupted.write_text('{"turns": [', encoding="utf-8")
+        unrelated_tmp = settings.artifact_dir / ".notes.tmp"
+        unrelated_tmp.write_text("keep", encoding="utf-8")
+        unrelated = settings.artifact_dir / "notes.txt"
+        unrelated.write_text("keep", encoding="utf-8")
+        await cleanup_orphans(sessionmaker, settings)
+        assert not interrupted.exists()
+        assert unrelated_tmp.exists()
+        assert unrelated.exists()
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_sweep_protects_an_in_flight_write_and_retries_later(tmp_path) -> None:
+    settings = _settings(tmp_path)
+    engine = create_engine(settings)
+    try:
+        await init_db(engine)
+        sessionmaker = create_sessionmaker(engine)
+        settings.ensure_dirs()
+        temporary = settings.artifact_dir / _temp_name()
+        temporary.write_text('{"turns": [', encoding="utf-8")
+        await sweep(sessionmaker, settings)
+        assert temporary.exists()  # recently written: still in flight
+        old = datetime.now(UTC).timestamp() - 10 * 60
+        os.utime(temporary, (old, old))
+        await sweep(sessionmaker, settings)
+        assert not temporary.exists()
     finally:
         await engine.dispose()

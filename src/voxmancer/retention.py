@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -34,6 +35,12 @@ from voxmancer.settings import Settings
 log = logging.getLogger(__name__)
 
 ORPHAN_GRACE_S = 60.0
+
+# Atomic artifact writes use ``.{analysis_id}.{uuid}.tmp`` in the artifact
+# directory (both ids are 32 lowercase hex characters). Only names matching
+# this exact shape are treated as interrupted writes; arbitrary files are never
+# removed by this pass.
+_TEMP_ARTIFACT_RE = re.compile(r"^\.[0-9a-f]{32}\.[0-9a-f]{32}\.tmp$")
 
 
 async def sweep(
@@ -228,12 +235,13 @@ def _cleanup_artifact_dir(
     *,
     older_than: float | None,
 ) -> None:
-    """Remove derived artifacts with no database row.
+    """Remove derived artifacts and interrupted temp writes with no database row.
 
     A file written by a worker that crashed before its commit has no row and
     would otherwise stay on disk forever. The periodic sweep uses a grace
     window so an artifact that is still being written is never deleted; the
     startup pass runs before any request and can remove them immediately.
+    Interrupted atomic writes are matched by their exact generated name.
     """
     known = {_resolved(path) for path in known_paths if path}
     directory = settings.artifact_dir
@@ -241,6 +249,21 @@ def _cleanup_artifact_dir(
         return
     for path in directory.glob("*.json"):
         if _resolved(str(path)) in known:
+            continue
+        if older_than is not None:
+            try:
+                if path.stat().st_mtime >= older_than:
+                    continue
+            except OSError:
+                continue
+        _unlink(str(path))
+    # Temporary files left by an interrupted atomic write (crash between the
+    # write/fsync and ``os.replace``). The database has no row for them, so
+    # they are only identifiable by their exact generated name. During the
+    # periodic sweep the mtime grace protects a write that is still in flight;
+    # the startup pass runs before any request can start one.
+    for path in directory.glob(".*.tmp"):
+        if not _TEMP_ARTIFACT_RE.match(path.name):
             continue
         if older_than is not None:
             try:

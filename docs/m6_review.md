@@ -8,7 +8,7 @@ efectiva de diarización) y R24 (no-starvation). **Sin merge, sin PR y sin M7**.
 M6.6 conserva pendientes de calidad humana (D-09/D-10) que no se declaran
 cerrados.
 
-Este documento responde a la revisión M6-R01…R24, registra las resoluciones, las
+Este documento responde a la revisión M6-R01…R25, registra las resoluciones, las
 evidencias reproducibles, los resultados negativos y las decisiones que siguen
 pendientes del propietario.
 
@@ -60,6 +60,7 @@ Cambios estructurales:
 | M6-R22 | Evaluación de diarización | Asignación global óptima con algoritmo húngaro; collar, región, solapamiento, falsa alarma, omisión y confusión definidos; DER y JER aproximada; contraste con caso no greedy | `tools/bench/m6_diarization_eval.py`, `test_diarization_eval_uses_an_optimal_assignment_not_greedy` |
 | M6-R23 | Cancelación efectiva de diarización | Backend en proceso hijo con PID registrado; timeout, `SIGTERM`→`SIGKILL`, espera a la salida, presupuesto liberado tras terminar, temporales en directorio propio, JSON validado y sin resultados parciales | `tests/unit/test_diarization_process.py`, prueba real con sherpa-onnx |
 | M6-R24 | Garantía de no-starvation | Bonus de aging mínimo 21 (> span -10..10) en las colas de análisis y ASR; una prioridad mínima se atiende aunque lleguen trabajos de prioridad máxima; validado con reloj simulado | `tests/unit/test_priority_queue.py`, `test_both_schedulers_use_the_aging_bonus_from_settings` |
+| M6-R25 | Temporales de escritura atómica | Se limpian únicamente `.{32 hex}.{32 hex}.tmp` del directorio de artefactos; el barrido periódico respeta la ventana de gracia para no borrar una escritura en curso; el arranque limpia los restos de una interrupción entre escritura y `os.replace` | `tests/unit/test_retention_m6.py`, `test_startup_cleanup_removes_interrupted_atomic_writes_only` |
 
 ### Límites que no se ocultan
 

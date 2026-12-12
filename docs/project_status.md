@@ -280,6 +280,7 @@ revisión y evidencias: [m6_review.md](m6_review.md); decisiones: ADR 0020–002
 | M6.7 Hardening (M6-R01…R22) | ✅ | admisión, deduplicación, cancelación, artefactos, retención, privacidad, grounding, diarización y evaluación; gates 573 backend / 9 skipped, 63 web, Playwright |
 | M6.8 M6-R23 Cancelación efectiva de diarización | ✅ | proceso hijo con PID, timeout, `SIGTERM`→`SIGKILL`, espera a la salida, presupuesto tras terminar, temporales propios, JSON validado; determinista + sherpa-onnx real |
 | M6.8 M6-R24 Garantía de no-starvation | ✅ | bonus mínimo 21 en análisis y ASR; validación con reloj simulado y rechazo de configuraciones insuficientes |
+| M6.8 M6-R25 Temporales de escritura atómica | ✅ | limpieza de `.{32 hex}.{32 hex}.tmp` con patrón exacto, gracia en el barrido y limpieza al arrancar; archivos ajenos intactos |
 
 **Decisiones implementadas:** diarización post-proceso sin GPU obligatoria; LLM
 independiente del ASR y desactivado por defecto; persistencia Live solo opt-in;
@@ -375,3 +376,4 @@ cancelación de `sherpa-onnx` no se declara efectiva.
 | 2026-12-12 | Validación real: `sherpa-onnx` 2.0.4 con 1/2/3/5 voces (DER 0–10 % con número exacto; auto subdetecta; RTF 4,6–30 %; RSS ≈290 MiB), Qwen3-1.7B con llama.cpp (43 s reunión corta, 177 s Map/Reduce; cobertura pobre, fechas/responsables no verificados eliminados, 3 afirmaciones inyectadas descartadas), E2E ASR real→diarización→LLM→FTS5→exportación→TTL=0/borrado y Live persistido→LLM. D-09/D-10/D-12/D-13 abiertas; sin merge. |
 | 2026-12-12 | **M6.8 / M6-R23:** diarización aislada en proceso hijo con PID registrado, timeout, `SIGTERM`→`SIGKILL`, espera a la salida, liberación del presupuesto solo al terminar, temporales en directorio propio y JSON validado. Pruebas deterministas de cancelación/timeout/parcial/caída/recuperación y prueba real con sherpa-onnx. D-12 resuelta en ingeniería; D-09/D-10/D-13 siguen abiertas. |
 | 2026-12-12 | **M6.8 / M6-R24:** el bonus de aging pasa a un mínimo de 21 (> rango -10..10) en las colas de análisis y ASR; el scheduler ASR usa `AgingPriorityQueue`. Configuraciones que no garantizan la salida de la prioridad mínima se rechazan al arrancar. Prueba determinista con reloj simulado y prioridad máxima llegando en cada paso. |
+| 2026-12-12 | **M6.8 / M6-R25:** la limpieza de huérfanos elimina temporales `.{32 hex}.{32 hex}.tmp` de la escritura atómica de derivados. El patrón es exacto (no borra archivos arbitrarios), el barrido respeta la gracia de mtime y el arranque recupera la interrupción entre escritura y `os.replace`. |
