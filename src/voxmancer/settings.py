@@ -12,6 +12,8 @@ from pathlib import Path
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from voxmancer.jobs.priority_queue import MIN_AGING_BONUS
+
 LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
 
 
@@ -45,6 +47,11 @@ class Settings(BaseSettings):
     max_duration_s: float = 4 * 3600
     max_pending_jobs: int = 32
     max_concurrent_jobs: int = 1
+    # Fairness for the ASR scheduler (M6-R24). Accepted priorities are -10..10
+    # and the aging bonus must exceed that span, otherwise new priority-10
+    # jobs can keep a queued priority-(-10) job waiting forever.
+    job_aging_interval_s: float = 60.0
+    job_aging_max_bonus: int = MIN_AGING_BONUS
     # Total engine calls allowed across file jobs and live sessions. 0 means
     # "same as max_concurrent_jobs". The per-engine semaphore is still applied
     # on top of this global budget; see ADR 0018.
@@ -134,13 +141,13 @@ class Settings(BaseSettings):
     analysis_timeout_s: float = 900.0
     # Admission and fairness (M6.7). ``analysis_max_pending`` bounds queued
     # derived jobs; ``analysis_max_active`` bounds running ones (0 = the sum of
-    # the per-kind worker counts). A low-priority job that waits longer than
-    # ``analysis_aging_interval_s`` gains one effective priority step per
-    # interval, up to ``analysis_aging_max_bonus``, so it cannot starve.
+    # the per-kind worker counts). A low-priority job gains one effective
+    # priority step per ``analysis_aging_interval_s``. The bonus must exceed the
+    # -10..10 span so it cannot starve (M6-R24); the minimum is enforced below.
     analysis_max_pending: int = 64
     analysis_max_active: int = 0
     analysis_aging_interval_s: float = 60.0
-    analysis_aging_max_bonus: int = 10
+    analysis_aging_max_bonus: int = MIN_AGING_BONUS
     diarization_backend: str = "none"
     diarization_segmentation_model: Path | None = None
     diarization_embedding_model: Path | None = None
@@ -212,11 +219,21 @@ class Settings(BaseSettings):
             raise ValueError("must be positive")
         return value
 
-    @field_validator("analysis_max_active", "analysis_aging_max_bonus")
+    @field_validator("analysis_max_active")
     @classmethod
     def _non_negative_analysis(cls, value: int) -> int:
         if value < 0:
             raise ValueError("must be zero or positive")
+        return value
+
+    @field_validator("analysis_aging_max_bonus", "job_aging_max_bonus")
+    @classmethod
+    def _aging_bonus_prevents_starvation(cls, value: int) -> int:
+        if value < MIN_AGING_BONUS:
+            raise ValueError(
+                f"must be at least {MIN_AGING_BONUS} so the lowest priority can "
+                "outrank a stream of highest-priority work"
+            )
         return value
 
     @field_validator("max_concurrent_inference")
@@ -261,6 +278,7 @@ class Settings(BaseSettings):
         "llm_timeout_s",
         "diarization_max_duration_s",
         "analysis_aging_interval_s",
+        "job_aging_interval_s",
     )
     @classmethod
     def _positive_float(cls, value: float) -> float:

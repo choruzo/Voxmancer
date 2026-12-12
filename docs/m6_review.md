@@ -3,10 +3,12 @@
 **Fecha:** 2026-12-12
 **Rama:** `feat/m6-advanced-features`
 **Base revisada por el propietario:** `f460762` (8 commits sobre `1d33c2c`)
-**Estado:** ingeniería de M6.7 completada; **sin merge, sin PR y sin M7**. M6.6
-conserva pendientes de calidad humana (D-09/D-10) que no se declaran cerrados.
+**Estado:** ingeniería de M6.7 completada; **M6.8** añade R23 (cancelación
+efectiva de diarización) y R24 (no-starvation). **Sin merge, sin PR y sin M7**.
+M6.6 conserva pendientes de calidad humana (D-09/D-10) que no se declaran
+cerrados.
 
-Este documento responde a la revisión M6-R01…R22, registra las resoluciones, las
+Este documento responde a la revisión M6-R01…R24, registra las resoluciones, las
 evidencias reproducibles, los resultados negativos y las decisiones que siguen
 pendientes del propietario.
 
@@ -43,7 +45,7 @@ Cambios estructurales:
 | M6-R07 | Huérfanos derivados | Arranque: limpieza sin gracia de `artifacts/*.json`, `work/analysis-*.wav`; barrido periódico con gracia; reintento si el unlink falla | `test_startup_cleanup_removes_unreferenced_analysis_artifacts` |
 | M6-R08 | Concurrencia por tipo | Un pool de workers y una cola por tipo; `analysis_concurrency` y `llm_concurrency` tienen efecto real; límite global opcional; sin semáforo compartido entre tipos | `test_llm_backlog_does_not_block_diarization` |
 | M6-R09 | Prioridad de análisis | `AgingPriorityQueue` ordena por prioridad y FIFO; el parámetro ya no se ignora | `tests/unit/test_priority_queue.py` |
-| M6-R10 | Starvation | Aging acotado: +1 de prioridad efectiva cada `analysis_aging_interval_s` (60 s), máximo `analysis_aging_max_bonus` (10); criterio verificable y reprogramable | `test_aging_promotes_a_waiting_low_priority_job`, `test_aging_is_bounded_and_reprioritize_keeps_wait_start` |
+| M6-R10 | Starvation | Aging acotado: +1 de prioridad efectiva cada `analysis_aging_interval_s` (60 s); el bonus mínimo es 21, superior al rango -10..10, para que la prioridad mínima supere a una corriente de prioridad máxima | `test_aging_promotes_a_waiting_low_priority_job`, `test_aging_is_bounded_and_reprioritize_keeps_wait_start` |
 | M6-R11 | Fragmentación | Corte duro por puntos de código cuando no hay espacios (URLs, comandos, cadenas), sin perder texto; presupuesto descuenta prompt de sistema, perfil, instrucciones, idioma y salida; se documenta que 4 caracteres/token es una aproximación | `test_chunking_never_drops_text_for_long_unbroken_content` |
 | M6-R12 | Consolidación | Grupos de Reduce calculados por presupuesto real, no fan-in fijo; `finish_reason=length` falla con `llm_truncated`; una consolidación incompleta no se marca como éxito | tests de pipeline, `test_a_truncated_provider_answer_fails_the_analysis` |
 | M6-R13 | Grounding | Map valida solo contra el bloque; Reduce contra los `segment_ids` realmente aportados; se diferencia cita disponible, cita descartada y evidencia semántica pendiente; `semantic_grounding_checked=false` y revisión humana obligatoria | `test_map_citations_are_validated_only_against_the_block`, `test_claims_supported_only_by_an_injected_instruction_are_dropped` |
@@ -57,6 +59,7 @@ Cambios estructurales:
 | M6-R21 | Búsqueda original/editada | `matched_field` distingue `raw`, `edited` y `both`; el snippet se toma del campo que realmente coincide; triggers cubren alta/edición/borrado; `ensure_index` reconstruye documentos previos a M6; `optimize` tras expiraciones | `tests/unit/test_search.py`, UI de búsqueda |
 | M6-R22 | Evaluación de diarización | Asignación global óptima con algoritmo húngaro; collar, región, solapamiento, falsa alarma, omisión y confusión definidos; DER y JER aproximada; contraste con caso no greedy | `tools/bench/m6_diarization_eval.py`, `test_diarization_eval_uses_an_optimal_assignment_not_greedy` |
 | M6-R23 | Cancelación efectiva de diarización | Backend en proceso hijo con PID registrado; timeout, `SIGTERM`→`SIGKILL`, espera a la salida, presupuesto liberado tras terminar, temporales en directorio propio, JSON validado y sin resultados parciales | `tests/unit/test_diarization_process.py`, prueba real con sherpa-onnx |
+| M6-R24 | Garantía de no-starvation | Bonus de aging mínimo 21 (> span -10..10) en las colas de análisis y ASR; una prioridad mínima se atiende aunque lleguen trabajos de prioridad máxima; validado con reloj simulado | `tests/unit/test_priority_queue.py`, `test_both_schedulers_use_the_aging_bonus_from_settings` |
 
 ### Límites que no se ocultan
 

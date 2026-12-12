@@ -19,6 +19,14 @@ from collections.abc import Callable
 
 _SENTINEL_PRIORITY = 10**9
 
+# Priority range accepted by the API and the schedulers. Aging must be able to
+# move the lowest priority above the highest one, otherwise a continuous stream
+# of high-priority work can starve it forever (M6-R24). One extra step beyond
+# the full span also breaks ties strictly in favour of the older job.
+PRIORITY_MIN = -10
+PRIORITY_MAX = 10
+MIN_AGING_BONUS = PRIORITY_MAX - PRIORITY_MIN + 1
+
 
 class PriorityJobQueue:
     """Deduplicated priority heap; higher priority runs first, FIFO on ties."""
@@ -116,13 +124,19 @@ class AgingPriorityQueue:
     The effective priority is ``base_priority + bonus`` where ``bonus`` grows
     by one each ``aging_interval_s`` a job waits, capped at ``max_bonus``. The
     queue size is bounded by the admission control that feeds it.
+
+    ``max_bonus`` must be at least :data:`MIN_AGING_BONUS` for the anti-
+    starvation guarantee: with the accepted range ``-10..10`` a waiting job of
+    priority ``-10`` only outranks a newly arrived priority ``10`` job after
+    more than 20 steps. Application settings enforce that minimum; the
+    constructor still accepts smaller values for isolated tests of the bound.
     """
 
     def __init__(
         self,
         *,
         aging_interval_s: float = 60.0,
-        max_bonus: int = 10,
+        max_bonus: int = MIN_AGING_BONUS,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._entries: dict[str, tuple[int, int, float]] = {}
@@ -170,6 +184,10 @@ class AgingPriorityQueue:
         waited = max(0.0, self._clock() - enqueued)
         bonus = min(self._max_bonus, int(waited / self._aging_interval_s))
         return priority + bonus
+
+    @property
+    def max_bonus(self) -> int:
+        return self._max_bonus
 
     async def get(self) -> str | None:
         while True:

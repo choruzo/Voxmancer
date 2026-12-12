@@ -31,7 +31,7 @@ from voxmancer.audio.extract import extract_pcm
 from voxmancer.audio.probe import sha256_file
 from voxmancer.engines.registry import EngineRegistry
 from voxmancer.jobs.aggregates import record_terminal_job
-from voxmancer.jobs.priority_queue import PriorityJobQueue
+from voxmancer.jobs.priority_queue import AgingPriorityQueue
 from voxmancer.jobs.state import (
     ACTIVE_STATUSES,
     InvalidTransition,
@@ -76,7 +76,10 @@ class JobManager:
         self.settings = settings
         self.sessionmaker = sessionmaker
         self.registry = registry
-        self.queue: PriorityJobQueue = PriorityJobQueue()
+        self.queue: AgingPriorityQueue = AgingPriorityQueue(
+            aging_interval_s=settings.job_aging_interval_s,
+            max_bonus=settings.job_aging_max_bonus,
+        )
         self.admission_lock = asyncio.Lock()
         self._workers: list[asyncio.Task[None]] = []
         self._stopping = False
