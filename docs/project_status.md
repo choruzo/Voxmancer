@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-12
-**Hito actual:** M6 — Funcionalidades avanzadas (M6.0–M6.8 implementados en `feat/m6-7-hardening-review`; revisión del propietario pendiente, sin merge). M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
+**Hito actual:** M6 cerrado en ingeniería el 2026-12-12 (M6-AC13 parcial); M7 — Distribución autorizado. M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
@@ -9,6 +9,9 @@
 **M4:** M4-A cerrado y aprobado el 2026-12-11; M4-B bloqueado por hardware
 **M5:** cerrado con la excepción explícita de M5-AC11 el 2026-12-11; PR #4 y #5
 integrados en `main` (`1d33c2c`)
+**M6:** cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; ver
+`docs/m6_closure.md`. Limitaciones D-09/D-10/D-13 y diarización de una hora
+siguen abiertas
 
 ## 1. Resumen
 
@@ -262,12 +265,13 @@ predeterminada. **Integrado en `main`** con el merge
 PR #5 (`1d33c2c`). No se declara streaming nativo: la UI y la documentación lo
 llaman transcripción incremental segmentada.
 
-## 7.4. M6 — Funcionalidades avanzadas (implementado, pendiente de revisión)
+## 7.4. M6 — Funcionalidades avanzadas (cerrado en ingeniería)
 
-**Estado:** autorizado el 2026-12-11; rama de revisión
-`feat/m6-7-hardening-review` (base `f460762`, commits de M6.7 y M6.8) desde
-`main` (`1d33c2ca794463e74db32b55701a1998d47baa0f`). Plan: [m6_plan.md](m6_plan.md);
-revisión y evidencias: [m6_review.md](m6_review.md); decisiones: ADR 0020–0026.
+**Estado:** cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial. Rama de
+revisión `feat/m6-7-hardening-review` (base `f460762`, commits de M6.7 y M6.8)
+integrada en `main` mediante un único PR con merge commit. Cierre:
+[m6_closure.md](m6_closure.md); plan: [m6_plan.md](m6_plan.md); revisión y
+evidencias: [m6_review.md](m6_review.md); decisiones: ADR 0020–0026.
 
 | Tarea | Estado | Evidencia / criterio |
 |---|---|---|
@@ -379,3 +383,4 @@ cancelación de `sherpa-onnx` no se declara efectiva.
 | 2026-12-12 | **M6.8 / M6-R24:** el bonus de aging pasa a un mínimo de 21 (> rango -10..10) en las colas de análisis y ASR; el scheduler ASR usa `AgingPriorityQueue`. Configuraciones que no garantizan la salida de la prioridad mínima se rechazan al arrancar. Prueba determinista con reloj simulado y prioridad máxima llegando en cada paso. |
 | 2026-12-12 | **M6.8 / M6-R25:** la limpieza de huérfanos elimina temporales `.{32 hex}.{32 hex}.tmp` de la escritura atómica de derivados. El patrón es exacto (no borra archivos arbitrarios), el barrido respeta la gracia de mtime y el arranque recupera la interrupción entre escritura y `os.replace`. |
 | 2026-12-12 | **Validación final M6.8:** 587 backend passed / 10 skipped, 63 web, Playwright 10+2, `ruff check`, `ruff format --check` (169 archivos), `mypy` (69 archivos), `uv lock --check`, `alembic check` y `PRAGMA integrity_check` correctos. D-12 resuelta en ingeniería; D-09/D-10/D-13 abiertas; sin merge. |
+| 2026-12-12 | **Cierre de M6 aprobado** con M6-AC13 parcial. Se aceptan M6-R23/R24/R25 y D-12 (terminación del proceso hijo). Se autoriza un único PR `feat/m6-7-hardening-review` → `main` con merge conservando historia. Limitaciones D-09/D-10/D-13, diarización de una hora, Qwen3-1.7B negativo, Q-14/Q-15, M5-AC11 y M4-B permanecen documentadas. |

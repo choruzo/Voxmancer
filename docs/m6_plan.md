@@ -442,9 +442,10 @@ plantillas), Q-33 (conjunto de referencia para actas).
 
 ## 16. Estado de implementación (2026-12-12)
 
-- **M6.0–M6.7 implementados en `feat/m6-advanced-features`.** M6.6 conserva
-  pendientes de calidad humana (D-09/D-10); M6.7 completa el hardening y la
-  validación con motores reales. Informe: `docs/m6_review.md`.
+- **M6.0–M6.8 implementados y cerrados en ingeniería el 2026-12-12 con
+  M6-AC13 parcial.** M6.6 conserva pendientes de calidad humana (D-09/D-10);
+  M6.7 completa el hardening y la validación con motores reales; M6.8 resuelve
+  M6-R23/R24/R25. Cierre: `docs/m6_closure.md`; informe: `docs/m6_review.md`.
 - Backend:
   - `voxmancer.analysis` (diarización con adaptador sintético restringido a
     desarrollo y `sherpa-onnx` opcional; LLM con segmentación semántica,
@@ -463,17 +464,20 @@ plantillas), Q-33 (conjunto de referencia para actas).
   plantilla y exportación HTML.
 - Migraciones `a1c9e5b7d2f4` (M6) y `c4d8f1a2b3e5` (M6.7): tablas nuevas,
   columnas, índices únicos parciales e índice FTS5; upgrade y downgrade probados.
-- Gates: **573 backend passed / 9 skipped**, **63 web passed**, Playwright
-  (10 pasan, 2 skipped por diseño), `ruff check`, `ruff format --check`, `mypy`,
-  typecheck, build y Alembic limpios.
+- Gates finales: **587 backend passed / 10 skipped**, **63 web passed**,
+  Playwright (10 pasan, 2 skipped por diseño), `ruff check`,
+  `ruff format --check`, `mypy`, typecheck, build, `uv lock --check` y Alembic
+  limpios; integridad SQLite correcta.
 - Validación real: diarización `sherpa-onnx` con 1/2/3/5 voces, LLM local con
   Qwen3-1.7B, Map/Reduce, E2E ASR real → derivados → búsqueda → exportación →
   expiración/borrado y Live persistido → LLM. Resultados en
   `docs/benchmarks/m6.md`.
 - Pendiente: D-09 (reuniones reales consentidas con referencia humana), D-10
-  (revisión humana de actas), D-12 (cancelación efectiva de diarización) y D-13
-  (falsos positivos de la heurística de inyección).
-- Sin merge: la rama espera decisión del propietario.
+  (revisión humana de actas) y D-13 (falsos positivos de la heurística de
+  inyección). D-12 queda resuelta en ingeniería mediante terminación del proceso
+  hijo.
+- Integración: un único PR `feat/m6-7-hardening-review` → `main` con merge que
+  conserva la historia; el SHA queda en `docs/project_status.md`.
 
 ## 17. Entregables
 

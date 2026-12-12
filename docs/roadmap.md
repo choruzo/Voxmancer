@@ -230,9 +230,10 @@ la diferencia entre "parcial" y "definitivo".
 
 ## M6 — Funcionalidades avanzadas
 
-**Estado:** autorizado y en ejecución (2026-12-11) en
-`feat/m6-advanced-features`, desde `main` (`1d33c2c`). Plan y contratos:
-[m6_plan.md](m6_plan.md); ADR 0020–0025.
+**Estado:** cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial. Rama de
+revisión `feat/m6-7-hardening-review` integrada en `main`. Cierre y límites:
+[m6_closure.md](m6_closure.md); plan y contratos: [m6_plan.md](m6_plan.md);
+ADR 0020–0026.
 
 **Objetivo:** diarización local, análisis LLM opcional, lotes con prioridad,
 persistencia explícita de sesiones Live, búsqueda y exportaciones avanzadas, con
@@ -257,6 +258,8 @@ Salida: funcionalidades implementadas con tests, migración, documentación y
 evidencia; revisión del propietario antes de cualquier merge.
 
 ## M7 — Distribución
+
+**Estado:** autorizado el 2026-12-12. Plan: [m7_plan.md](m7_plan.md).
 
 - Docker/Compose con motores fijados por digest.
 - Instalación nativa documentada (sin tocar el sistema del usuario).

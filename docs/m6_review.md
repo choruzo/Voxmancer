@@ -290,11 +290,12 @@ benchmarks ni se descargan modelos. **La diarización de una hora no se declara
 validada**: se mantiene el límite operativo configurable y conservador hasta
 tener evidencia propia.
 
-## 7. Decisiones pendientes del propietario
+## 7. Decisiones del propietario
 
-1. Aceptar o corregir el ADR 0026 (políticas de M6.7).
-2. Decidir si M6 se cierra en ingeniería con M6-AC13 parcial y D-09/D-10/D-13
-   abiertas (D-12 resuelta en M6.8, pendiente de revisión).
-3. Autorizar el merge (no realizado) o pedir otra ronda.
-4. Decidir si se adopta un modelo LLM mayor para actas y si se mide con
-   reuniones propias consentidas.
+1. **ADR 0026 aceptado** (2026-12-12).
+2. **M6 cerrado en ingeniería** con M6-AC13 parcial; D-12 aceptada como
+   resuelta y D-09/D-10/D-13 abiertas (2026-12-12).
+3. **Merge autorizado** como un único PR de `feat/m6-7-hardening-review` a
+   `main`, conservando la historia (2026-12-12).
+4. Pendiente: decidir si se adopta un modelo LLM mayor para actas y si se mide
+   con reuniones propias consentidas.

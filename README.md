@@ -7,23 +7,26 @@ models entirely on your own hardware: no cloud API, no telemetry, no audio leavi
 the machine.
 
 > **Status: M1–M3 closed, M4-A approved and integrated, M5 closed with the
-> documented M5-AC11 exception; M6.0–M6.7 implemented on
-> `feat/m6-advanced-features` and awaiting the owner's review.** The CLI and the
-> HTTP API run Cohere Transcribe 2.0 Nano (GGUF Q8_0/Q4_K) through CrispASR on
-> CPU, with word-level timestamps, a persistent scheduler, API keys, retention and
-> exports. The React web interface (M3) is closed; M4-A added the benchmark
-> matrix, corrected per-run memory measurement, the technical Spanish corpus and
-> the residual dashboard fixes. M5 adds incremental segmented live transcription
-> over WebSocket (not native streaming). M6 adds optional local diarization, an
-> optional LLM analysis pipeline, batches with priority, explicit live-session
-> persistence, FTS5 history search and declarative export templates; M6.7 adds
-> bounded admission, atomic artifacts, retention guarantees, transport privacy and
-> real-engine validation. M4-B (GPU) is blocked by hardware. See
+> documented M5-AC11 exception, M6 closed in engineering with M6-AC13
+> partial.** The CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF
+> Q8_0/Q4_K) through CrispASR on CPU, with word-level timestamps, a persistent
+> scheduler, API keys, retention and exports. The React web interface (M3) is
+> closed; M4-A added the benchmark matrix, corrected per-run memory measurement,
+> the technical Spanish corpus and the residual dashboard fixes. M5 adds
+> incremental segmented live transcription over WebSocket (not native
+> streaming). M6 adds optional local diarization, an optional LLM analysis
+> pipeline, batches with priority, explicit live-session persistence, FTS5
+> history search and declarative export templates; M6.7/M6.8 add bounded
+> admission, atomic artifacts, retention guarantees, transport privacy,
+> effective subprocess cancellation and real-engine validation. **Diarization
+> and generated minutes are experimental and not fully validated** (D-09/D-10);
+> M4-B (GPU) is blocked by hardware. See
 > [`docs/m1_closure.md`](docs/m1_closure.md),
 > [`docs/m2_review.md`](docs/m2_review.md),
 > [`docs/m3_review.md`](docs/m3_review.md),
 > [`docs/m4_review.md`](docs/m4_review.md),
 > [`docs/m5_review.md`](docs/m5_review.md),
+> [`docs/m6_closure.md`](docs/m6_closure.md),
 > [`docs/m6_plan.md`](docs/m6_plan.md),
 > [`docs/m6_review.md`](docs/m6_review.md) and
 > [`docs/project_status.md`](docs/project_status.md).
@@ -194,6 +197,7 @@ see [Q-01](docs/open_questions.md).
 | [docs/host_target_r9700.md](docs/host_target_r9700.md) | Reproducible CPU-first procedure for the 9900X/R9700 target host |
 | [docs/m5_plan.md](docs/m5_plan.md) | M5 live design, versioned WebSocket protocol, limits and acceptance criteria |
 | [docs/benchmarks/m5.md](docs/benchmarks/m5.md) | M5 validation: VAD comparison, replay and latency results |
+| [docs/m6_closure.md](docs/m6_closure.md) | M6 closure: acceptance matrix, evidence, accepted limits and integration record |
 | [docs/m6_plan.md](docs/m6_plan.md) | M6 design: diarization, LLM analysis, batches, search and templates |
 | [docs/m6_review.md](docs/m6_review.md) | M6.7 hardening findings, real-engine evidence and acceptance matrix |
 | [docs/benchmarks/m6.md](docs/benchmarks/m6.md) | M6 evaluation harnesses, real DER/LLM results and limits |
