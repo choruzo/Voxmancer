@@ -1,0 +1,214 @@
+# M7.4 — Seguridad, dependencias y procedencia
+
+**Estado:** M7.4 implementado y auditado el 2026-12-12. Auditoría de una sola
+fecha con herramientas aisladas; **no es una garantía de ausencia de
+vulnerabilidades** ni de seguridad futura. No se publica nada.
+
+## 1. Alcance y método
+
+Se auditaron:
+
+1. Dependencias Python obligatorias y extras (`silero`, `diarization`).
+2. Dependencias JavaScript del frontend (prod + dev).
+3. Imagen base y paquetes del sistema del runtime.
+4. Componentes opcionales de Compose (Prometheus, Grafana, LiteLLM).
+5. Licencias de código, pesos y derivados cuantizados.
+6. Contenido efectivo de wheel, sdist e imagen (rutas locales y secretos).
+7. Procedencia de motores y modelos mediante manifiestos y hashes esperados.
+
+| Herramienta | Versión | Fuente de vulnerabilidades | Fecha |
+|---|---|---|---|
+| `pip-audit` | 2.10.1 (uvx aislado) | OSV / PyPI advisories | 2026-12-12 |
+| `npm audit` | npm 10.9.8 | npm registry advisory DB | 2026-12-12 |
+| Trivy | 0.58.1 (contenedor aislado) | Trivy DB actualizada 2026-12-12 13:08 UTC | 2026-12-12 |
+| CycloneDX Python | 9.0.2 (uvx aislado) | SBOM desde `uv export` | 2026-12-12 |
+| `pip-licenses` | uvx aislado | metadatos de las ruedas instaladas | 2026-12-12 |
+
+No se instalaron herramientas globales: `uvx` y el contenedor de Trivy se usan
+en entornos aislados.
+
+## 2. Dependencias Python
+
+Comando:
+
+```bash
+uv export --frozen --no-dev --no-emit-project --all-extras -o /tmp/all.lock
+uvx --from pip-audit pip-audit -r /tmp/all.lock --progress-spinner off
+```
+
+Resultado: **`No known vulnerabilities found`** en las 50 dependencias resueltas
+(obligatorias + `silero` + `diarization`).
+
+Licencias del runtime obligatorio (37 paquetes del venv base):
+
+| Licencia | Paquetes (ejemplos) |
+|---|---|
+| MIT | SQLAlchemy, Alembic, FastAPI, pydantic, pydantic-settings, aiosqlite, argon2-cffi, Mako, PyYAML, uvicorn, watchfiles |
+| BSD-3-Clause | httpx, httpcore, starlette, idna, click, MarkupSafe, websockets, python-dotenv |
+| Apache-2.0 | python-multipart, prometheus-client (Apache-2.0 AND BSD-2-Clause), opentelemetry-api |
+| MPL-2.0 | certifi (copyleft débil a nivel de fichero; no afecta al código de Voxmancer) |
+| MIT-0 | cffi |
+| PSF-2.0 | typing_extensions |
+| MIT AND PSF-2.0 | greenlet |
+
+Extras: `onnxruntime` MIT, `sherpa-onnx` Apache-2.0, `numpy`
+BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0. Todos son compatibles con la
+distribución Apache-2.0 del proyecto. El inventario completo está en el SBOM y
+en `THIRD_PARTY_NOTICES.md`.
+
+## 3. Dependencias JavaScript
+
+```bash
+cd web && npm audit --json
+```
+
+Resultado: **0 vulnerabilidades** (0 info, 0 low, 0 moderate, 0 high,
+0 critical) sobre 163 dependencias (12 prod, 152 dev). Licencias del SBOM web:
+MIT (113), Apache-2.0 (9), MPL-2.0 (5), ISC (4), BSD-2-Clause (2),
+BSD-3-Clause (2), Python-2.0 (1), BlueOak-1.0.0 (1).
+
+## 4. Imagen y paquetes del sistema
+
+La auditoría encontró que la base anterior (`python:3.12-slim-bookworm`,
+ffmpeg 5.1.9) acumulaba **19 críticas y 546 altas**, en su mayoría del stack
+ffmpeg 5.1 sin parche en Debian 12. Se cambió el runtime a
+`python:3.12-slim-trixie` (Debian 13.8, ffmpeg 7.1.6) y se añadió
+`apt-get upgrade` en el build. Es una actualización **justificada por
+seguridad**, no un refresco indiscriminado; se revalidaron build, variantes,
+transcripción real y auditoría.
+
+| Base | Críticas | Altas | Medias | Bajas | Desconocidas | Total |
+|---|---:|---:|---:|---:|---:|---:|
+| bookworm + ffmpeg 5.1.9 | 19 | 546 | 1481 | 625 | 50 | 2721 |
+| trixie + upgrade (actual) | **3** | **71** | 336 | 223 | 26 | 659 |
+
+Críticas residuales (sin versión corregida en Debian 13 en la fecha):
+
+| Paquete | CVE | Exposición en Voxmancer |
+|---|---|---|
+| `libmbedcrypto16` 3.6.6 | CVE-2026-115490, CVE-2026-116375 | TLS 1.3 en la librería mbedTLS; Voxmancer no termina TLS (lo hace el proxy) y no usa esa API. Dependencia de la base. |
+| `libxml2` 2.12.7 | CVE-2026-6653 | Parseo XML (p. ej. manifiestos DASH de ffmpeg). Solo alcanzable procesando un fichero manipulado; el contenedor es no-root, sin capacidades y con root fs de solo lectura. |
+
+Altas residuales: `libxml2` (6), `libcjson1` (5), `libexpat1` (5), util-linux
+(28 entre varios paquetes), `libsqlite3-0` (3), X11/NCURSES/Perl y otras
+dependencias transitivas de la base. La mayoría no tiene parche de Debian en la
+fecha. Clasificación:
+
+- **Exposición directa:** `libxml2` y `libsqlite3-0` pueden procesar entradas;
+  se mitiga con validación de audio, límites de tamaño/duración, usuario sin
+  privilegios, `cap_drop: ALL`, `no-new-privileges`, root fs de solo lectura y
+  puerto en loopback.
+- **Exposición baja o nula:** X11, NCURSES, Perl, util-linux y mbedTLS no forman
+  parte de la ruta de una petición de transcripción. Se mantienen porque la base
+  Debian las incluye; no se eliminan a mano sin romper `apt`.
+- **Sin parche disponible:** no se aplica una actualización inventada. Se
+  registra la limitación y se repetirá la auditoría antes de publicar.
+
+Comandos:
+
+```bash
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v /tmp/trivy-cache:/root/.cache/trivy \
+  aquasec/trivy:0.58.1 image --scanners vuln voxmancer:m74-base
+```
+
+## 5. Componentes opcionales de Compose
+
+| Componente | Fijación | Auditoría |
+|---|---|---|
+| Prometheus `v3.9.1` | digest OCI | No se auditó su binario; perfil opcional, puerto loopback, token `metrics` |
+| Grafana `12.4.0` | digest OCI | No se auditó su binario; perfil opcional, puerto loopback, contraseña explícita obligatoria |
+| LiteLLM `main-stable` | digest OCI | Solo validación de configuración; no se ejecutó; no es requisito de release |
+
+Los tres perfiles están desactivados por defecto y no son necesarios para
+transcribir. Su superficie no se suma a la del servicio principal salvo que el
+operador los active.
+
+## 6. Contenido de los artefactos
+
+- **Wheel:** 87 entradas; sin `.opencode`, `AGENTS.md`, `.env`, bases de datos,
+  audio, GGUF, tokens ni claves privadas. No contiene rutas `/home/...`.
+- **Sdist:** incluye el código, migraciones, SPA construida y los ficheros de
+  despliegue (`compose.yaml`, `deploy/`, `Dockerfile`, plantillas systemd,
+  `voxmancer.env` sin secretos). No incluye modelos, audio, bases ni tokens.
+- **Imagen:** `/models` y `/opt/crispasr` vacíos; sin socket Docker; sin claves
+  privadas detectadas en `/opt/venv`, `/app`, `/usr/local/bin` ni `/etc`. Los
+  únicos ficheros bajo `/root` son `.bashrc`, `.profile` y `.wget-hsts` de la
+  base, sin secretos.
+- Los ficheros del propietario (`.opencode/opencode.jsonc`, `AGENTS.md`,
+  `.opencode/d1-guard.json`) no se empaquetan.
+
+## 7. Secretos
+
+- La configuración de la aplicación llega por un EnvironmentFile explícito
+  (`deploy/docker/voxmancer.env` o `VOXMANCER_CONTAINER_ENV_FILE`), nunca por
+  variables incrustadas en `compose.yaml`.
+- La contraseña de Grafana es obligatoria al activar el perfil y se rechaza el
+  valor `change-me`. No se exige para arrancar Voxmancer sin observabilidad.
+- Prometheus usa una clave con **solo** el scope `metrics`; no se recomienda
+  `read` global.
+- Un secreto de Docker Compose es un **bind mount**, no almacenamiento cifrado.
+  Un montaje `:ro` no cifra ni oculta el fichero al anfitrión o a root.
+- `.env`, `deploy/prometheus/token` y `data/` están en `.gitignore` y
+  `.dockerignore`.
+- Las claves de API se guardan hasheadas (Argon2id) en SQLite; la clave completa
+  se muestra una sola vez.
+
+## 8. Procedencia de motores y modelos
+
+Manifiestos versionados en `deploy/models/manifests/`:
+
+| Componente | Revisión | Licencia código / pesos / derivado | SHA-256 |
+|---|---|---|---|
+| CrispASR 0.8.57 | v0.8.57 | MIT / n/a / n/a | `4d29d4c2…d05f3b` |
+| Cohere Nano F16 | `e6ea048e…` | Apache-2.0 / Apache-2.0 / Apache-2.0 | `c3dca055…824c` |
+| Cohere Nano Q4_K | `e6ea048e…` | Apache-2.0 / Apache-2.0 / Apache-2.0 | `8371a9b6…b3b6` |
+| Cohere Nano Q8_0 | `e6ea048e…` | Apache-2.0 / Apache-2.0 / Apache-2.0 | `190d17c4…9037` |
+| Cohere 2B Q4_K | `22225efe…` | Apache-2.0 / Apache-2.0 / Apache-2.0 | `1d20179c…2960` |
+| Cohere 2B Q8_0 | `22225efe…` | Apache-2.0 / Apache-2.0 / Apache-2.0 | `4f9e7fa9…1820` |
+| Silero VAD v5 | sin revisión fijada | MIT / MIT / n/a | `f6f4407b…9b31` |
+| Pyannote segmentation 3.0 (ONNX) | bundle 2024-10-08 | Apache-2.0 / MIT / MIT | `220ad67c…079` |
+| 3D-Speaker ERes2Net base | sin revisión fijada | Apache-2.0 / Apache-2.0 / Apache-2.0 | **pendiente** |
+
+Verificación explícita:
+
+```bash
+# Solo metadatos (sin tocar los ficheros)
+python tools/verify_manifests.py
+
+# Verificar tamaño y SHA-256 de los ficheros locales
+python tools/verify_manifests.py --root /ruta/a/modelos
+
+# Fallar si falta un hash esperado, un fichero o no coincide
+python tools/verify_manifests.py --root /ruta/a/modelos --strict
+```
+
+En el contenedor, `VOXMANCER_CRISPASR_SHA256` y
+`VOXMANCER_CRISPASR_MODEL_SHA256` activan la comparación en el entrypoint
+(exit 65 si no coinciden). El modelo solo se hashea cuando hay hash esperado,
+para no recalcular varios GiB en cada arranque. Un hash calculado al arrancar
+**no** es prueba de procedencia si no existe un valor esperado.
+
+No se descargan ni redistribuyen pesos automáticamente. El modelo de embedding
+de diarización no se retuvo en el host tras M6: su hash completo queda
+**pendiente** y `--strict` falla a propósito hasta que el operador lo registre.
+
+## 9. SBOM
+
+`deploy/sbom/` contiene los CycloneDX de Python (50 componentes), web
+(138 componentes) e imagen base. Son instantáneas del 2026-12-12; se
+regenerarán para los artefactos finales en M7.9. Ver
+[deploy/sbom/README.md](../deploy/sbom/README.md).
+
+## 10. Límites
+
+- La ausencia de CVEs detectadas no garantiza seguridad: depende de la base de
+  datos, de la versión de la herramienta y de que la vulnerabilidad sea
+  alcanzable.
+- No se hizo análisis dinámico (DAST), fuzzing ni pentest.
+- La imagen completa no es bit-reproducible por `apt`; el wheel y el sdist sí.
+- LiteLLM no se ejecutó; su perfil es solo configuración validada.
+- La exposición de las CVEs residuales se clasifica por revisión de la ruta de
+  ejecución, no por explotación real.
+- D-09, D-10, D-13, la diarización de una hora, Q-14/Q-15, M5-AC11 y M4-B siguen
+  abiertos y no se resuelven con esta auditoría.

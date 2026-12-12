@@ -2,9 +2,18 @@
 
 Voxmancer is distributed under the Apache License 2.0 (see `LICENSE`). This file
 lists the **direct** dependencies and their licences at the time of packaging.
-It is not a complete transitive inventory; the resolved versions and their
-licences are pinned by `uv.lock` (Python) and `web/package-lock.json`
-(JavaScript) and can be regenerated from those lock files.
+The resolved versions and their licences are pinned by `uv.lock` (Python) and
+`web/package-lock.json` (JavaScript) and can be regenerated from those lock files.
+The CycloneDX snapshots in `deploy/sbom/` contain the full transitive inventory
+and per-component licences for the Python, JavaScript and image scopes.
+
+Notable transitive runtime licences: Mako, PyYAML, SQLAlchemy, Alembic, FastAPI,
+pydantic, aiosqlite, argon2-cffi, uvicorn and watchfiles (MIT); httpx,
+httpcore, starlette, idna, click, MarkupSafe, websockets and python-dotenv
+(BSD-3-Clause); python-multipart and opentelemetry-api (Apache-2.0); certifi
+(MPL-2.0); cffi (MIT-0); typing_extensions (PSF-2.0); greenlet
+(MIT AND PSF-2.0). MPL-2.0 applies at file level to certifi and does not change
+the licence of Voxmancer's source.
 
 No model weights are distributed with Voxmancer. ASR, diarization and embedding
 models are external files supplied by the operator; their licence, revision and
