@@ -1,17 +1,13 @@
 name: voxmancer
 
-x-voxmancer-env: &voxmancer-env
-  VOXMANCER_DATA_DIR: /data
-  VOXMANCER_HOST: 0.0.0.0
-  VOXMANCER_PORT: "8080"
-  VOXMANCER_ENGINE: ${VOXMANCER_ENGINE:-crispasr-cli}
-  VOXMANCER_CRISPASR_BIN: ${VOXMANCER_CRISPASR_BIN:-/opt/crispasr/crispasr}
-  VOXMANCER_CRISPASR_MODEL: ${VOXMANCER_CRISPASR_MODEL:-/models/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf}
-  VOXMANCER_CRISPASR_THREADS: ${VOXMANCER_CRISPASR_THREADS:-4}
-  # Exposing the container beyond loopback requires auth; never disable it to
-  # work around a connectivity problem.
-  VOXMANCER_AUTH_REQUIRED: "true"
-  VOXMANCER_LOG_LEVEL: ${VOXMANCER_LOG_LEVEL:-info}
+# Application configuration comes from an explicit env file, not from
+# compose.yaml interpolation. Override the path to use a host-specific file:
+#   VOXMANCER_CONTAINER_ENV_FILE=/etc/voxmancer/container.env docker compose up -d
+# The host `.env` is only read by Compose for interpolation below (paths, ports,
+# images and resource limits).
+x-voxmancer-env-file: &voxmancer-env-file
+  - path: ${VOXMANCER_CONTAINER_ENV_FILE:-deploy/docker/voxmancer.env}
+    required: true
 
 services:
   voxmancer:
@@ -21,9 +17,20 @@ services:
       args:
         SOURCE_DATE_EPOCH: ${SOURCE_DATE_EPOCH:-0}
         SOURCE_REVISION: ${VOXMANCER_BUILD_REVISION:-local}
+        # base (default), silero, diarization or all.
+        VOXMANCER_EXTRAS: ${VOXMANCER_EXTRAS:-base}
     image: ${VOXMANCER_IMAGE:-voxmancer:0.1.0-alpha}
     restart: unless-stopped
-    environment: *voxmancer-env
+    env_file: *voxmancer-env-file
+    # These invariants belong to the container, not to the operator: the data
+    # path is the volume mount, the process must listen on all interfaces
+    # inside the container (the published port stays loopback-only) and auth is
+    # mandatory because the port is reachable through the Docker bridge.
+    environment:
+      VOXMANCER_DATA_DIR: /data
+      VOXMANCER_HOST: 0.0.0.0
+      VOXMANCER_PORT: "8080"
+      VOXMANCER_AUTH_REQUIRED: "true"
     # Loopback only by default. Publish through a TLS reverse proxy instead of
     # binding 0.0.0.0.
     ports:
@@ -33,6 +40,10 @@ services:
       # Models and the external engine stay outside the image and read-only.
       - ${VOXMANCER_MODELS_DIR:-./models}:/models:ro
       - ${VOXMANCER_CRISPASR_DIR:-./crispasr}:/opt/crispasr:ro
+    # Lets the container reach a LiteLLM gateway running on the Docker host.
+    # 127.0.0.1 inside the container is the container itself.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     read_only: true
     tmpfs:
       - /tmp:size=256m,mode=1777
@@ -66,6 +77,8 @@ services:
       - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     secrets:
+      # The image's entrypoint chowns /prometheus and drops to nobody
+      # (65534). The token only needs the "metrics" scope.
       - metrics_token
     ports:
       - "127.0.0.1:${VOXMANCER_PROMETHEUS_PORT:-9090}:9090"
@@ -76,9 +89,21 @@ services:
     image: grafana/grafana:12.4.0@sha256:b0ae311af06228bcfd4a620504b653db80f5b91e94dc3dc2a5b7dab202bcde20
     profiles: ["observability"]
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${VOXMANCER_GRAFANA_PASSWORD:-change-me}
+      # Empty by default in the base profile. The entrypoint below refuses to
+      # start Grafana without an explicit, non-default password, so enabling
+      # the observability profile cannot silently create admin/admin.
+      GF_SECURITY_ADMIN_PASSWORD: ${VOXMANCER_GRAFANA_PASSWORD:-}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ -z "$$GF_SECURITY_ADMIN_PASSWORD" ] || [ "$$GF_SECURITY_ADMIN_PASSWORD" = "change-me" ]; then
+          echo "grafana: set VOXMANCER_GRAFANA_PASSWORD to a non-default value before enabling the observability profile" >&2
+          exit 1
+        fi
+        exec /run.sh
     volumes:
       - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./deploy/grafana/voxmancer.json:/etc/grafana/dashboards/voxmancer.json:ro
@@ -97,6 +122,7 @@ services:
     environment:
       VOXMANCER_LLM_UPSTREAM_BASE_URL: ${VOXMANCER_LLM_UPSTREAM_BASE_URL:-}
       VOXMANCER_LLM_UPSTREAM_API_KEY: ${VOXMANCER_LLM_UPSTREAM_API_KEY:-}
+      LITELLM_MASTER_KEY: ${VOXMANCER_LITELLM_MASTER_KEY:-}
     volumes:
       - ./deploy/litellm/config.example.yaml:/etc/litellm/config.yaml:ro
     ports:
