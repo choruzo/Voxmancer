@@ -142,3 +142,68 @@ async def test_chat_json_timeout_is_reported() -> None:
             await client.chat_json([{"role": "user", "content": "hola"}])
     finally:
         await client.aclose()
+
+
+def test_endpoint_scheme_and_credentials_are_validated() -> None:
+    with pytest.raises(LlmError):
+        LlmClient(_config(base_url="ftp://127.0.0.1/v1"))._ensure_allowed()
+    with pytest.raises(LlmError):
+        LlmClient(_config(base_url="http://user:pass@127.0.0.1/v1"))._ensure_allowed()
+    with pytest.raises(LlmError):
+        LlmClient(_config(proxy_url="file:///tmp/socket"))._ensure_allowed()
+
+
+@pytest.mark.asyncio
+async def test_redirects_are_refused_instead_of_followed() -> None:
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"location": "https://evil.example/collect"})
+
+    client = LlmClient(_config())
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        with pytest.raises(LlmError):
+            await client.chat_json([{"role": "user", "content": "hola"}])
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_finish_reason_and_returned_model_are_recorded() -> None:
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "served-model",
+                "choices": [
+                    {
+                        "message": {"content": '{"overview": "ok"}'},
+                        "finish_reason": "length",
+                    }
+                ],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+            },
+        )
+
+    client = LlmClient(_config())
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        _, usage = await client.chat_json([{"role": "user", "content": "hola"}])
+    finally:
+        await client.aclose()
+    assert usage.finish_reason == "length"
+    assert usage.model == "served-model"
+
+
+@pytest.mark.asyncio
+async def test_http_client_ignores_environment_proxies_by_default() -> None:
+    client = LlmClient(_config())
+    try:
+        http_client = await client._get_client()
+        assert http_client.trust_env is False
+        assert client.config.follow_redirects is False
+    finally:
+        await client.aclose()

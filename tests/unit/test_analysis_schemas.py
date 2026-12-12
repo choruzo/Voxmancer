@@ -46,15 +46,15 @@ def test_nonexistent_citations_are_dropped_not_repaired() -> None:
     assert "dropped_decision_without_valid_citation" in report.warnings
 
 
-def test_unverified_owner_and_date_are_flagged_but_not_rewritten() -> None:
+def test_unverified_owner_and_date_are_flagged_and_removed() -> None:
     report = validate_output(
         _payload(),
         segment_texts={0: "hola", 1: "hay que preparar el release"},
     )
-    assert report.output.action_items[0].owner == "Ana"
-    assert "owner_unverified" in report.warnings
-    assert report.output.action_items[0].due_date == "2026-12-20"
-    assert "date_unverified" in report.warnings
+    assert report.output.action_items[0].owner is None
+    assert "owner_unverified_removed" in report.warnings
+    assert report.output.action_items[0].due_date is None
+    assert "date_unverified_removed" in report.warnings
 
 
 def test_invalid_date_is_cleared_with_warning() -> None:
@@ -62,7 +62,7 @@ def test_invalid_date_is_cleared_with_warning() -> None:
     payload["action_items"][0]["due_date"] = "el viernes"
     report = validate_output(payload, segment_texts={0: "hola", 1: "preparar release"})
     assert report.output.action_items[0].due_date is None
-    assert "date_invalid" in report.warnings
+    assert "date_invalid_removed" in report.warnings
 
 
 def test_invalid_schema_is_rejected() -> None:

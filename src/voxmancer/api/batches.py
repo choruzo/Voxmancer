@@ -20,7 +20,7 @@ from voxmancer.batches import (
 )
 from voxmancer.jobs.manager import JobManager
 from voxmancer.jobs.state import InvalidTransition
-from voxmancer.models_db import Batch
+from voxmancer.models_db import Batch, Job
 from voxmancer.settings import Settings
 
 
@@ -69,8 +69,13 @@ def register_batch_routes(app: FastAPI) -> None:
         except BatchError as exc:
             status = 404 if exc.code == "batch_not_found" else 422
             raise APIError(status, exc.code, exc.message) from exc
-        # Re-enqueue so the new priority applies to jobs already waiting.
-        for job_id in payload.job_ids:
+        # Re-enqueue only jobs still waiting so the new priority applies. Jobs
+        # already running are reprioritized in the database but must not get a
+        # second queue entry; the queue itself also deduplicates by id.
+        waiting = await session.scalars(
+            select(Job.id).where(Job.id.in_(payload.job_ids), Job.status == "queued")
+        )
+        for job_id in waiting:
             await manager.enqueue(job_id, payload.priority)
         return _to_out(batch)
 

@@ -1,15 +1,17 @@
-"""Lifecycle for derived analysis jobs (ADR 0022).
+"""Lifecycle for derived analysis jobs (ADR 0022, M6.7 hardening).
 
 Guarantees:
 
 - an analysis job never acquires an ASR engine slot;
-- each kind has its own concurrency budget;
-- cancellation and timeout never persist a partial result as ``succeeded``;
-- results are derived artifacts with the same retention and deletion rules.
-
-The manager is intentionally small: one queue, N workers and two semaphores. It
-shares the SQLite sessionmaker and the instance lock with the ASR scheduler; it
-does not share the inference budget.
+- each kind has its own worker pool, queue and concurrency budget, so a backlog
+  of one kind cannot hold the workers of the other;
+- admission is bounded and atomic inside the single process that owns the
+  instance lock: duplicate active work is rejected by the application check and
+  by a partial unique index in SQLite;
+- cancellation, timeout and persistence races never mark a cancelled analysis
+  as ``succeeded``;
+- results are atomic artifacts with the same retention and deletion rules as
+  the transcript they derive from.
 """
 
 from __future__ import annotations
@@ -18,14 +20,17 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import time
+import uuid
 from collections.abc import Awaitable, Callable, Coroutine
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event as ThreadEvent
 from typing import Any, TypeVar, cast
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from voxmancer.analysis.diarization import (
@@ -41,9 +46,15 @@ from voxmancer.analysis.llm.client import (
     LlmError,
     LlmInvalidResponse,
     LlmTimeout,
+    LlmTruncated,
     build_client,
 )
-from voxmancer.analysis.llm.pipeline import AnalysisSource, SourceSegment, run_analysis
+from voxmancer.analysis.llm.pipeline import (
+    AnalysisSource,
+    AnalysisSourceError,
+    SourceSegment,
+    run_analysis,
+)
 from voxmancer.analysis.models import (
     ANALYSIS_STATUSES,
     DiarizationResult,
@@ -51,6 +62,7 @@ from voxmancer.analysis.models import (
     assign_speakers,
 )
 from voxmancer.audio.extract import extract_pcm
+from voxmancer.jobs.priority_queue import AgingPriorityQueue
 from voxmancer.metrics import (
     ANALYSIS_DURATION,
     ANALYSIS_JOBS_ACTIVE,
@@ -68,12 +80,19 @@ log = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
+MAX_PRIORITY = 10
+MIN_PRIORITY = -10
+
 
 class AnalysisNotFound(LookupError):
     pass
 
 
 class AnalysisExists(RuntimeError):
+    pass
+
+
+class AnalysisSaturated(RuntimeError):
     pass
 
 
@@ -93,6 +112,10 @@ class AnalysisFailed(VoxmancerError):
     code = "analysis_error"
 
 
+class AnalysisSourceGone(VoxmancerError):
+    code = "analysis_source_gone"
+
+
 _ACTIVE = {"queued", "running"}
 
 
@@ -100,10 +123,9 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-def _expires(seconds: int) -> datetime | None:
-    if seconds <= 0:
-        return None
-    return _utcnow() + timedelta(seconds=seconds)
+def _expires(seconds: int) -> datetime:
+    """TTL=0 means "expire immediately"; active work is protected elsewhere."""
+    return _utcnow() + timedelta(seconds=max(0, seconds))
 
 
 class AnalysisManager:
@@ -121,15 +143,28 @@ class AnalysisManager:
         self._blocking_runner = blocking_runner
         self._diarizer = diarizer if diarizer is not None else build_diarizer(settings)
         self._llm_client = llm_client if llm_client is not None else build_client(settings)
-        self.queue: asyncio.Queue[str | None] = asyncio.Queue()
+        self.queues: dict[str, AgingPriorityQueue] = {
+            "diarization": AgingPriorityQueue(
+                aging_interval_s=settings.analysis_aging_interval_s,
+                max_bonus=settings.analysis_aging_max_bonus,
+            ),
+            "llm": AgingPriorityQueue(
+                aging_interval_s=settings.analysis_aging_interval_s,
+                max_bonus=settings.analysis_aging_max_bonus,
+            ),
+        }
         self._workers: list[asyncio.Task[None]] = []
         self._stopping = False
         self._running: set[str] = set()
         self._cancel_events: dict[str, asyncio.Event] = {}
         self._thread_events: dict[str, ThreadEvent] = {}
-        self._diarization_sem = asyncio.Semaphore(max(1, settings.analysis_concurrency))
-        self._llm_sem = asyncio.Semaphore(max(1, settings.llm_concurrency))
-        self._worker_count = max(1, settings.analysis_concurrency)
+        self._admission_lock = asyncio.Lock()
+        self._active_limit = max(
+            1,
+            settings.analysis_max_active
+            or (settings.analysis_concurrency + settings.llm_concurrency),
+        )
+        self._active_sem = asyncio.Semaphore(self._active_limit)
 
     # -- queries ------------------------------------------------------
 
@@ -165,6 +200,8 @@ class AnalysisManager:
             "remote": not _is_loopback(config.host),
             "max_context_tokens": config.max_context_tokens,
             "concurrency": self.settings.llm_concurrency,
+            "trust_env": False,
+            "proxy_configured": bool(getattr(config, "proxy_url", None)),
         }
 
     async def get(self, analysis_id: str) -> AnalysisJob:
@@ -176,8 +213,10 @@ class AnalysisManager:
 
     async def summary(self) -> dict[str, int]:
         return {
-            "queued": self.queue.qsize(),
+            "queued": sum(queue.qsize() for queue in self.queues.values()),
             "running": len(self._running),
+            "max_pending": self.settings.analysis_max_pending,
+            "max_active": self._active_limit,
             "llm_available": int(self.llm_available),
             "diarization_available": int(self.diarization_available),
         }
@@ -192,8 +231,11 @@ class AnalysisManager:
         profile: str | None = None,
         instructions: str | None = None,
         max_speakers: int | None = None,
+        num_speakers: int | None = None,
         priority: int = 0,
     ) -> AnalysisJob:
+        if kind not in self.queues:
+            raise AnalysisUnsupported(f"unknown analysis kind '{kind}'")
         if kind == "llm" and self._llm_client is None:
             raise LlmDisabled(
                 "the LLM integration is disabled; configure VOXMANCER_LLM_BASE_URL",
@@ -201,8 +243,16 @@ class AnalysisManager:
             )
         if kind == "diarization" and self._diarizer is None:
             raise DiarizationUnavailable(unavailable_reason(self.settings), param="kind")
+        if not MIN_PRIORITY <= priority <= MAX_PRIORITY:
+            raise AnalysisUnsupported(
+                f"priority must be between {MIN_PRIORITY} and {MAX_PRIORITY}",
+                param="priority",
+            )
 
-        async with self.sessionmaker() as session:
+        # Admission is atomic inside this process. The instance lock guarantees
+        # that no second Voxmancer process writes to the same database, so a
+        # process-local lock plus the database constraint is sufficient.
+        async with self._admission_lock, self.sessionmaker() as session:
             job = await session.get(Job, job_id)
             if job is None:
                 raise AnalysisNotFound(job_id)
@@ -210,25 +260,34 @@ class AnalysisManager:
                 raise AnalysisUnsupported("the source job has not completed", param="job_id")
             if job.result_expired:
                 raise AnalysisUnsupported("the transcript has expired", param="job_id")
+            profile_key = profile or ""
             existing = await session.scalar(
                 select(AnalysisJob.id).where(
                     AnalysisJob.job_id == job_id,
                     AnalysisJob.kind == kind,
-                    AnalysisJob.profile.is_(profile),
+                    func.coalesce(AnalysisJob.profile, "") == profile_key,
                     AnalysisJob.status.in_(list(_ACTIVE)),
                 )
             )
             if existing is not None:
                 raise AnalysisExists(existing)
+            pending = await session.scalar(
+                select(func.count()).select_from(AnalysisJob).where(AnalysisJob.status == "queued")
+            )
+            if int(pending or 0) >= self.settings.analysis_max_pending:
+                raise AnalysisSaturated(
+                    "the analysis queue is full; retry after some analyses finish"
+                )
 
+            revision, digest = await self._source_digest(session, job_id)
             identifier = _new_id()
             config: dict[str, Any] = {}
             if kind == "llm":
                 config = {"profile": profile or "summary"}
                 if instructions:
                     config["instructions"] = instructions
-            elif kind == "diarization":
-                config = {"max_speakers": max_speakers}
+            else:
+                config = {"max_speakers": max_speakers, "num_speakers": num_speakers}
             row = AnalysisJob(
                 id=identifier,
                 job_id=job_id,
@@ -237,11 +296,17 @@ class AnalysisManager:
                 status="queued",
                 priority=priority,
                 config_json=json.dumps(config, ensure_ascii=False),
+                source_revision=revision,
+                source_sha256=digest,
             )
             session.add(row)
-            await session.commit()
+            try:
+                await session.commit()
+            except IntegrityError as exc:
+                await session.rollback()
+                raise AnalysisExists(job_id) from exc
             await session.refresh(row)
-        await self.queue.put(identifier)
+        await self.queues[kind].put(identifier, priority)
         return row
 
     async def cancel(self, analysis_id: str) -> str:
@@ -251,11 +316,20 @@ class AnalysisManager:
                 raise AnalysisNotFound(analysis_id)
             if row.status not in _ACTIVE:
                 return row.status
-            row.cancel_requested = True
             if row.status == "queued":
-                row.status = "cancelled"
-                row.finished_at = _utcnow()
-                ANALYSIS_JOBS_TOTAL.labels(kind=row.kind, status="cancelled").inc()
+                changed = await session.execute(
+                    update(AnalysisJob)
+                    .where(AnalysisJob.id == analysis_id, AnalysisJob.status == "queued")
+                    .values(status="cancelled", cancel_requested=True, finished_at=_utcnow())
+                )
+                await session.commit()
+                if getattr(changed, "rowcount", 0):
+                    self.queues[row.kind].remove(analysis_id)
+                    ANALYSIS_JOBS_TOTAL.labels(kind=row.kind, status="cancelled").inc()
+                    return "cancelled"
+                await session.refresh(row)
+                return row.status
+            row.cancel_requested = True
             await session.commit()
             status = row.status
         event = self._cancel_events.get(analysis_id)
@@ -279,15 +353,27 @@ class AnalysisManager:
                 row.error_message = "the analysis was interrupted by a restart"
                 row.finished_at = _utcnow()
             await session.commit()
-            queued = await session.scalars(
-                select(AnalysisJob.id)
-                .where(AnalysisJob.status == "queued", AnalysisJob.cancel_requested.is_(False))
-                .order_by(AnalysisJob.queued_at, AnalysisJob.id)
+            queued = await session.execute(
+                select(AnalysisJob.id, AnalysisJob.kind, AnalysisJob.priority)
+                .where(
+                    AnalysisJob.status == "queued",
+                    AnalysisJob.cancel_requested.is_(False),
+                )
+                .order_by(AnalysisJob.priority.desc(), AnalysisJob.queued_at, AnalysisJob.id)
             )
-            for identifier in queued:
-                await self.queue.put(identifier)
-        for index in range(self._worker_count):
-            self._workers.append(asyncio.create_task(self._worker(index), name=f"analysis-{index}"))
+            for identifier, kind, priority in queued.all():
+                if kind in self.queues:
+                    await self.queues[kind].put(identifier, int(priority or 0))
+        for index in range(max(1, self.settings.analysis_concurrency)):
+            self._workers.append(
+                asyncio.create_task(
+                    self._worker("diarization", index), name=f"analysis-diar-{index}"
+                )
+            )
+        for index in range(max(1, self.settings.llm_concurrency)):
+            self._workers.append(
+                asyncio.create_task(self._worker("llm", index), name=f"analysis-llm-{index}")
+            )
 
     async def stop(self) -> None:
         self._stopping = True
@@ -295,8 +381,16 @@ class AnalysisManager:
             cancel.set()
         for thread_cancel in list(self._thread_events.values()):
             thread_cancel.set()
-        for _ in self._workers:
-            self.queue.put_nowait(None)
+        for queue, count in zip(
+            self.queues.values(),
+            (
+                max(1, self.settings.analysis_concurrency),
+                max(1, self.settings.llm_concurrency),
+            ),
+            strict=True,
+        ):
+            for _ in range(count):
+                queue.put_nowait(None)
         if self._workers:
             try:
                 await asyncio.wait_for(
@@ -311,34 +405,48 @@ class AnalysisManager:
         if self._llm_client is not None:
             await self._llm_client.aclose()
 
-    async def _worker(self, index: int) -> None:
+    async def _worker(self, kind: str, index: int) -> None:
+        queue = self.queues[kind]
         while not self._stopping:
-            analysis_id = await self.queue.get()
-            try:
-                if analysis_id is None:
-                    return
-                await self._process(analysis_id)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                log.exception("analysis worker %d failed", index)
-            finally:
-                self.queue.task_done()
+            analysis_id = await queue.get()
+            if analysis_id is None:
+                return
+            async with self._active_sem:
+                try:
+                    await self._process(analysis_id)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    log.exception("analysis worker %s/%d failed", kind, index)
+                finally:
+                    queue.task_done()
 
     # -- execution ----------------------------------------------------
 
     async def _process(self, analysis_id: str) -> None:
         async with self.sessionmaker() as session:
-            row = await session.get(AnalysisJob, analysis_id)
-            if row is None or row.status != "queued":
-                return
-            row.status = "running"
-            row.started_at = _utcnow()
-            row.progress = 5
+            claimed = await session.execute(
+                update(AnalysisJob)
+                .where(
+                    AnalysisJob.id == analysis_id,
+                    AnalysisJob.status == "queued",
+                    AnalysisJob.cancel_requested.is_(False),
+                )
+                .values(status="running", started_at=_utcnow(), progress=5)
+            )
             await session.commit()
+            if not getattr(claimed, "rowcount", 0):
+                # Cancelled while queued or a stale duplicate: never infer.
+                return
+            row = await session.get(AnalysisJob, analysis_id)
+            if row is None:
+                return
             kind = row.kind
             job_id = row.job_id
-            config = json.loads(row.config_json or "{}")
+            try:
+                config = json.loads(row.config_json or "{}")
+            except ValueError:
+                config = {}
 
         analysis_started = time.monotonic()
         cancel_event = asyncio.Event()
@@ -351,6 +459,8 @@ class AnalysisManager:
         error_code: str | None = None
         error_message: str | None = None
         try:
+            if cancel_event.is_set():
+                raise AnalysisCancelled("cancelled before inference")
             if kind == "diarization":
                 payload = await self._run_diarization(
                     job_id, config, analysis_id, cancel_event, thread_event
@@ -359,7 +469,7 @@ class AnalysisManager:
                 payload = await self._run_llm(job_id, config, cancel_event)
             else:
                 raise AnalysisUnsupported(f"unknown analysis kind '{kind}'")
-            await self._persist_success(analysis_id, job_id, payload)
+            await self._persist_success(analysis_id, job_id, payload, cancel_event)
             status = "succeeded"
         except AnalysisCancelled:
             status, error_code = "cancelled", "analysis_cancelled"
@@ -369,10 +479,16 @@ class AnalysisManager:
             error_code, error_message = exc.code, exc.message
         except DiarizationUnavailable as exc:
             error_code, error_message = exc.code, exc.message
+        except AnalysisSourceGone as exc:
+            error_code, error_message = exc.code, exc.message
+        except AnalysisSourceError as exc:
+            error_code, error_message = "analysis_source_error", str(exc)
         except VoxmancerError as exc:
             outcome = None
             if isinstance(exc, LlmTimeout):
                 outcome = "timeout"
+            elif isinstance(exc, LlmTruncated):
+                outcome = "truncated"
             elif isinstance(exc, LlmInvalidResponse):
                 outcome = "invalid"
             elif isinstance(exc, LlmError):
@@ -393,8 +509,10 @@ class AnalysisManager:
             self._running.discard(analysis_id)
             ANALYSIS_JOBS_ACTIVE.labels(kind=kind).dec()
             ANALYSIS_DURATION.labels(kind=kind).observe(time.monotonic() - analysis_started)
-            await self._finish(analysis_id, status, error_code, error_message)
-            ANALYSIS_JOBS_TOTAL.labels(kind=kind, status=status).inc()
+            final = await self._finish(analysis_id, status, error_code, error_message, cancel_event)
+            if final == "cancelled":
+                await self._cleanup_analysis_artifact(analysis_id)
+            ANALYSIS_JOBS_TOTAL.labels(kind=kind, status=final).inc()
 
     async def _run_diarization(
         self,
@@ -409,7 +527,9 @@ class AnalysisManager:
             raise DiarizationUnavailable(unavailable_reason(self.settings))
         async with self.sessionmaker() as session:
             job = await session.get(Job, job_id)
-            if job is None or job.audio_id is None:
+            if job is None:
+                raise AnalysisSourceGone("the source job no longer exists")
+            if job.audio_id is None:
                 raise AnalysisUnsupported("diarization needs the source audio")
             audio = await session.get(AudioAsset, job.audio_id)
             if audio is None or not Path(audio.path).is_file():
@@ -426,11 +546,15 @@ class AnalysisManager:
                     timeout_s=self.settings.analysis_timeout_s,
                     cancel_event=thread_event,
                 )
+                if thread_event.is_set():
+                    raise AnalysisCancelled("cancelled before diarization")
                 return diarizer.diarize(
                     DiarizationRequest(
                         scratch,
                         max_speakers=config.get("max_speakers"),
+                        num_speakers=config.get("num_speakers"),
                         language=None,
+                        max_duration_s=self.settings.diarization_max_duration_s,
                     )
                 )
             finally:
@@ -439,8 +563,7 @@ class AnalysisManager:
         async def call() -> Any:
             return await self._blocking_runner(work)
 
-        async with self._diarization_sem:
-            result = cast(DiarizationResult, await self._run_cancellable(call, cancel_event))
+        result = cast(DiarizationResult, await self._run_cancellable(call, cancel_event))
         DIARIZATION_SPEAKERS.observe(max(1, result.speaker_count))
         payload = result.to_dict()
         payload["source"] = {"job_id": job_id}
@@ -459,11 +582,10 @@ class AnalysisManager:
         profile = str(config.get("profile") or "summary")
         instructions = config.get("instructions")
         LLM_CHUNKS_TOTAL.labels(phase="map").inc()
-        async with self._llm_sem:
-            outcome = await self._run_cancellable(
-                lambda: run_analysis(client, source, profile=profile, instructions=instructions),
-                cancel_event,
-            )
+        outcome = await self._run_cancellable(
+            lambda: run_analysis(client, source, profile=profile, instructions=instructions),
+            cancel_event,
+        )
         if outcome.usage.input_tokens or outcome.usage.output_tokens:
             LLM_TOKENS_TOTAL.labels(direction="input").inc(outcome.usage.input_tokens)
             LLM_TOKENS_TOTAL.labels(direction="output").inc(outcome.usage.output_tokens)
@@ -472,7 +594,9 @@ class AnalysisManager:
         payload["source"] = {
             "job_id": job_id,
             "revision": source.revision,
+            "sha256": source.sha256,
             "complete": source.complete,
+            "diarization": source.speaker_source,
         }
         return payload
 
@@ -480,7 +604,9 @@ class AnalysisManager:
         async with self.sessionmaker() as session:
             job = await session.get(Job, job_id)
             if job is None:
-                raise AnalysisNotFound(job_id)
+                raise AnalysisSourceGone("the source job no longer exists")
+            if job.result_expired:
+                raise AnalysisSourceGone("the transcript has expired")
             rows = await session.scalars(
                 select(Segment).where(Segment.job_id == job_id).order_by(Segment.idx)
             )
@@ -493,7 +619,7 @@ class AnalysisManager:
                 )
                 for row in rows
             ]
-            speakers = await self._load_speakers(session, job_id, segments)
+            speakers, speaker_source = await self._load_speakers(session, job_id, segments)
             complete = True
             if job.integrity_json:
                 try:
@@ -501,7 +627,7 @@ class AnalysisManager:
                     complete = bool(integrity.get("complete", True))
                 except ValueError:
                     complete = False
-            revision = _revision(job, segments)
+            revision, digest = await self._source_digest(session, job_id)
         return AnalysisSource(
             job_id=job_id,
             language=job.language_detected or job.language,
@@ -517,6 +643,8 @@ class AnalysisManager:
             ],
             complete=complete,
             revision=revision,
+            sha256=digest,
+            speaker_source=speaker_source,
         )
 
     async def _load_speakers(
@@ -524,7 +652,7 @@ class AnalysisManager:
         session: AsyncSession,
         job_id: str,
         segments: list[SourceSegment],
-    ) -> dict[int, str]:
+    ) -> tuple[dict[int, str], dict[str, Any] | None]:
         row = await session.scalar(
             select(AnalysisJob)
             .where(
@@ -536,7 +664,7 @@ class AnalysisManager:
             .limit(1)
         )
         if row is None:
-            return {}
+            return {}, None
         artifact = await session.scalar(
             select(Artifact)
             .where(Artifact.job_id == job_id, Artifact.kind == "diarization")
@@ -544,7 +672,7 @@ class AnalysisManager:
             .limit(1)
         )
         if artifact is None:
-            return {}
+            return {}, None
         try:
             payload = json.loads(Path(artifact.path).read_text(encoding="utf-8"))
             turns = [
@@ -556,17 +684,44 @@ class AnalysisManager:
                 for turn in payload.get("turns", [])
             ]
         except (OSError, ValueError, KeyError, TypeError):
-            return {}
+            return {}, None
         mapping = assign_speakers(
             [(segment.index, segment.start, segment.end) for segment in segments], turns
         )
-        return {index: speaker for index, speaker in mapping.items() if speaker}
+        source = {
+            "analysis_id": row.id,
+            "revision": row.source_revision,
+            "sha256": artifact.sha256,
+            "backend": (payload.get("backend") or {}).get("id"),
+            "synthetic": bool((payload.get("backend") or {}).get("synthetic")),
+        }
+        return (
+            {index: speaker for index, speaker in mapping.items() if speaker},
+            source,
+        )
+
+    async def _source_digest(self, session: AsyncSession, job_id: str) -> tuple[str, str]:
+        rows = await session.scalars(
+            select(Segment).where(Segment.job_id == job_id).order_by(Segment.idx)
+        )
+        digest = hashlib.sha256()
+        digest.update(job_id.encode())
+        for row in rows:
+            text = row.text_edited if row.text_edited is not None else row.text_raw
+            digest.update(f"{row.idx}:{row.start_s}:{row.end_s}:{text}".encode())
+        value = digest.hexdigest()
+        return value[:32], value
 
     async def _persist_success(
-        self, analysis_id: str, job_id: str, payload: dict[str, Any]
+        self,
+        analysis_id: str,
+        job_id: str,
+        payload: dict[str, Any],
+        cancel_event: asyncio.Event,
     ) -> None:
         raw = json.dumps(payload, ensure_ascii=False, indent=2)
-        digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+        encoded = raw.encode("utf-8")
+        digest = hashlib.sha256(encoded).hexdigest()
         kind = "llm" if "result" in payload else "diarization"
         artifact_kind = (
             f"llm_{payload.get('provenance', {}).get('profile', 'summary')}"
@@ -575,23 +730,53 @@ class AnalysisManager:
         )
         path = self.settings.artifact_dir / f"{analysis_id}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(raw, encoding="utf-8", newline="\n")
-        async with self.sessionmaker() as session:
-            row = await session.get(AnalysisJob, analysis_id)
-            if row is not None:
+        temporary = path.with_name(f".{analysis_id}.{uuid.uuid4().hex}.tmp")
+        try:
+            with open(temporary, "wb") as handle:
+                handle.write(encoded)
+                handle.flush()
+                os.fsync(handle.fileno())
+            written = hashlib.sha256(temporary.read_bytes()).hexdigest()
+            if written != digest:
+                raise AnalysisFailed("the analysis artifact failed its integrity check")
+            if cancel_event.is_set():
+                raise AnalysisCancelled("cancelled during persistence")
+
+            # The source must still exist and must not have expired: a deleted
+            # job cannot receive new derived artifacts.
+            async with self.sessionmaker() as session:
+                job = await session.get(Job, job_id)
+                if job is None:
+                    raise AnalysisSourceGone("the source job was deleted")
+                if job.result_expired:
+                    raise AnalysisSourceGone("the transcript expired during analysis")
+                row = await session.get(AnalysisJob, analysis_id)
+                if row is None:
+                    raise AnalysisSourceGone("the analysis row was deleted")
+                if row.cancel_requested or row.status != "running":
+                    raise AnalysisCancelled("cancelled before commit")
+
+                os.replace(temporary, path)
                 row.result_json = raw
                 row.progress = 100
-            session.add(
-                Artifact(
-                    job_id=job_id,
-                    kind=artifact_kind,
-                    path=str(path),
-                    size_bytes=len(raw.encode("utf-8")),
-                    sha256=digest,
-                    expires_at=_expires(self.settings.retention_artifact_s),
+                row.stale = False
+                session.add(
+                    Artifact(
+                        job_id=job_id,
+                        kind=artifact_kind,
+                        path=str(path),
+                        size_bytes=len(encoded),
+                        sha256=digest,
+                        expires_at=_expires(self.settings.retention_artifact_s),
+                    )
                 )
-            )
-            await session.commit()
+                try:
+                    await session.commit()
+                except Exception:
+                    path.unlink(missing_ok=True)
+                    raise
+        finally:
+            temporary.unlink(missing_ok=True)
 
     async def _finish(
         self,
@@ -599,18 +784,72 @@ class AnalysisManager:
         status: str,
         error_code: str | None,
         error_message: str | None,
-    ) -> None:
+        cancel_event: asyncio.Event,
+    ) -> str:
         async with self.sessionmaker() as session:
             row = await session.get(AnalysisJob, analysis_id)
             if row is None:
-                return
-            if row.status not in _ACTIVE and status != "cancelled":
-                return
-            row.status = status
-            row.error_code = error_code
-            row.error_message = error_message
-            row.finished_at = _utcnow()
+                return "cancelled"
+            if row.status == "cancelled":
+                return "cancelled"
+            if row.status not in _ACTIVE:
+                return row.status
+            if cancel_event.is_set():
+                status = "cancelled"
+                error_code = "analysis_cancelled"
+                error_message = None
+            if status == "succeeded":
+                changed = await session.execute(
+                    update(AnalysisJob)
+                    .where(
+                        AnalysisJob.id == analysis_id,
+                        AnalysisJob.status.in_(list(_ACTIVE)),
+                        AnalysisJob.cancel_requested.is_(False),
+                    )
+                    .values(
+                        status="succeeded",
+                        error_code=None,
+                        error_message=None,
+                        finished_at=_utcnow(),
+                    )
+                )
+                await session.commit()
+                if getattr(changed, "rowcount", 0):
+                    return "succeeded"
+                status, error_code, error_message = (
+                    "cancelled",
+                    "analysis_cancelled",
+                    None,
+                )
+            await session.execute(
+                update(AnalysisJob)
+                .where(AnalysisJob.id == analysis_id, AnalysisJob.status.in_(list(_ACTIVE)))
+                .values(
+                    status=status,
+                    error_code=error_code,
+                    error_message=error_message,
+                    finished_at=_utcnow(),
+                )
+            )
             await session.commit()
+            return status
+
+    async def _cleanup_analysis_artifact(self, analysis_id: str) -> None:
+        """Remove a result committed just before cancellation won the race."""
+        path = self.settings.artifact_dir / f"{analysis_id}.json"
+        async with self.sessionmaker() as session:
+            artifacts = await session.scalars(select(Artifact).where(Artifact.path == str(path)))
+            for artifact in artifacts:
+                artifact.path = ""
+                await session.delete(artifact)
+            row = await session.get(AnalysisJob, analysis_id)
+            if row is not None:
+                row.result_json = None
+                row.status = "cancelled"
+                row.error_code = "analysis_cancelled"
+                row.finished_at = row.finished_at or _utcnow()
+            await session.commit()
+        path.unlink(missing_ok=True)
 
     async def _run_cancellable(
         self,
@@ -638,17 +877,7 @@ class AnalysisManager:
 
 
 def _new_id() -> str:
-    import uuid
-
     return uuid.uuid4().hex
-
-
-def _revision(job: Job, segments: list[SourceSegment]) -> str:
-    digest = hashlib.sha256()
-    digest.update(str(job.id).encode())
-    for segment in segments:
-        digest.update(f"{segment.index}:{segment.start}:{segment.end}:{segment.text}".encode())
-    return digest.hexdigest()[:32]
 
 
 def _is_loopback(host: str) -> bool:
@@ -664,6 +893,8 @@ __all__ = [
     "AnalysisFailed",
     "AnalysisManager",
     "AnalysisNotFound",
+    "AnalysisSaturated",
+    "AnalysisSourceGone",
     "AnalysisTimeout",
     "AnalysisUnsupported",
 ]

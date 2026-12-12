@@ -10,6 +10,7 @@ from voxmancer.analysis.llm.client import (
     LlmInvalidResponse,
     LlmRemoteNotAllowed,
     LlmTimeout,
+    LlmTruncated,
     build_client,
 )
 from voxmancer.analysis.llm.pipeline import AnalysisSource, run_analysis
@@ -25,6 +26,7 @@ __all__ = [
     "LlmOutput",
     "LlmRemoteNotAllowed",
     "LlmTimeout",
+    "LlmTruncated",
     "build_client",
     "run_analysis",
     "validate_output",

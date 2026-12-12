@@ -116,7 +116,7 @@ class SileroVad:
 
     def _load_session(self) -> Any:
         try:
-            import onnxruntime as ort  # type: ignore[import-untyped]
+            import onnxruntime as ort
         except ImportError as exc:  # pragma: no cover - optional dependency
             raise RuntimeError(
                 "Silero VAD requires the optional 'silero' extra: pip install .[silero]"

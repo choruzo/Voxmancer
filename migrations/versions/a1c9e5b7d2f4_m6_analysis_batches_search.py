@@ -91,9 +91,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
     with op.batch_alter_table("export_templates", schema=None) as batch_op:
-        batch_op.create_index(
-            batch_op.f("ix_export_templates_name"), ["name"], unique=True
-        )
+        batch_op.create_index(batch_op.f("ix_export_templates_name"), ["name"], unique=True)
 
     # Full-text index over the effective transcript text. Both columns are
     # indexed so an edit does not destroy the original ASR text. If this SQLite

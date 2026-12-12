@@ -8,7 +8,18 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -41,6 +52,7 @@ class AudioAsset(Base):
 
 class Job(Base):
     __tablename__ = "jobs"
+    __table_args__ = (Index("uq_jobs_live_session_id", "live_session_id", unique=True),)
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     audio_id: Mapped[str | None] = mapped_column(
@@ -68,6 +80,7 @@ class Job(Base):
     warnings_json: Mapped[str] = mapped_column(Text, default="[]")
     # M6: "file" for uploads, "live" for an explicitly persisted live session.
     source: Mapped[str] = mapped_column(String(16), default="file")
+    live_session_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     batch_id: Mapped[str | None] = mapped_column(
         ForeignKey("batches.id", ondelete="SET NULL"), index=True, nullable=True
     )
@@ -208,6 +221,17 @@ class AnalysisJob(Base):
     """
 
     __tablename__ = "analysis_jobs"
+    __table_args__ = (
+        Index("ix_analysis_jobs_kind_status", "kind", "status"),
+        Index(
+            "uq_analysis_active",
+            "job_id",
+            "kind",
+            text("coalesce(profile, '')"),
+            unique=True,
+            sqlite_where=text("status IN ('queued', 'running')"),
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
@@ -219,6 +243,9 @@ class AnalysisJob(Base):
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     config_json: Mapped[str] = mapped_column(Text, default="{}")
     result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    stale: Mapped[bool] = mapped_column(Boolean, default=False)
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

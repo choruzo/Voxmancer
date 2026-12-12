@@ -238,6 +238,7 @@ class JobManager:
                         event="cancelled",
                     )
                     self._set_terminal(job_id)
+                    self.queue.remove(job_id)
                 else:
                     ok = await self._transition_cas(
                         session,

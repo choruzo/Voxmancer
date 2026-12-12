@@ -132,10 +132,24 @@ class Settings(BaseSettings):
     # ADR 0022. They never acquire an ASR engine slot.
     analysis_concurrency: int = 2
     analysis_timeout_s: float = 900.0
+    # Admission and fairness (M6.7). ``analysis_max_pending`` bounds queued
+    # derived jobs; ``analysis_max_active`` bounds running ones (0 = the sum of
+    # the per-kind worker counts). A low-priority job that waits longer than
+    # ``analysis_aging_interval_s`` gains one effective priority step per
+    # interval, up to ``analysis_aging_max_bonus``, so it cannot starve.
+    analysis_max_pending: int = 64
+    analysis_max_active: int = 0
+    analysis_aging_interval_s: float = 60.0
+    analysis_aging_max_bonus: int = 10
     diarization_backend: str = "none"
     diarization_segmentation_model: Path | None = None
     diarization_embedding_model: Path | None = None
     diarization_max_speakers: int = 8
+    # The ASR four-hour limit is not automatically safe for a diarizer: PCM is
+    # held in memory and the speaker model adds its own working set.
+    diarization_max_duration_s: float = 3600.0
+    diarization_segmentation_license: str = "see model card"
+    diarization_embedding_license: str = "see model card"
 
     # OpenAI-compatible chat completions endpoint. Empty disables the feature;
     # it is never enabled implicitly. Remote endpoints need an explicit opt-in.
@@ -150,6 +164,9 @@ class Settings(BaseSettings):
     llm_allow_remote: bool = False
     llm_json_mode: bool = True
     llm_max_retries: int = 1
+    # Environment proxies are ignored by default (trust_env=False). Setting an
+    # explicit proxy is the only way to route the request through one.
+    llm_proxy_url: str = ""
 
     # Batches (M6.3); the scheduler orders by priority, then FIFO.
     batch_max_jobs: int = 500
@@ -182,6 +199,7 @@ class Settings(BaseSettings):
         "live_vad_post_roll_ms",
         "analysis_concurrency",
         "diarization_max_speakers",
+        "analysis_max_pending",
         "llm_max_context_tokens",
         "llm_max_output_tokens",
         "llm_concurrency",
@@ -192,6 +210,13 @@ class Settings(BaseSettings):
     def _positive_int(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("must be positive")
+        return value
+
+    @field_validator("analysis_max_active", "analysis_aging_max_bonus")
+    @classmethod
+    def _non_negative_analysis(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("must be zero or positive")
         return value
 
     @field_validator("max_concurrent_inference")
@@ -234,6 +259,8 @@ class Settings(BaseSettings):
         "live_silero_threshold",
         "analysis_timeout_s",
         "llm_timeout_s",
+        "diarization_max_duration_s",
+        "analysis_aging_interval_s",
     )
     @classmethod
     def _positive_float(cls, value: float) -> float:

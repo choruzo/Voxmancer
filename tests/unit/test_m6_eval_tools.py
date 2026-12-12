@@ -83,3 +83,21 @@ def test_diarization_eval_is_label_invariant_and_counts_false_alarm() -> None:
     report = m6_diarization_eval.evaluate(noisy, reference, collar_s=0.0)
     assert report["false_alarm_s"] > 0
     assert report["der"] > 0
+
+
+def test_diarization_eval_uses_an_optimal_assignment_not_greedy() -> None:
+    reference = [
+        {"start": 0.0, "end": 10.0, "speaker": "A"},
+        {"start": 10.0, "end": 20.0, "speaker": "B"},
+    ]
+    # Greedy would map X to A (10 s) and leave Y unmapped; the optimal
+    # assignment is X->B (9 s) plus Y->A (9 s).
+    predicted = [
+        {"start": 0.0, "end": 19.0, "speaker": "X"},
+        {"start": 0.0, "end": 9.0, "speaker": "Y"},
+    ]
+    report = m6_diarization_eval.evaluate(predicted, reference, collar_s=0.0)
+    assert report["mapping_method"] == "hungarian"
+    assert report["mapping"] == {"X": "B", "Y": "A"}
+    assert report["der"] > 0
+    assert report["overlap_ref_s"] == 0.0

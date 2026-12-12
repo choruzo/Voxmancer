@@ -60,11 +60,54 @@ async def test_like_mode_finds_edited_text_and_builds_snippet(tmp_path) -> None:
             page = await search(session, "adios", mode="like")
             assert page.total == 1
             assert page.items[0].edited is True
+            assert page.items[0].matched_field == "edited"
             assert "[adios]" in page.items[0].snippet
 
             page = await search(session, "hola", mode="like")
             assert page.total == 1
-            assert page.items[0].snippet
+            assert page.items[0].matched_field == "raw"
+            assert "[hola]" in page.items[0].snippet
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_ensure_index_backfills_documents_created_before_m6(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path / "data", engine="fake", allow_fake_engine=True)
+    settings.ensure_dirs()
+    engine = create_engine(settings)
+    try:
+        await init_db(engine)
+        sessionmaker: async_sessionmaker[AsyncSession] = create_sessionmaker(engine)
+        async with sessionmaker() as session:
+            session.add(
+                Job(
+                    id="old",
+                    audio_id=None,
+                    status="completed",
+                    engine_id="fake",
+                    model_id="m",
+                    language="es",
+                    transcript_mode="verbatim",
+                    word_timestamps=True,
+                )
+            )
+            await session.flush()
+            session.add(
+                Segment(
+                    job_id="old",
+                    idx=0,
+                    start_s=0.0,
+                    end_s=1.0,
+                    text_raw="documento anterior",
+                )
+            )
+            await session.commit()
+            mode = await ensure_index(session)
+            if mode != "fts5":
+                pytest.skip("SQLite without FTS5")
+            page = await search(session, "anterior", mode="fts5")
+            assert page.total == 1
     finally:
         await engine.dispose()
 
@@ -107,12 +150,14 @@ async def test_fts_index_tracks_insert_update_and_delete(tmp_path) -> None:
 
             page = await search(session, "hola", mode="fts5")
             assert page.total == 1
+            assert page.items[0].matched_field == "raw"
 
             await session.execute(
                 update(Segment).where(Segment.job_id == "j1").values(text_edited="adios mundo")
             )
             await session.commit()
             assert (await search(session, "adios", mode="fts5")).total == 1
+            assert (await search(session, "adios", mode="fts5")).items[0].matched_field == "edited"
 
             await session.execute(delete(Segment).where(Segment.job_id == "j1"))
             await session.commit()

@@ -64,6 +64,7 @@ class SearchHit:
     snippet: str
     rank: float | None = None
     edited: bool = False
+    matched_field: str = "raw"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -74,6 +75,7 @@ class SearchHit:
             "snippet": self.snippet,
             "rank": self.rank,
             "edited": self.edited,
+            "matched_field": self.matched_field,
         }
 
 
@@ -87,8 +89,20 @@ class SearchPage:
 async def ensure_index(session: AsyncSession) -> str:
     """Create the index/triggers if FTS5 exists. Returns ``fts5`` or ``like``."""
     try:
+        existed = await session.scalar(
+            text("SELECT 1 FROM sqlite_master WHERE type='table' AND name='segments_fts'")
+        )
         for statement in _INDEX_SQL:
             await session.execute(text(statement))
+        if not existed:
+            # A newly created external-content table is empty; rebuild it so
+            # documents written before M6 are searchable.
+            try:
+                await session.execute(
+                    text("INSERT INTO segments_fts(segments_fts) VALUES('rebuild')")
+                )
+            except OperationalError:
+                pass
         await session.commit()
         return "fts5"
     except (OperationalError, SQLAlchemyError):
@@ -99,6 +113,21 @@ async def ensure_index(session: AsyncSession) -> str:
 async def rebuild_index(session: AsyncSession) -> bool:
     try:
         await session.execute(text("INSERT INTO segments_fts(segments_fts) VALUES('rebuild')"))
+        await session.commit()
+        return True
+    except (OperationalError, SQLAlchemyError):
+        await session.rollback()
+        return False
+
+
+async def optimize_index(session: AsyncSession) -> bool:
+    """Merge FTS5 b-tree segments after deletions.
+
+    This releases space for reuse without running ``VACUUM``, which would need
+    an exclusive lock and could stall the service.
+    """
+    try:
+        await session.execute(text("INSERT INTO segments_fts(segments_fts) VALUES('optimize')"))
         await session.commit()
         return True
     except (OperationalError, SQLAlchemyError):
@@ -216,9 +245,22 @@ async def search(
         items = []
         for row in rows:
             edited = bool(row.edited)
-            snippet = (row.edited_snip or "") if edited else (row.raw_snip or "")
-            if not snippet:
-                snippet = row.raw_snip or row.edited_snip or ""
+            raw_snip = row.raw_snip or ""
+            edited_snip = row.edited_snip or ""
+            raw_mark = "[" in raw_snip
+            edited_mark = "[" in edited_snip
+            if raw_mark and edited_mark:
+                matched_field = "both"
+                snippet = edited_snip
+            elif edited_mark:
+                matched_field = "edited"
+                snippet = edited_snip
+            elif raw_mark:
+                matched_field = "raw"
+                snippet = raw_snip
+            else:
+                matched_field = "edited" if edited else "raw"
+                snippet = edited_snip if edited else raw_snip
             items.append(
                 SearchHit(
                     job_id=row.job_id,
@@ -228,6 +270,7 @@ async def search(
                     snippet=snippet,
                     rank=float(row.rank) if row.rank is not None else None,
                     edited=edited,
+                    matched_field=matched_field,
                 )
             )
         return SearchPage(items=items, total=int(total or 0), mode="fts5")
@@ -258,9 +301,19 @@ async def search(
         )
     ).all()
     items = []
+    needle = query.strip().casefold()
     for row in rows:
-        edited = row.text_edited is not None
-        body = row.text_edited if edited else row.text_raw
+        raw_match = needle in (row.text_raw or "").casefold()
+        edited_match = row.text_edited is not None and needle in row.text_edited.casefold()
+        if raw_match and edited_match:
+            matched_field = "both"
+            body = row.text_edited or row.text_raw
+        elif edited_match:
+            matched_field = "edited"
+            body = row.text_edited or ""
+        else:
+            matched_field = "raw"
+            body = row.text_raw
         items.append(
             SearchHit(
                 job_id=row.job_id,
@@ -269,7 +322,8 @@ async def search(
                 end_s=float(row.end_s),
                 snippet=_like_snippet(body, query),
                 rank=None,
-                edited=edited,
+                edited=row.text_edited is not None,
+                matched_field=matched_field,
             )
         )
     return SearchPage(items=items, total=int(total or 0), mode="like")

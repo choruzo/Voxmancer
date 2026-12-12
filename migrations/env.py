@@ -23,6 +23,35 @@ config.set_main_option("sqlalchemy.url", settings.sync_database_url)
 
 target_metadata = Base.metadata
 
+# The FTS5 index is a virtual table created and dropped with raw SQL by the M6
+# migration ``a1c9e5b7d2f4`` (see ``voxmancer.search``). SQLite materialises five
+# physical objects for it: the virtual table itself plus its shadow tables
+# (``_data``, ``_idx``, ``_docsize``, ``_config``). None of them is a SQLAlchemy
+# model, so autogenerate would otherwise propose a destructive ``DROP TABLE``.
+# They are intentionally absent from the ORM metadata and are managed only by
+# that migration; excluding exactly these names keeps real schema drift visible.
+FTS5_MANAGED_TABLES = frozenset(
+    {
+        "segments_fts",
+        "segments_fts_data",
+        "segments_fts_idx",
+        "segments_fts_docsize",
+        "segments_fts_config",
+    }
+)
+
+
+def include_object(
+    obj: object,
+    name: str | None,
+    type_: str,
+    reflected: bool,
+    compare_to: object,
+) -> bool:
+    if type_ == "table" and name in FTS5_MANAGED_TABLES:
+        return False
+    return True
+
 
 def run_migrations_offline() -> None:
     context.configure(
@@ -31,6 +60,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         render_as_batch=True,
+        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -47,6 +77,7 @@ def run_migrations_online() -> None:
             connection=connection,
             target_metadata=target_metadata,
             render_as_batch=True,
+            include_object=include_object,
         )
         with context.begin_transaction():
             context.run_migrations()

@@ -55,6 +55,14 @@ class ValidationReport:
     output: LlmOutput
     warnings: list[str] = field(default_factory=list)
     dropped: int = 0
+    citations_provided: int = 0
+    citations_available: int = 0
+    citations_dropped: int = 0
+    owner_unverified: int = 0
+    date_unverified: int = 0
+    injection_dropped: int = 0
+    semantic_grounding_checked: bool = False
+    requires_human_review: bool = True
 
 
 def _normalize(value: str) -> str:
@@ -74,15 +82,25 @@ def validate_output(
     payload: dict[str, Any] | LlmOutput,
     *,
     segment_texts: dict[int, str],
+    suspicious_ids: set[int] | None = None,
 ) -> ValidationReport:
     """Validate schema and ground every citation on real segments.
 
     Items with citations that do not exist are dropped, not repaired. Items
-    without any citation are kept only when the schema allows it (title,
-    overview); decisions, tasks, topics and questions require a source.
+    whose only support is a segment that looks like an instruction aimed at the
+    model are dropped as ``dropped_instruction_injection``. A citation is
+    availability, not semantic proof: ``semantic_grounding_checked`` is always
+    false and human review remains required.
     """
+    suspicious = suspicious_ids or set()
     warnings: list[str] = []
     dropped = 0
+    injection_dropped = 0
+    citations_provided = 0
+    citations_available = 0
+    citations_dropped = 0
+    owner_unverified = 0
+    date_unverified = 0
     try:
         output = payload if isinstance(payload, LlmOutput) else LlmOutput.model_validate(payload)
     except ValidationError as exc:
@@ -90,46 +108,78 @@ def validate_output(
 
     valid_ids = set(segment_texts)
 
+    def _count(ids: list[int]) -> list[int]:
+        nonlocal citations_provided, citations_available, citations_dropped
+        citations_provided += len(ids)
+        kept = _filter_ids(ids, valid_ids)
+        citations_available += len(kept)
+        citations_dropped += len(ids) - len(kept)
+        return kept
+
+    def _only_injection(ids: list[int]) -> bool:
+        nonlocal injection_dropped
+        if suspicious and set(ids) <= suspicious:
+            injection_dropped += 1
+            return True
+        return False
+
     topics: list[Topic] = []
     for topic in output.topics:
-        ids = _filter_ids(topic.segment_ids, valid_ids)
+        ids = _count(topic.segment_ids)
         if not topic.title.strip() or not ids:
             warnings.append("dropped_topic_without_valid_citation")
+            dropped += 1
+            continue
+        if _only_injection(ids):
+            warnings.append("dropped_instruction_injection")
             dropped += 1
             continue
         topics.append(topic.model_copy(update={"segment_ids": ids}))
 
     decisions: list[Decision] = []
     for decision in output.decisions:
-        ids = _filter_ids(decision.segment_ids, valid_ids)
+        ids = _count(decision.segment_ids)
         if not decision.text.strip() or not ids:
             warnings.append("dropped_decision_without_valid_citation")
+            dropped += 1
+            continue
+        if _only_injection(ids):
+            warnings.append("dropped_instruction_injection")
             dropped += 1
             continue
         decisions.append(decision.model_copy(update={"segment_ids": ids}))
 
     actions: list[ActionItem] = []
     for action in output.action_items:
-        ids = _filter_ids(action.segment_ids, valid_ids)
+        ids = _count(action.segment_ids)
         if not action.task.strip() or not ids:
             warnings.append("dropped_action_without_valid_citation")
+            dropped += 1
+            continue
+        if _only_injection(ids):
+            warnings.append("dropped_instruction_injection")
             dropped += 1
             continue
         cited_text = " ".join(segment_texts.get(index, "") for index in ids)
         owner = action.owner
         if owner is not None and owner.strip():
             if not _cites(cited_text, owner):
-                warnings.append("owner_unverified")
+                warnings.append("owner_unverified_removed")
+                owner_unverified += 1
+                owner = None
         else:
             owner = None
         due = action.due_date
         if due is not None and due.strip():
             due = due.strip()
             if not _DATE.match(due):
-                warnings.append("date_invalid")
+                warnings.append("date_invalid_removed")
+                date_unverified += 1
                 due = None
             elif not _cites(cited_text, due):
-                warnings.append("date_unverified")
+                warnings.append("date_unverified_removed")
+                date_unverified += 1
+                due = None
         else:
             due = None
         actions.append(
@@ -138,9 +188,13 @@ def validate_output(
 
     questions: list[OpenQuestion] = []
     for question in output.open_questions:
-        ids = _filter_ids(question.segment_ids, valid_ids)
+        ids = _count(question.segment_ids)
         if not question.text.strip() or not ids:
             warnings.append("dropped_question_without_valid_citation")
+            dropped += 1
+            continue
+        if _only_injection(ids):
+            warnings.append("dropped_instruction_injection")
             dropped += 1
             continue
         questions.append(question.model_copy(update={"segment_ids": ids}))
@@ -154,4 +208,14 @@ def validate_output(
             "warnings": [*output.warnings, *warnings][:40],
         }
     )
-    return ValidationReport(output=cleaned, warnings=warnings, dropped=dropped)
+    return ValidationReport(
+        output=cleaned,
+        warnings=warnings,
+        dropped=dropped,
+        citations_provided=citations_provided,
+        citations_available=citations_available,
+        citations_dropped=citations_dropped,
+        owner_unverified=owner_unverified,
+        date_unverified=date_unverified,
+        injection_dropped=injection_dropped,
+    )

@@ -125,6 +125,22 @@ def test_m6_upgrade_adds_columns_tables_and_fts(tmp_path: Path) -> None:
         assert {"analysis_jobs", "batches", "export_templates", "segments_fts"} <= tables
 
 
+def test_m6_7_upgrade_adds_hardening_columns_and_active_index(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    upgraded = _alembic(data, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+    with sqlite3.connect(data / "voxmancer.db") as conn:
+        analysis_columns = {row[1] for row in conn.execute("PRAGMA table_info(analysis_jobs)")}
+        assert {"source_revision", "source_sha256", "stale"} <= analysis_columns
+        job_columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)")}
+        assert "live_session_id" in job_columns
+        indexes = {
+            row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")
+        }
+        assert "uq_analysis_active" in indexes
+        assert "uq_jobs_live_session_id" in indexes
+
+
 def test_m6_downgrade_roundtrip(tmp_path: Path) -> None:
     data = tmp_path / "data"
     assert _alembic(data, "upgrade", "head").returncode == 0

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import asdict
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +21,7 @@ from voxmancer.analysis.manager import (
     AnalysisExists,
     AnalysisManager,
     AnalysisNotFound,
+    AnalysisSaturated,
     AnalysisUnsupported,
 )
 from voxmancer.analysis.models import DiarizationResult, SpeakerTurn, assign_speakers
@@ -32,6 +35,7 @@ class AnalysisCreate(BaseModel):
     profile: Literal["summary", "minutes", "actions", "custom"] | None = None
     instructions: str | None = Field(default=None, max_length=4000)
     max_speakers: int | None = Field(default=None, ge=1, le=8)
+    num_speakers: int | None = Field(default=None, ge=1, le=8)
     priority: int = Field(default=0, ge=-10, le=10)
 
 
@@ -43,6 +47,8 @@ class AnalysisOut(BaseModel):
     status: str
     progress: int
     priority: int
+    stale: bool = False
+    source_revision: str | None = None
     created_at: datetime
     queued_at: datetime
     started_at: datetime | None
@@ -54,7 +60,10 @@ class AnalysisOut(BaseModel):
 
 def _analysis_out(row: AnalysisJob) -> AnalysisOut:
     result: dict[str, Any] | None = None
-    if row.result_json:
+    # A failed or cancelled analysis never exposes a result, even if a partial
+    # artifact survived a crash. Stale results are visible but explicitly
+    # marked so nobody mistakes them for the current transcript.
+    if row.status == "succeeded" and row.result_json:
         try:
             parsed = json.loads(row.result_json)
             if isinstance(parsed, dict):
@@ -69,6 +78,8 @@ def _analysis_out(row: AnalysisJob) -> AnalysisOut:
         status=row.status,
         progress=row.progress,
         priority=row.priority,
+        stale=bool(row.stale),
+        source_revision=row.source_revision,
         created_at=row.created_at,
         queued_at=row.queued_at,
         started_at=row.started_at,
@@ -92,6 +103,16 @@ def register_analysis_routes(app: FastAPI) -> None:
             raise APIError(422, "analysis_profile_required", "an LLM analysis needs a profile")
         if payload.kind == "diarization" and payload.profile is not None:
             raise APIError(422, "analysis_profile_invalid", "diarization has no profile")
+        if payload.max_speakers is not None and payload.num_speakers is not None:
+            raise APIError(
+                422,
+                "analysis_speakers_conflict",
+                "use either num_speakers (exact) or max_speakers (limit), not both",
+            )
+        if payload.kind == "llm" and (
+            payload.max_speakers is not None or payload.num_speakers is not None
+        ):
+            raise APIError(422, "analysis_speakers_invalid", "LLM analysis has no speakers")
         try:
             row = await manager.create(
                 job_id,
@@ -99,12 +120,15 @@ def register_analysis_routes(app: FastAPI) -> None:
                 profile=payload.profile,
                 instructions=payload.instructions,
                 max_speakers=payload.max_speakers,
+                num_speakers=payload.num_speakers,
                 priority=payload.priority,
             )
         except AnalysisNotFound as exc:
             raise APIError(404, "job_not_found", "job not found") from exc
         except AnalysisExists as exc:
             raise APIError(409, "analysis_exists", f"analysis already running: {exc}") from exc
+        except AnalysisSaturated as exc:
+            raise APIError(429, "analysis_saturated", str(exc)) from exc
         except AnalysisUnsupported as exc:
             raise APIError(409, exc.code, exc.message) from exc
         except LlmDisabled as exc:
@@ -116,6 +140,8 @@ def register_analysis_routes(app: FastAPI) -> None:
     @app.get("/api/v1/jobs/{job_id}/analysis", response_model=list[AnalysisOut])
     async def list_analysis(
         job_id: str,
+        limit: int = Query(default=50, ge=1, le=200),
+        offset: int = Query(default=0, ge=0),
         session: AsyncSession = Depends(get_session),
         _: Principal = Depends(READ),
     ) -> list[AnalysisOut]:
@@ -123,7 +149,11 @@ def register_analysis_routes(app: FastAPI) -> None:
         if job is None:
             raise APIError(404, "job_not_found", "job not found")
         rows = await session.scalars(
-            select(AnalysisJob).where(AnalysisJob.job_id == job_id).order_by(AnalysisJob.created_at)
+            select(AnalysisJob)
+            .where(AnalysisJob.job_id == job_id)
+            .order_by(AnalysisJob.created_at.desc())
+            .offset(offset)
+            .limit(limit)
         )
         return [_analysis_out(row) for row in rows]
 
@@ -184,9 +214,16 @@ def register_analysis_routes(app: FastAPI) -> None:
         if artifact is None:
             raise APIError(410, "diarization_expired", "the diarization artifact has expired")
         try:
-            with open(artifact.path, encoding="utf-8") as handle:
-                payload = json.load(handle)
-        except (OSError, ValueError) as exc:
+            raw = Path(artifact.path).read_bytes()
+        except OSError as exc:
+            raise APIError(
+                410, "diarization_expired", "the diarization artifact is unreadable"
+            ) from exc
+        if artifact.sha256 and hashlib.sha256(raw).hexdigest() != artifact.sha256:
+            raise APIError(410, "diarization_corrupt", "the diarization artifact is corrupt")
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
             raise APIError(
                 410, "diarization_expired", "the diarization artifact is unreadable"
             ) from exc
@@ -217,6 +254,7 @@ def register_analysis_routes(app: FastAPI) -> None:
             "schema_version": payload.get("schema_version", "1"),
             "speaker_count": result.speaker_count,
             "backend": result.backend,
+            "synthetic": bool((result.backend or {}).get("synthetic")),
             "turns": [asdict(turn) for turn in result.turns],
             "segments": [
                 {

@@ -26,7 +26,7 @@ from fastapi import (
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from voxmancer import __version__
@@ -517,6 +517,14 @@ def _register_routes(app: FastAPI) -> None:
                 raise APIError(422, "unknown_segment", f"segment {edit.index} does not exist")
             row.text_edited = None if edit.text == row.text_raw else edit.text
             seen.add(edit.index)
+        if payload.segments:
+            # Historical derived results are not overwritten; they are marked
+            # stale so the UI can ask for a fresh analysis of the edited text.
+            await session.execute(
+                update(AnalysisJob)
+                .where(AnalysisJob.job_id == job_id, AnalysisJob.status == "succeeded")
+                .values(stale=True)
+            )
         await session.commit()
         return await _result_out(session, job)
 
@@ -599,6 +607,18 @@ def _register_routes(app: FastAPI) -> None:
         job = await _get_job(session, job_id)
         if JobStatus(job.status) in ACTIVE_STATUSES:
             raise APIError(409, "job_active", "cannot delete an active job")
+        active_analysis = await session.scalar(
+            select(AnalysisJob.id).where(
+                AnalysisJob.job_id == job_id,
+                AnalysisJob.status.in_(["queued", "running"]),
+            )
+        )
+        if active_analysis is not None:
+            raise APIError(
+                409,
+                "job_analysis_active",
+                "cancel the running analyses before deleting this job",
+            )
         audio = await session.get(AudioAsset, job.audio_id) if job.audio_id else None
         leases: AudioLeaseRegistry = request.app.state.audio_leases
         if audio is not None and audio.path and leases.is_active(audio.path):
@@ -1639,7 +1659,6 @@ def _unlink(path: str) -> bool:
         return False
 
 
-def _expires(seconds: int) -> datetime | None:
-    if seconds <= 0:
-        return None
-    return datetime.fromtimestamp(datetime.now(UTC).timestamp() + seconds, tz=UTC)
+def _expires(seconds: int) -> datetime:
+    # TTL=0 means "expire now"; active work is protected by the sweeper.
+    return datetime.fromtimestamp(datetime.now(UTC).timestamp() + max(0, seconds), tz=UTC)
