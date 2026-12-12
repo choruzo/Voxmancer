@@ -35,7 +35,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
       - name: Install locked environment
-        run: uv sync --frozen --all-extras
+        run: uv sync --frozen --all-extras --no-install-project
       - name: Lockfile is current
         run: uv lock --check
       - name: Ruff
@@ -110,7 +110,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
       - name: Install locked environment
-        run: uv sync --frozen --all-extras
+        run: uv sync --frozen --all-extras --no-install-project
       - name: Build release artifacts
         run: uv run python tools/build_release.py
       - name: Verify packaged content
@@ -172,7 +172,7 @@ jobs:
       - name: Non-root and image content
         run: |
           test "$(docker run --rm --entrypoint id voxmancer:ci -u)" = "10001"
-          docker run --rm --entrypoint sh voxmancer:ci -c 'test -f /app && test -x /opt/venv/bin/voxmancer'
+          docker run --rm --entrypoint sh voxmancer:ci -c 'test -d /app && test -x /opt/venv/bin/voxmancer'
       - name: Run smoke test with the explicit fake engine
         run: |
           set -euo pipefail
