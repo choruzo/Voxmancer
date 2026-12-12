@@ -56,13 +56,16 @@ Cambios estructurales:
 | M6-R20 | Live idempotente | Id determinista por `session_id` + `live_session_id` único; reintentos y finalizaciones concurrentes devuelven el mismo job; integridad e intervalos perdidos se conservan; sin `persist` no hay fila | `tests/unit/test_live_persist_idempotency.py`, E2E Live→LLM |
 | M6-R21 | Búsqueda original/editada | `matched_field` distingue `raw`, `edited` y `both`; el snippet se toma del campo que realmente coincide; triggers cubren alta/edición/borrado; `ensure_index` reconstruye documentos previos a M6; `optimize` tras expiraciones | `tests/unit/test_search.py`, UI de búsqueda |
 | M6-R22 | Evaluación de diarización | Asignación global óptima con algoritmo húngaro; collar, región, solapamiento, falsa alarma, omisión y confusión definidos; DER y JER aproximada; contraste con caso no greedy | `tools/bench/m6_diarization_eval.py`, `test_diarization_eval_uses_an_optimal_assignment_not_greedy` |
+| M6-R23 | Cancelación efectiva de diarización | Backend en proceso hijo con PID registrado; timeout, `SIGTERM`→`SIGKILL`, espera a la salida, presupuesto liberado tras terminar, temporales en directorio propio, JSON validado y sin resultados parciales | `tests/unit/test_diarization_process.py`, prueba real con sherpa-onnx |
 
 ### Límites que no se ocultan
 
-- **Cancelación de diarización:** `sherpa-onnx` procesa de forma bloqueante. Al
-  cancelar se libera el trabajo y se impide persistir, pero el hilo del backend
-  puede seguir hasta terminar. No se afirma cancelación efectiva de la
-  inferencia; el aislamiento en proceso hijo queda como deuda D-12.
+- **Cancelación de diarización (resuelta en M6.8):** `sherpa-onnx` sigue siendo
+  bloqueante, pero el backend se ejecuta ahora en un proceso hijo propio.
+  Voxmancer registra su PID, aplica un timeout, envía `SIGTERM` al grupo y
+  escala a `SIGKILL`; espera a que el proceso salga antes de liberar el
+  presupuesto y borra los temporales. Un resultado solo existe si el hijo
+  terminó y su JSON pasó la validación.
 - **Prompt injection:** la heurística descarta afirmaciones cuya única cita es
   una instrucción dirigida al modelo. No es un filtro semántico y puede tener
   falsos positivos/negativos; la revisión humana sigue siendo necesaria.
@@ -230,8 +233,11 @@ Compatibilidad:
   solapamiento y referencias humanas.
 - **D-10 (resúmenes):** sigue abierta. Hay referencias sintéticas verificables,
   pero no revisión humana de reuniones propias.
-- **D-12 (nueva):** cancelación efectiva de diarización bloqueante; hace falta
-  aislamiento en proceso hijo.
+- **D-12 (resuelta en M6.8):** el backend `sherpa-onnx` se ejecuta en un proceso
+  hijo controlado. Cancelar o agotar el timeout termina el grupo, espera la
+  salida real y no deja artefacto, proceso ni temporal; el JSON se valida antes
+  de persistir. Evidencia: `tests/unit/test_diarization_process.py` y ejecución
+  real con los modelos de validación (éxito y timeout con el hijo eliminado).
 - **D-13 (nueva):** la heurística de inyección es conservadora y no sustituye a
   una revisión humana; se deben medir falsos positivos con corpus real.
 - El modelo Qwen3-1.7B no es suficiente para actas: omite decisiones y confunde

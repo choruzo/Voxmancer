@@ -18,14 +18,21 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
+import math
+import subprocess
+import sys
+import tempfile
 import wave
 from array import array
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Event as ThreadEvent
 from typing import Any, Protocol
 
 from voxmancer.analysis.models import DiarizationResult, SpeakerTurn, normalize_label
 from voxmancer.models import VoxmancerError
+from voxmancer.proc import ProcessCancelled, ProcessTimeout, run_controlled
 from voxmancer.settings import Settings
 
 
@@ -37,6 +44,14 @@ class DiarizationUnavailable(DiarizationError):
     code = "diarization_unavailable"
 
 
+class DiarizationCancelled(DiarizationError):
+    code = "diarization_cancelled"
+
+
+class DiarizationTimeout(DiarizationError):
+    code = "diarization_timeout"
+
+
 @dataclass(frozen=True)
 class DiarizationRequest:
     audio_path: Path
@@ -44,6 +59,10 @@ class DiarizationRequest:
     num_speakers: int | None = None
     language: str | None = None
     max_duration_s: float | None = None
+    # Cancellation and deadline are only used by out-of-process backends; a
+    # frozen dataclass can still carry the event without being serialised.
+    cancel_event: ThreadEvent | None = field(default=None, compare=False, repr=False)
+    timeout_s: float | None = None
 
 
 class Diarizer(Protocol):
@@ -306,6 +325,152 @@ class SherpaOnnxDiarizer:
         )
 
 
+def _validated_result(data: Any, request: DiarizationRequest) -> DiarizationResult:
+    """Validate a child-process result before it can become an artifact.
+
+    The child is trusted code, but a crash, a truncated write or version skew
+    must never turn into a persisted result. The shape and every timestamp are
+    checked here, not in the worker.
+    """
+    if not isinstance(data, dict):
+        raise DiarizationError("the diarization process returned an invalid result")
+    raw_turns = data.get("turns")
+    warnings = data.get("warnings", [])
+    backend = data.get("backend")
+    if not isinstance(raw_turns, list) or not isinstance(warnings, list):
+        raise DiarizationError("the diarization process returned an invalid result")
+    if not isinstance(backend, dict) or not all(isinstance(item, str) for item in warnings):
+        raise DiarizationError("the diarization process returned an invalid result")
+    limit = request.max_duration_s
+    turns: list[SpeakerTurn] = []
+    for raw in raw_turns:
+        if not isinstance(raw, dict):
+            raise DiarizationError("the diarization process returned an invalid turn")
+        start, end, speaker = raw.get("start"), raw.get("end"), raw.get("speaker")
+        if isinstance(start, bool) or isinstance(end, bool):
+            raise DiarizationError("the diarization process returned an invalid timestamp")
+        if not isinstance(start, (int, float)) or not isinstance(end, (int, float)):
+            raise DiarizationError("the diarization process returned an invalid timestamp")
+        start, end = float(start), float(end)
+        if not math.isfinite(start) or not math.isfinite(end):
+            raise DiarizationError("the diarization process returned a non-finite timestamp")
+        if start < 0 or end <= start:
+            raise DiarizationError("the diarization process returned an invalid time range")
+        if limit is not None and end > limit + 1.0:
+            raise DiarizationError("the diarization process exceeded the duration limit")
+        if not isinstance(speaker, str) or not speaker.startswith("S"):
+            raise DiarizationError("the diarization process returned an invalid speaker")
+        if not speaker[1:].isdigit() or int(speaker[1:]) < 1:
+            raise DiarizationError("the diarization process returned an invalid speaker")
+        turns.append(SpeakerTurn(start=start, end=end, speaker=speaker))
+    turns.sort(key=lambda turn: turn.start)
+    speakers = {turn.speaker for turn in turns}
+    reported = data.get("speaker_count")
+    if isinstance(reported, bool) or not isinstance(reported, int) or reported != len(speakers):
+        raise DiarizationError("the diarization process reported an inconsistent speaker count")
+    return DiarizationResult(
+        turns=turns,
+        speaker_count=len(speakers),
+        backend=backend,
+        warnings=list(warnings),
+    )
+
+
+class SubprocessDiarizer(SherpaOnnxDiarizer):
+    """Run the sherpa-onnx backend in a reaped child process (M6-R23/D-12).
+
+    ``sherpa-onnx`` offers no cancellation hook for ``process``; terminating a
+    Python thread is unsafe. Isolating the backend in its own session makes the
+    deadline and the explicit cancel real: the child group receives ``SIGTERM``,
+    then ``SIGKILL`` if it does not exit, and the parent always waits for the
+    exit before returning. A result file is written atomically by the worker, so
+    a killed process can never leave a partial result that looks complete.
+    """
+
+    def __init__(
+        self,
+        segmentation_model: Path,
+        embedding_model: Path,
+        *,
+        work_dir: Path,
+        timeout_s: float,
+        segmentation_license: str = "see model card",
+        embedding_license: str = "see model card",
+        worker_command: list[str] | None = None,
+        terminate_grace_s: float = 2.0,
+    ) -> None:
+        super().__init__(
+            segmentation_model,
+            embedding_model,
+            segmentation_license=segmentation_license,
+            embedding_license=embedding_license,
+        )
+        self._work_dir = work_dir
+        self._timeout_s = timeout_s
+        self._worker_command = worker_command or [
+            sys.executable,
+            "-m",
+            "voxmancer.analysis.diarization_worker",
+        ]
+        self._terminate_grace_s = terminate_grace_s
+
+    def diarize(self, request: DiarizationRequest) -> DiarizationResult:
+        if not self._segmentation_model.is_file() or not self._embedding_model.is_file():
+            raise DiarizationUnavailable(
+                "diarization model files are missing",
+                param="diarization",
+            )
+        timeout = request.timeout_s or self._timeout_s
+        self._work_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(
+            prefix="voxmancer-diar-", dir=str(self._work_dir)
+        ) as scratch:
+            request_path = Path(scratch) / "request.json"
+            result_path = Path(scratch) / "result.json"
+            payload = {
+                "audio_path": str(request.audio_path),
+                "num_speakers": request.num_speakers,
+                "max_speakers": request.max_speakers,
+                "language": request.language,
+                "max_duration_s": request.max_duration_s,
+                "segmentation_model": str(self._segmentation_model),
+                "embedding_model": str(self._embedding_model),
+                "segmentation_license": self._segmentation_license,
+                "embedding_license": self._embedding_license,
+            }
+            request_path.write_text(json.dumps(payload), encoding="utf-8")
+            command = [
+                *self._worker_command,
+                "--request",
+                str(request_path),
+                "--result",
+                str(result_path),
+            ]
+            try:
+                code = run_controlled(
+                    command,
+                    cancel_event=request.cancel_event,
+                    timeout_s=timeout,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    register=True,
+                    terminate_grace_s=self._terminate_grace_s,
+                )
+            except ProcessCancelled as exc:
+                raise DiarizationCancelled("the diarization process was cancelled") from exc
+            except ProcessTimeout as exc:
+                raise DiarizationTimeout(
+                    f"the diarization process exceeded the {timeout:.0f} s timeout"
+                ) from exc
+            if code != 0:
+                raise DiarizationError("the diarization process failed")
+            try:
+                data = json.loads(result_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise DiarizationError("the diarization process returned no valid result") from exc
+            return _validated_result(data, request)
+
+
 def _sherpa_installed() -> bool:
     return importlib.util.find_spec("sherpa_onnx") is not None and (
         importlib.util.find_spec("numpy") is not None
@@ -331,9 +496,11 @@ def build_diarizer(settings: Settings) -> Diarizer | None:
             return None
         if not segmentation.is_file() or not embedding.is_file():
             return None
-        return SherpaOnnxDiarizer(
+        return SubprocessDiarizer(
             segmentation,
             embedding,
+            work_dir=settings.work_dir,
+            timeout_s=settings.analysis_timeout_s,
             segmentation_license=settings.diarization_segmentation_license,
             embedding_license=settings.diarization_embedding_license,
         )

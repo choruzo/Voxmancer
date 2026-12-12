@@ -224,19 +224,25 @@ persistir o diarizar.
 
 ## D-12 — Cancelación efectiva de diarización
 
-**Estado:** abierta. `sherpa-onnx.OfflineSpeakerDiarization.process` es bloqueante.
-Cancelar el análisis libera el trabajo y evita persistir, pero no interrumpe
-necesariamente el hilo de inferencia. No se declara cancelación efectiva.
+**Estado:** resuelta en M6.8 (pendiente de revisión del propietario). El backend
+`sherpa-onnx` se ejecuta en un proceso hijo controlado por Voxmancer: PID
+registrado, timeout, `SIGTERM` al grupo y escalado a `SIGKILL`, espera efectiva a
+la salida antes de liberar el presupuesto y directorio temporal propio. Un
+resultado solo se lee si el hijo terminó con éxito y el JSON pasó la validación;
+un proceso cancelado no deja resultado parcial.
 
-**Criterio de aceptación:**
+**Evidencia:**
+`tests/unit/test_diarization_process.py` cubre éxito, cancelación, timeout,
+resultado parcial, caída, JSON inválido, recuperación posterior y la espera del
+manager. La prueba de integración ejecuta sherpa-onnx real: un análisis correcto
+y un timeout que elimina el proceso hijo; en ambos casos no quedan PIDs activos
+ni directorios temporales.
 
-- Aislar el backend en un proceso hijo controlable.
-- Medir el tiempo entre cancelación y liberación real de CPU/RAM.
-- Verificar que no se escribe artefacto ni se marca éxito tras cancelar.
-- Documentar el comportamiento si el backend no permite interrupción.
+**Comportamiento declarado:** la cancelación es terminación del proceso, no una
+interrupción cooperativa del algoritmo. El coste de arranque del hijo se paga en
+cada trabajo; no se declara streaming ni cancelación instantánea.
 
-**Hito:** M6/M7. No bloquea el contrato de análisis, sí la afirmación de
-cancelación efectiva.
+**Hito:** M6/M7.
 
 ## D-13 — Falsos positivos de la heurística de inyección
 

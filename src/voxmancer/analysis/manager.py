@@ -83,6 +83,11 @@ T = TypeVar("T")
 MAX_PRIORITY = 10
 MIN_PRIORITY = -10
 
+# After a cancellation or timeout, wait this long for the blocking worker to
+# finish terminating its child process before releasing the slot. The child is
+# SIGTERM'd and then SIGKILL'd, so this bound is only a safety net.
+_WORKER_EXIT_GRACE_S = 10.0
+
 
 class AnalysisNotFound(LookupError):
     pass
@@ -555,6 +560,8 @@ class AnalysisManager:
                         num_speakers=config.get("num_speakers"),
                         language=None,
                         max_duration_s=self.settings.diarization_max_duration_s,
+                        cancel_event=thread_event,
+                        timeout_s=self.settings.analysis_timeout_s,
                     )
                 )
             finally:
@@ -563,7 +570,10 @@ class AnalysisManager:
         async def call() -> Any:
             return await self._blocking_runner(work)
 
-        result = cast(DiarizationResult, await self._run_cancellable(call, cancel_event))
+        result = cast(
+            DiarizationResult,
+            await self._run_cancellable(call, cancel_event, thread_event=thread_event),
+        )
         DIARIZATION_SPEAKERS.observe(max(1, result.speaker_count))
         payload = result.to_dict()
         payload["source"] = {"job_id": job_id}
@@ -855,6 +865,8 @@ class AnalysisManager:
         self,
         factory: Callable[[], Coroutine[Any, Any, T]],
         cancel_event: asyncio.Event,
+        *,
+        thread_event: ThreadEvent | None = None,
     ) -> T:
         inner: asyncio.Task[T] = asyncio.create_task(factory())
         waiter = asyncio.create_task(cancel_event.wait())
@@ -865,15 +877,39 @@ class AnalysisManager:
                 return_when=asyncio.FIRST_COMPLETED,
             )
             if not done:
+                await self._await_worker_exit(inner, thread_event)
                 raise AnalysisTimeout("the analysis exceeded its timeout")
             if inner in done:
                 return inner.result()
+            await self._await_worker_exit(inner, thread_event)
             raise AnalysisCancelled("the analysis was cancelled")
         finally:
             waiter.cancel()
             if not inner.done():
                 inner.cancel()
             await asyncio.gather(inner, waiter, return_exceptions=True)
+
+    async def _await_worker_exit(
+        self,
+        inner: asyncio.Task[T],
+        thread_event: ThreadEvent | None,
+    ) -> None:
+        """Signal the blocking worker and wait for it before freeing its slot.
+
+        Cancelling the asyncio task does not stop the thread or the child
+        process it waits on. When a thread event is supplied the worker is
+        asked to terminate (which kills and reaps its process group) and the
+        slot is only released after the thread actually returns.
+        """
+        if thread_event is None or inner.done():
+            return
+        thread_event.set()
+        try:
+            await asyncio.wait_for(asyncio.shield(inner), timeout=_WORKER_EXIT_GRACE_S)
+        except TimeoutError:
+            log.warning("a blocking analysis worker did not stop within its grace period")
+        except asyncio.CancelledError:
+            raise
 
 
 def _new_id() -> str:
