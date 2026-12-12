@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-**Última actualización:** 2026-12-11
-**Hito actual:** M6 — Funcionalidades avanzadas (autorizado; M6.0 en curso). M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
+**Última actualización:** 2026-12-12
+**Hito actual:** M6 — Funcionalidades avanzadas (M6.0–M6.7 implementados; revisión del propietario pendiente, sin merge). M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
@@ -262,30 +262,33 @@ predeterminada. **Integrado en `main`** con el merge
 PR #5 (`1d33c2c`). No se declara streaming nativo: la UI y la documentación lo
 llaman transcripción incremental segmentada.
 
-## 7.4. M6 — Funcionalidades avanzadas (autorizado, en curso)
+## 7.4. M6 — Funcionalidades avanzadas (implementado, pendiente de revisión)
 
 **Estado:** autorizado el 2026-12-11; rama `feat/m6-advanced-features` desde `main`
 (`1d33c2ca794463e74db32b55701a1998d47baa0f`). Plan: [m6_plan.md](m6_plan.md);
-decisiones: ADR 0020–0025.
+revisión y evidencias: [m6_review.md](m6_review.md); decisiones: ADR 0020–0026.
 
 | Tarea | Estado | Evidencia / criterio |
 |---|---|---|
-| M6.0 Diseño y contratos | ✅ | `m6_plan.md`, ADR 0020–0025, FR-80..FR-91, NFR-17..20, riesgos R-33..R-39 |
-| M6.1 Diarización local | ✅ con pendiente experimental | post-proceso CPU opcional, adaptador sintético y `sherpa-onnx` opcional, `S1..Sn`, sin identidades; DER real pendiente (D-09) |
-| M6.2 Integración LLM | ✅ con pendiente experimental | API OpenAI-compatible, pipeline propio, esquema y citas validadas, cancelación y timeout; evaluación con referencias pendiente (D-10) |
-| M6.3 Lotes, prioridades y Live persistente | ✅ | cola prioridad+FIFO, lotes atómicos y cancelación; persistencia opt-in con integridad y búsqueda posterior |
-| M6.4 Búsqueda FTS5 | ✅ | índice con triggers, filtros, snippets y modo `LIKE` declarado |
+| M6.0 Diseño y contratos | ✅ | `m6_plan.md`, ADR 0020–0026, FR-80..FR-91, NFR-17..20, riesgos R-33..R-39 |
+| M6.1 Diarización local | ✅ con pendiente experimental | post-proceso CPU opcional, adaptador sintético restringido a desarrollo, `sherpa-onnx` real, `S1..Sn`; DER medido en casos sintéticos; D-09 abierta |
+| M6.2 Integración LLM | ✅ con pendiente experimental | cliente OpenAI-compatible (`trust_env=False`), pipeline Map/Reduce por presupuesto, esquema/citas/inyección, cancelación y timeout; validación real con Qwen3-1.7B; D-10 abierta |
+| M6.3 Lotes, prioridades y Live persistente | ✅ | cola deduplicada con aging, lotes atómicos y cancelación; persistencia Live idempotente con integridad y búsqueda posterior |
+| M6.4 Búsqueda FTS5 | ✅ | triggers, filtros, `matched_field`, snippets, backfill y modo `LIKE` declarado |
 | M6.5 Plantillas y exportaciones | ✅ | plantillas JSON cerradas, HTML escapado, hablantes y resumen con citas |
-| M6.6 Validación integral | 🔄 | 543 backend / 9 skipped, 63 web; ruff/format/mypy/Alembic limpios; arneses `m6_summary_eval.py`/`m6_diarization_eval.py`; faltan benchmarks reales de LLM/diarización y revisión humana |
+| M6.6 Validación integral | 🟡 | motores reales ASR/diarización/LLM y E2E completos; falta referencia humana de reuniones propias (D-09/D-10) |
+| M6.7 Hardening (M6-R01…R22) | ✅ | admisión, deduplicación, cancelación, artefactos, retención, privacidad, grounding, diarización y evaluación; gates 573 backend / 9 skipped, 63 web, Playwright |
 
 **Decisiones implementadas:** diarización post-proceso sin GPU obligatoria; LLM
 independiente del ASR y desactivado por defecto; persistencia Live solo opt-in;
-datos derivados con la misma retención y borrado que el resto. **No hay merge**:
-la rama espera revisión del propietario.
+datos derivados con la misma retención y borrado que el resto; admisión acotada,
+aging y pools separados; proxy implícito prohibido. **No hay merge**: la rama
+espera decisión del propietario.
 
-**Decisiones aprobadas para M6:** diarización como post-proceso sin GPU
-obligatoria; LLM independiente del ASR y desactivado por defecto; persistencia Live
-solo opt-in; datos derivados con la misma retención y borrado que el resto.
+**Límites declarados:** D-09 (diarización con reuniones reales consentidas),
+D-10 (revisión humana de actas), D-12 (cancelación efectiva de diarización
+bloqueante), D-13 (falsos positivos de la heurística de inyección). La
+cancelación de `sherpa-onnx` no se declara efectiva.
 
 ## 8. Bloqueos
 
@@ -366,3 +369,5 @@ solo opt-in; datos derivados con la misma retención y borrado que el resto.
 | 2026-12-11 | **M5 cerrado** con la excepción explícita de M5-AC11; PR #4 y PR #5 integrados en `main` (`1d33c2c`). Se aceptan M5-R13–R16, final-only por defecto, VAD de energía por defecto, Silero como adaptador opcional no adoptado y la conservación de resultados negativos. |
 | 2026-12-11 | **M6 autorizado** en `feat/m6-advanced-features`. M6.0: `docs/m6_plan.md`, ADR 0020–0025 (diarización, LLM, ciclo de vida de derivados, lotes/prioridades, persistencia Live, búsqueda/plantillas), FR-80..FR-91, NFR-17..NFR-20 y riesgos R-33–R-39. |
 | 2026-12-11 | M6.1–M6.5 implementados en `feat/m6-advanced-features`: diarización opcional, LLM con esquema/citas/cancelación, lotes con prioridad, persistencia Live opt-in, búsqueda FTS5, plantillas/exportaciones y UI asociada. Migración `a1c9e5b7d2f4` con upgrade/downgrade; **543 backend / 9 skipped, 63 web**; ruff/format/mypy/Alembic limpios. M6.6 pendiente de benchmarks reales y revisión; sin merge. |
+| 2026-12-12 | **M6.7 hardening** autorizado e implementado: admisión acotada y deduplicada, pools por tipo, aging, cancelación y artefactos atómicos, retención TTL=0 con purga de derivados, `trust_env=False`, proxy explícito, `finish_reason`, grounding por bloque, inyección descartada, diarización con NumPy/límites/semántica de hablantes, evaluación húngara y búsqueda original/editada. Migración `c4d8f1a2b3e5`; gates **573 backend / 9 skipped, 63 web, Playwright 10+2**; ruff/format/mypy/typecheck/build/Alembic limpios. |
+| 2026-12-12 | Validación real: `sherpa-onnx` 2.0.4 con 1/2/3/5 voces (DER 0–10 % con número exacto; auto subdetecta; RTF 4,6–30 %; RSS ≈290 MiB), Qwen3-1.7B con llama.cpp (43 s reunión corta, 177 s Map/Reduce; cobertura pobre, fechas/responsables no verificados eliminados, 3 afirmaciones inyectadas descartadas), E2E ASR real→diarización→LLM→FTS5→exportación→TTL=0/borrado y Live persistido→LLM. D-09/D-10/D-12/D-13 abiertas; sin merge. |

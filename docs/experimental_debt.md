@@ -170,9 +170,12 @@ subóptimo.
 
 ## D-09 — Calidad de diarización
 
-**Estado:** abierta. El adaptador `sherpa-onnx` es opcional y no hay medición propia
-de DER todavía. Cualquier afirmación sobre «quién habla» queda bloqueada hasta
-medirla.
+**Estado:** abierta. El adaptador `sherpa-onnx` es opcional. M6.7 midió DER/JER en
+conversaciones sintéticas hechas con voz natural CC0 (1–5 voces, sin solapamiento):
+con número exacto el DER fue 0–10 % y la detección automática subdetectó hablantes
+en 3+ voces. No hay aún reuniones reales consentidas ni habla solapada, así que
+cualquier afirmación sobre «quién habla» en conversación espontánea sigue
+bloqueada.
 
 **Criterio de aceptación:**
 
@@ -188,8 +191,10 @@ calidad.
 
 ## D-10 — Evaluación de resúmenes y actas
 
-**Estado:** abierta. M6 define el esquema y las métricas, pero no existe aún un
-conjunto de referencia con revisión humana.
+**Estado:** abierta. M6.7 validó el pipeline con Qwen3-1.7B y llama.cpp: esquema,
+citas, Map/Reduce, detección de inyección y eliminación de fechas/responsables no
+verificados funcionan; la cobertura de decisiones fue 1/4 en la reunión corta y 0
+decisiones útiles en la larga. No hay revisión humana de reuniones propias.
 
 **Criterio de aceptación:**
 
@@ -216,6 +221,37 @@ persistir o diarizar.
 - Demostrar que no se pierde audio ni se duplican timestamps.
 
 **Hito:** M6. Experimental; no bloquea el cierre de M5 ni la persistencia opt-in.
+
+## D-12 — Cancelación efectiva de diarización
+
+**Estado:** abierta. `sherpa-onnx.OfflineSpeakerDiarization.process` es bloqueante.
+Cancelar el análisis libera el trabajo y evita persistir, pero no interrumpe
+necesariamente el hilo de inferencia. No se declara cancelación efectiva.
+
+**Criterio de aceptación:**
+
+- Aislar el backend en un proceso hijo controlable.
+- Medir el tiempo entre cancelación y liberación real de CPU/RAM.
+- Verificar que no se escribe artefacto ni se marca éxito tras cancelar.
+- Documentar el comportamiento si el backend no permite interrupción.
+
+**Hito:** M6/M7. No bloquea el contrato de análisis, sí la afirmación de
+cancelación efectiva.
+
+## D-13 — Falsos positivos de la heurística de inyección
+
+**Estado:** abierta. M6.7 descarta afirmaciones cuya única cita es una instrucción
+dirigida al modelo. Es una heurística conservadora; faltan medidas de falsos
+positivos/negativos con transcripciones reales.
+
+**Criterio de aceptación:**
+
+- Corpus con instrucciones legítimas (manuales, prompts citados) y maliciosas.
+- Precisión/recall de la detección y revisión humana de los descartes.
+- Mantener la revisión humana como requisito; no presentar la heurística como
+  garantía.
+
+**Hito:** M6/M7. Experimental.
 
 ## Revisión
 

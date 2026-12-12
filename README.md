@@ -7,23 +7,25 @@ models entirely on your own hardware: no cloud API, no telemetry, no audio leavi
 the machine.
 
 > **Status: M1–M3 closed, M4-A approved and integrated, M5 closed with the
-> documented M5-AC11 exception; M6 advanced features implemented on
-> `feat/m6-advanced-features` and awaiting review.** The CLI and the HTTP API run
-> Cohere Transcribe 2.0 Nano (GGUF Q8_0/Q4_K) through CrispASR on CPU, with
-> word-level timestamps, a persistent scheduler, API keys, retention and exports.
-> The React web interface (M3) is closed; M4-A added the benchmark matrix,
-> corrected per-run memory measurement, the technical Spanish corpus and the
-> residual dashboard fixes. M5 adds incremental segmented live transcription over
-> WebSocket (not native streaming). M6 adds optional local diarization, an
+> documented M5-AC11 exception; M6.0–M6.7 implemented on
+> `feat/m6-advanced-features` and awaiting the owner's review.** The CLI and the
+> HTTP API run Cohere Transcribe 2.0 Nano (GGUF Q8_0/Q4_K) through CrispASR on
+> CPU, with word-level timestamps, a persistent scheduler, API keys, retention and
+> exports. The React web interface (M3) is closed; M4-A added the benchmark
+> matrix, corrected per-run memory measurement, the technical Spanish corpus and
+> the residual dashboard fixes. M5 adds incremental segmented live transcription
+> over WebSocket (not native streaming). M6 adds optional local diarization, an
 > optional LLM analysis pipeline, batches with priority, explicit live-session
-> persistence, FTS5 history search and declarative export templates. M4-B (GPU) is
-> blocked by hardware. See
+> persistence, FTS5 history search and declarative export templates; M6.7 adds
+> bounded admission, atomic artifacts, retention guarantees, transport privacy and
+> real-engine validation. M4-B (GPU) is blocked by hardware. See
 > [`docs/m1_closure.md`](docs/m1_closure.md),
 > [`docs/m2_review.md`](docs/m2_review.md),
 > [`docs/m3_review.md`](docs/m3_review.md),
 > [`docs/m4_review.md`](docs/m4_review.md),
 > [`docs/m5_review.md`](docs/m5_review.md),
-> [`docs/m6_plan.md`](docs/m6_plan.md) and
+> [`docs/m6_plan.md`](docs/m6_plan.md),
+> [`docs/m6_review.md`](docs/m6_review.md) and
 > [`docs/project_status.md`](docs/project_status.md).
 
 ## What it is meant to be
@@ -78,6 +80,14 @@ voxmancer transcribe \
 It returns a normalized result with segments, 10 ms word timestamps and engine
 metadata. `--format` accepts `json`, `txt`, `srt`, `vtt` and `md`. The engine runs
 out of process; the application never imports torch or ggml.
+
+Optional derived features are opt-in. Local diarization needs
+`pip install -e ".[diarization]"` plus local segmentation/embedding model paths;
+the LLM analysis needs `VOXMANCER_LLM_BASE_URL` and `VOXMANCER_LLM_MODEL` and is
+disabled by default. See
+[`docs/m6_plan.md`](docs/m6_plan.md) for the full configuration and
+[`docs/adr/0021-llm-integration.md`](docs/adr/0021-llm-integration.md) for the
+transport privacy rules.
 
 ### HTTP API (M2, local)
 
@@ -185,8 +195,10 @@ see [Q-01](docs/open_questions.md).
 | [docs/m5_plan.md](docs/m5_plan.md) | M5 live design, versioned WebSocket protocol, limits and acceptance criteria |
 | [docs/benchmarks/m5.md](docs/benchmarks/m5.md) | M5 validation: VAD comparison, replay and latency results |
 | [docs/m6_plan.md](docs/m6_plan.md) | M6 design: diarization, LLM analysis, batches, search and templates |
-| [docs/benchmarks/m6.md](docs/benchmarks/m6.md) | M6 evaluation harnesses and pending reference work |
+| [docs/m6_review.md](docs/m6_review.md) | M6.7 hardening findings, real-engine evidence and acceptance matrix |
+| [docs/benchmarks/m6.md](docs/benchmarks/m6.md) | M6 evaluation harnesses, real DER/LLM results and limits |
 | [docs/adr/0020-diarization.md](docs/adr/0020-diarization.md) | Diarization as optional local post-process, labels not identities |
+| [docs/adr/0026-m6-7-hardening.md](docs/adr/0026-m6-7-hardening.md) | M6.7 admission, retention, transport and grounding policies |
 | [docs/benchmarks/m4.md](docs/benchmarks/m4.md) | M4 benchmark report (M4-A results) |
 | [docs/benchmarks/m4/natural_tech_README.md](docs/benchmarks/m4/natural_tech_README.md) | 60-clip CC0 natural technical corpus, pending human validation |
 | [docs/benchmarks/m4/tech_conversation_README.md](docs/benchmarks/m4/tech_conversation_README.md) | 30-clip real technical conversation set (CC BY-SA), ASR-draft references pending validation |

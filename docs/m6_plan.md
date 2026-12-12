@@ -137,8 +137,9 @@ POST /api/v1/jobs (audio)                 POST /api/v1/live/tickets + WS
 ### 3.3. Límites y privacidad
 
 - Duración máxima: la del job de origen (ya validada por M2).
-- Número máximo de hablantes configurable (`1..8`, por defecto sin forzar; el
-  adaptador decide).
+- Número máximo de hablantes configurable (`1..8`). `num_speakers` es un número
+  exacto; sin él, el adaptador auto-detecta. `max_speakers` no se mapea a
+  `num_clusters` (semántica distinta) y el resultado avisa si no se pudo imponer.
 - Sin audio en logs. El WAV del motor es el ya almacenado; no se copia.
 - Los resultados de diarización son datos derivados sensibles: misma retención,
   borrado y auth que el resto (ADR 0007/0020).
@@ -156,7 +157,13 @@ POST /api/v1/jobs (audio)                 POST /api/v1/live/tickets + WS
   - `LLM_TIMEOUT_S`, `LLM_MAX_CONTEXT_TOKENS`, `LLM_MAX_OUTPUT_TOKENS`,
   - `LLM_TEMPERATURE` (0 por defecto),
   - `LLM_CONCURRENCY` (1 por defecto), `LLM_ALLOW_REMOTE` (false por defecto),
+  - `LLM_PROXY_URL` (vacío por defecto; cualquier proxy es explícito),
   - `LLM_JSON_MODE` (true por defecto).
+- El cliente usa `trust_env=False` y no sigue redirecciones: un `HTTP(S)_PROXY`
+  del entorno no puede reenviar transcripciones de forma implícita. Un proxy solo
+  se usa si `LLM_PROXY_URL` se configura; un LiteLLM local puede a su vez reenviar
+  a terceros según su propia configuración, y eso no se puede garantizar desde
+  Voxmancer.
 - Una URL no loopback requiere `LLM_ALLOW_REMOTE=true` explícito y se registra en el
   artefacto como «salida de red autorizada». Sin esa marca, se rechaza con
   `llm_remote_not_allowed` antes de enviar nada.
@@ -169,8 +176,8 @@ POST /api/v1/jobs (audio)                 POST /api/v1/live/tickets + WS
    timestamps y hablantes si hay diarización.
 2. **Segmentación semántica**: cortes en pausas, cambios de hablante y límites de
    longitud; presupuesto de caracteres derivado de `max_context_tokens` con un
-   margen documentado (estimación, no tokenizer exacto). Nunca se corta a mitad de
-   palabra.
+   margen documentado (estimación, no tokenizer exacto). Nunca se pierde texto:
+   si no hay espacios (URLs, comandos) se corta en un punto de código.
 3. **Mapa**: una llamada por bloque con un prompt versionado y esquema JSON.
 4. **Consolidación jerárquica**: si hay más bloques que el fan-in configurado, se
    consolidan por niveles hasta un resultado final; se eliminan duplicados exactos
@@ -433,31 +440,40 @@ plantillas), Q-33 (conjunto de referencia para actas).
 6. **M6.5** Plantillas y exportaciones avanzadas.
 7. **M6.6** Validación integral y revisión.
 
-## 16. Estado de implementación (2026-12-11)
+## 16. Estado de implementación (2026-12-12)
 
-- **M6.0–M6.5 implementados en `feat/m6-advanced-features`.** M6.6 en curso:
-  gates verdes, pendientes los benchmarks reales y la revisión humana.
+- **M6.0–M6.7 implementados en `feat/m6-advanced-features`.** M6.6 conserva
+  pendientes de calidad humana (D-09/D-10); M6.7 completa el hardening y la
+  validación con motores reales. Informe: `docs/m6_review.md`.
 - Backend:
-  - `voxmancer.analysis` (diarización con adaptador sintético y `sherpa-onnx`
-    opcional; LLM con segmentación semántica, consolidación jerárquica, esquema y
-    citas validadas; manager con presupuesto, timeout y cancelación propios).
-  - `voxmancer.batches` y cola prioridad+FIFO en `voxmancer.jobs`.
-  - Persistencia Live opt-in en `voxmancer.live.persist` (job `source=live`, sin
-    audio, con `integrity_json`).
-  - `voxmancer.search` (FTS5 con triggers y modo `LIKE` declarado).
+  - `voxmancer.analysis` (diarización con adaptador sintético restringido a
+    desarrollo y `sherpa-onnx` opcional; LLM con segmentación semántica,
+    consolidación por presupuesto, esquema y citas validadas, detección de
+    inyección; pools de workers separados por tipo, admisión, aging y
+    cancelación).
+  - `voxmancer.batches` y cola prioridad+FIFO deduplicada en `voxmancer.jobs`.
+  - Persistencia Live opt-in idempotente en `voxmancer.live.persist`.
+  - `voxmancer.search` (FTS5 con triggers, `matched_field`, backfill y modo
+    `LIKE` declarado).
   - `voxmancer.export.templates` (plantillas declarativas, MD/TXT/HTML, hablantes
     y derivados con citas).
-- API y UI: endpoints de §10; página `/search`; panel de análisis en el visor;
-  selección de lote y prioridad en `/jobs`; casilla de persistencia en `/live`;
-  selector de plantilla y exportación HTML.
-- Migración `a1c9e5b7d2f4`: tablas nuevas, columnas de jobs, `audio_id` nullable e
-  índice FTS5; upgrade y downgrade probados.
-- Gates: **543 backend passed / 9 skipped**, **63 web passed**,
-  `ruff check`, `ruff format --check`, `mypy` y Alembic limpios.
-- Pendiente para M6.6: DER de diarización con modelos reales, evaluación de
-  resúmenes con referencias humanas (D-09/D-10), benchmarks controlados y
-  revisión del propietario. No se declara ninguna calidad no medida.
-- Sin merge: la rama espera revisión.
+- API y UI: endpoints de §10 con saturación, paginación y `stale`; página
+  `/search`; panel de análisis con marca de resultado sintético; selección de
+  lote y prioridad en `/jobs`; casilla de persistencia en `/live`; selector de
+  plantilla y exportación HTML.
+- Migraciones `a1c9e5b7d2f4` (M6) y `c4d8f1a2b3e5` (M6.7): tablas nuevas,
+  columnas, índices únicos parciales e índice FTS5; upgrade y downgrade probados.
+- Gates: **573 backend passed / 9 skipped**, **63 web passed**, Playwright
+  (10 pasan, 2 skipped por diseño), `ruff check`, `ruff format --check`, `mypy`,
+  typecheck, build y Alembic limpios.
+- Validación real: diarización `sherpa-onnx` con 1/2/3/5 voces, LLM local con
+  Qwen3-1.7B, Map/Reduce, E2E ASR real → derivados → búsqueda → exportación →
+  expiración/borrado y Live persistido → LLM. Resultados en
+  `docs/benchmarks/m6.md`.
+- Pendiente: D-09 (reuniones reales consentidas con referencia humana), D-10
+  (revisión humana de actas), D-12 (cancelación efectiva de diarización) y D-13
+  (falsos positivos de la heurística de inyección).
+- Sin merge: la rama espera decisión del propietario.
 
 ## 17. Entregables
 
