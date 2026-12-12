@@ -8,6 +8,7 @@ import {
   LiveIcon,
   MoonIcon,
   PlusIcon,
+  SearchIcon,
   SettingsIcon,
   SunIcon,
   WaveIcon,
@@ -19,6 +20,7 @@ const NAV = [
   { to: "/new", label: "Nueva transcripción", icon: PlusIcon },
   { to: "/live", label: "Voxmancer Live", icon: LiveIcon },
   { to: "/jobs", label: "Trabajos", icon: ListIcon },
+  { to: "/search", label: "Buscar", icon: SearchIcon },
   { to: "/settings", label: "Ajustes", icon: SettingsIcon },
 ];
 

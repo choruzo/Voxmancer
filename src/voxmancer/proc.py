@@ -75,11 +75,16 @@ def run_controlled(
     timeout_s: float,
     stdout: int | None = subprocess.DEVNULL,
     stderr: int | None = subprocess.DEVNULL,
+    register: bool = False,
+    terminate_grace_s: float = 2.0,
 ) -> int:
     """Run ``command`` in its own session, honouring cancellation and a deadline.
 
     Raises ``ProcessCancelled`` or ``ProcessTimeout`` after the child group has
     been terminated and reaped. Returns the exit code otherwise.
+
+    ``register`` exposes the child PID through :func:`active_pids` while the
+    process is alive (observability); it is always unregistered before return.
     """
     proc = subprocess.Popen(
         command,
@@ -88,18 +93,24 @@ def run_controlled(
         stderr=stderr,
         start_new_session=True,
     )
+    if register:
+        register_process(proc.pid)
     deadline = time.monotonic() + timeout_s
     try:
         while proc.poll() is None:
             if cancel_event is not None and cancel_event.is_set():
-                terminate_group(proc)
+                terminate_group(proc, terminate_grace_s)
                 raise ProcessCancelled("process cancelled")
             if time.monotonic() >= deadline:
-                terminate_group(proc)
+                terminate_group(proc, terminate_grace_s)
                 raise ProcessTimeout(f"process exceeded the {timeout_s:.0f} s timeout")
             time.sleep(0.05)
         assert proc.returncode is not None
         return proc.returncode
     finally:
-        if proc.poll() is None:
-            terminate_group(proc)
+        try:
+            if proc.poll() is None:
+                terminate_group(proc, terminate_grace_s)
+        finally:
+            if register:
+                unregister_process(proc.pid)

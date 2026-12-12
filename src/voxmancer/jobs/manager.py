@@ -31,6 +31,7 @@ from voxmancer.audio.extract import extract_pcm
 from voxmancer.audio.probe import sha256_file
 from voxmancer.engines.registry import EngineRegistry
 from voxmancer.jobs.aggregates import record_terminal_job
+from voxmancer.jobs.priority_queue import AgingPriorityQueue
 from voxmancer.jobs.state import (
     ACTIVE_STATUSES,
     InvalidTransition,
@@ -75,7 +76,10 @@ class JobManager:
         self.settings = settings
         self.sessionmaker = sessionmaker
         self.registry = registry
-        self.queue: asyncio.Queue[str | None] = asyncio.Queue()
+        self.queue: AgingPriorityQueue = AgingPriorityQueue(
+            aging_interval_s=settings.job_aging_interval_s,
+            max_bonus=settings.job_aging_max_bonus,
+        )
         self.admission_lock = asyncio.Lock()
         self._workers: list[asyncio.Task[None]] = []
         self._stopping = False
@@ -147,13 +151,13 @@ class JobManager:
     async def start(self) -> None:
         await self._recover_interrupted()
         async with self.sessionmaker() as session:
-            rows = await session.scalars(
-                select(Job.id)
+            rows = await session.execute(
+                select(Job.id, Job.priority)
                 .where(Job.status == JobStatus.QUEUED, Job.cancel_requested.is_(False))
-                .order_by(Job.queued_at, Job.created_at, Job.id)
+                .order_by(Job.priority.desc(), Job.queued_at, Job.created_at, Job.id)
             )
-            for job_id in rows:
-                await self.queue.put(job_id)
+            for job_id, priority in rows.all():
+                await self.queue.put(job_id, int(priority or 0))
         QUEUE_DEPTH.set(self.queue.qsize())
         for index in range(self.settings.max_concurrent_jobs):
             self._workers.append(asyncio.create_task(self._worker(index), name=f"worker-{index}"))
@@ -198,8 +202,12 @@ class JobManager:
                 self.active_processes,
             )
 
-    async def enqueue(self, job_id: str) -> None:
-        await self.queue.put(job_id)
+    async def enqueue(self, job_id: str, priority: int | None = None) -> None:
+        if priority is None:
+            async with self.sessionmaker() as session:
+                value = await session.scalar(select(Job.priority).where(Job.id == job_id))
+            priority = int(value or 0)
+        await self.queue.put(job_id, priority)
         QUEUE_DEPTH.set(self.queue.qsize())
 
     async def cancel(self, job_id: str) -> JobStatus:
@@ -233,6 +241,7 @@ class JobManager:
                         event="cancelled",
                     )
                     self._set_terminal(job_id)
+                    self.queue.remove(job_id)
                 else:
                     ok = await self._transition_cas(
                         session,
@@ -309,6 +318,10 @@ class JobManager:
             job = await session.get(Job, job_id)
             if job is None:
                 return
+            if JobStatus(job.status) is not JobStatus.QUEUED:
+                # Stale queue entry (job cancelled, claimed twice or re-enqueued
+                # with a new priority): never acquire a slot for it.
+                return
             engine_id = job.engine_id
             requested_at = job.queued_at
 
@@ -373,7 +386,7 @@ class JobManager:
             if job.cancel_requested:
                 await self._cancel_claimed(session, job_id)
                 return
-            audio = await session.get(AudioAsset, job.audio_id)
+            audio = await session.get(AudioAsset, job.audio_id) if job.audio_id else None
             if audio is None:
                 await self._fail_in_session(
                     session, job_id, "audio_missing", "audio asset not found"

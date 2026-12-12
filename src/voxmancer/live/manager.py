@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Any, Protocol
 
@@ -38,12 +39,14 @@ class LiveSessionManager:
         runner: BlockingRunner,
         budget: EngineBudget,
         tickets: LiveTicketStore,
+        persister: Callable[[dict[str, Any]], Awaitable[str | None]] | None = None,
     ) -> None:
         self.settings = settings
         self.registry = registry
         self.runner = runner
         self.budget = budget
         self.tickets = tickets
+        self.persister = persister
         self._sessions: dict[str, LiveSession] = {}
         self._lock = asyncio.Lock()
         self._gauge_task: asyncio.Task[None] | None = None
@@ -129,11 +132,13 @@ class LiveSessionManager:
                     partials=config.partials,
                     frame_ms=config.frame_ms,
                     principal_id=principal_id,
+                    persist=config.persist,
                 ),
                 settings=self.settings,
                 engine=engine,
                 runner=self.runner,
                 engine_slot=lambda: self.budget.inference_slot(engine_id),
+                persist_hook=self.persister,
             )
             self._sessions[session_id] = session
             LIVE_SESSIONS_ACTIVE.set(len(self._sessions))

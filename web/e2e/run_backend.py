@@ -71,6 +71,7 @@ def main() -> int:
         port=PORT,
         auth_required=True,
         fake_delay_s=2.0,
+        diarization_backend="fake",
         crispasr_bin=os.environ.get("VOXMANCER_CRISPASR_BIN") or None,
         crispasr_model=os.environ.get("VOXMANCER_CRISPASR_MODEL") or None,
         max_upload_bytes=20 * 1024 * 1024,

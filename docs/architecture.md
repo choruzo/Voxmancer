@@ -95,6 +95,9 @@ flowchart TB
 | `api` | Validación de peticiones, autenticación, serialización, SSE, OpenAPI. | Inferencia, ffmpeg, SQL directo. |
 | `jobs` | Máquina de estados, cola persistente, workers, cancelación, reintentos. | Conocer detalles de motores concretos. |
 | `live` | Sesiones WebSocket, VAD, segmentación, buffers, parciales y tickets efímeros. | Persistir audio/texto o saltarse el presupuesto de `jobs`. |
+| `analysis` | Diarización y análisis LLM como trabajos derivados, con presupuesto y cancelación propios. | Sustituir el texto del ASR o compartir el semáforo de motores. |
+| `batches` | Agrupación de jobs, prioridad y estado agregado. | Cambiar el contrato de un job. |
+| `search` | Índice FTS5, consultas, snippets y degradación declarada. | Ser la fuente de verdad del texto. |
 | `audio` | Validación real, `ffprobe`, extracción/normalización, duración, hash. | Decidir modelo o idioma. |
 | `engines` | Registro de motores, capacidades, adaptadores, mapeo de errores. | Lógica de negocio de jobs. |
 | `transcripts` | Modelo interno de segmentos/palabras, edición, validación temporal. | Formatear SRT. |
@@ -113,10 +116,13 @@ src/voxmancer/
   api/            # routers, schemas, auth, SSE
   jobs/           # queue, worker, state machine
   live/           # protocol, vad, segmenter, session, tickets, manager
+  analysis/       # derived jobs: diarization, llm, schemas, manager
+  batches/        # batch model, priority scheduling helpers
+  search/         # FTS5 index and queries
   audio/          # probe, extract, normalize
   engines/        # base.py, registry.py, crispasr.py, vllm.py, reference.py
   transcripts/    # models, edit, validation
-  export/         # writers
+  export/         # writers and declarative templates
   storage/        # db, repositories, artifacts
   observability/  # metrics, logging, health
   config.py
@@ -305,6 +311,10 @@ SQLite en modo WAL, con `busy_timeout`, `foreign_keys=ON` y un único escritor l
 | `artifacts` | `job_id`, `kind`, `path`, `size_bytes`, `sha256`, `created_at` |
 | `job_events` | `job_id`, `seq`, `ts`, `type`, `payload_json` (retención acotada) |
 | `api_keys` | `id`, `name`, `hash`, `scopes`, `created_at`, `last_used_at`, `revoked_at` |
+| `analysis_jobs` | `id`, `job_id`, `kind`, `profile`, `status`, `priority`, `progress`, `cancel_requested`, `config_json`, `result_json`, `error_code`, timestamps (M6) |
+| `batches` | `id`, `name`, `status`, `priority`, `total_jobs`, contadores, timestamps (M6) |
+| `export_templates` | `id`, `name`, `format`, `definition_json`, `created_at` (M6) |
+| `segments_fts` | índice FTS5 con contenido externo de `segments` (M6) |
 | `schema_migrations` | versión aplicada |
 
 Decisiones:
@@ -313,8 +323,12 @@ Decisiones:
 - Los nombres de fichero en disco son ULID/hash; `display_name` es solo para la UI y
   se sanea.
 - `sha256` permite deduplicar subidas (FR-57) y cachear exports.
-- SQLite es suficiente para un host y decenas de miles de jobs. Se revisará en M6
-  (lotes) o si aparece más de un escritor concurrente.
+- SQLite es suficiente para un host y decenas de miles de jobs. M6 añade lotes,
+  índice FTS5 y derivados; si la escritura concurrente o el tamaño lo exigen, se
+  reevalúa PostgreSQL con evidencia (R-18).
+- `jobs.audio_id` es nullable desde M6: una sesión Live persistida no tiene audio en
+  el servidor. `jobs.source` distingue `file`/`live` y `integrity_json` conserva
+  huecos, pausas y segmentos perdidos.
 
 ## 10. API
 
@@ -404,6 +418,34 @@ Limitaciones conocidas y documentadas:
   semáforo de motor de `jobs` (ADR 0018).
 - Una desconexión cierra la sesión y libera recursos; no hay reanudación transparente
   en v1. No se persiste audio ni texto en el servidor.
+
+### 10.5. Funcionalidades avanzadas (M6)
+
+| Método | Ruta | Propósito |
+|---|---|---|
+| `POST` | `/api/v1/jobs/{id}/analysis` | crea derivado (`diarization`/`llm`) |
+| `GET` | `/api/v1/jobs/{id}/analysis` | derivados del job |
+| `GET` | `/api/v1/analysis/{id}` | estado/resultado derivado |
+| `POST` | `/api/v1/analysis/{id}/cancel` | cancelación del derivado |
+| `GET` | `/api/v1/jobs/{id}/diarization` | turnos y hablante por segmento |
+| `POST/GET` | `/api/v1/batches` | crear/listar lotes |
+| `GET` | `/api/v1/batches/{id}` | detalle y progreso |
+| `POST` | `/api/v1/batches/{id}/cancel` | cancelar el lote |
+| `GET` | `/api/v1/search` | búsqueda FTS5 |
+| `GET/POST/DELETE` | `/api/v1/export-templates` | plantillas declarativas |
+| `GET` | `/api/v1/jobs/{id}/export/{fmt}?template=` | exportación avanzada |
+
+- Los derivados usan `analysis_jobs` y `AnalysisManager`, con presupuesto y
+  cancelación independientes del ASR (ADR 0022). No bloquean el semáforo de motor ni
+  el de Live.
+- La diarización es post-proceso opcional, CPU-capable, con etiquetas `S1..Sn`; no
+  representa identidades (ADR 0020).
+- El LLM habla `POST {base_url}/chat/completions`, está desactivado por defecto y
+  pasa por loopback salvo autorización explícita (ADR 0021).
+- La búsqueda usa FTS5 con degradación `LIKE` declarada (ADR 0025); las plantillas
+  son JSON cerrado sin ejecución.
+- La persistencia Live es opt-in y materializa un job `source=live` con integridad
+  (ADR 0024).
 
 ## 11. Observabilidad
 

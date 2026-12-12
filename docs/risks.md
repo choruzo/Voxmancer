@@ -35,6 +35,13 @@ cerrar cada hito y cuando cambie una versión de motor, driver o modelo.
 | R-25 | Corpus técnico natural sin validación humana | A | A | M4 |
 | R-31 | Falsos positivos del VAD generan segmentos vacíos | M | M | M5–M7 |
 | R-32 | El presupuesto global infrautiliza motores con carga mixta | B | M | M5–M7 |
+| R-33 | Diarización mal atribuida y leída como identidad | A | M | M6–M7 |
+| R-34 | El LLM inventa responsables, fechas o decisiones | A | A | M6–M7 |
+| R-35 | Salida de transcripciones a un endpoint remoto | M | A | M6–M7 |
+| R-36 | Desbordamiento de contexto o pérdida en el troceo | M | M | M6 |
+| R-37 | Prioridades provocan starvation o inversión de orden | B | M | M6 |
+| R-38 | FTS5 no disponible o índice desincronizado | M | M | M6 |
+| R-39 | Plantillas malformadas o inyección en HTML | B | M | M6 |
 
 ## 2. Detalle
 
@@ -377,6 +384,85 @@ TTL.
 **Mitigación.** Ticket de un solo uso, TTL de 30 s, `Origin` validado, ticket en el
 primer mensaje (no en la URL), TLS obligatorio en red mediante proxy y logs sin
 ticket, audio ni transcripciones. La app escucha en loopback por defecto.
+
+### R-33 — Diarización mal atribuida y leída como identidad
+
+**Descripción.** Un backend de diarización puede confundir hablantes, sobre todo con
+solapamiento, ruido o voces parecidas. Si la UI presenta `S1` como «Ana», el error
+deja de ser estadístico y se convierte en una atribución personal falsa.
+
+**Señal.** DER alto, segmentos con hablante cambiado en la revisión, o cualquier
+nombre propio asociado a una etiqueta.
+
+**Mitigación.** Etiquetas `S1..Sn`, `confidence`/`null`, aviso de que son clústeres,
+DER y confusión medidos y publicados con el caso peor; nunca se guardan nombres,
+embeddings ni identificadores biométricos. El texto y los tiempos del ASR no se
+tocan, de modo que la diarización es siempre reversible.
+
+### R-34 — El LLM inventa responsables, fechas o decisiones
+
+**Descripción.** Un modelo generativo puede completar un acta con datos plausibles no
+dichos en la reunión. Es el riesgo más grave de M6 porque produce documentos que
+parecen fiables.
+
+**Señal.** Elementos sin cita, citas que no contienen el dato, fechas o responsables
+que el usuario no reconoce.
+
+**Mitigación.** Esquema cerrado, citas obligatorias, `owner`/`due_date` nulos si no
+constan, validación de que la cita existe y de que el segmento contiene el dato
+(con aviso, no corrección silenciosa), temperature 0 por defecto y evaluación con
+referencias humanas. El resultado se etiqueta como derivado, no como acta oficial.
+
+### R-35 — Salida de transcripciones a un endpoint remoto
+
+**Descripción.** Configurar el LLM contra un endpoint de Internet envía texto
+potencialmente sensible fuera del host. Un error de configuración puede hacerlo sin
+que el usuario lo note.
+
+**Señal.** `base_url` no loopback con `LLM_ALLOW_REMOTE=false`; tráfico saliente
+durante un análisis; claves en logs.
+
+**Mitigación.** Integración desactivada por defecto, loopback por defecto,
+`LLM_ALLOW_REMOTE=true` explícito, autorización registrada en el artefacto, clave
+solo por entorno y logs sin prompts ni contenido. Test que verifica que sin permiso
+no se abre conexión.
+
+### R-36 — Desbordamiento de contexto o pérdida en el troceo
+
+**Descripción.** Una transcripción larga no cabe en el contexto; un corte mal elegido
+pierde una decisión o duplica una tarea entre bloques.
+
+**Mitigación.** Segmentación por pausas/hablante/longitud sin cortar palabras,
+presupuesto con margen, consolidación jerárquica, deduplicación de elementos exactos y
+advertencia cuando el número de bloques o la profundidad superan el límite. Se mide
+con transcripciones largas sintéticas y reales.
+
+### R-37 — Prioridades provocan starvation o inversión de orden
+
+**Descripción.** Una cola de prioridad mal implementada puede dejar jobs de prioridad
+baja sin ejecutar o romper el FIFO dentro de la misma prioridad.
+
+**Mitigación.** Prioridad acotada, FIFO por prioridad, sin preempción, reconstrucción
+determinista al arrancar, métricas de espera por prioridad y tests de orden y de
+recuperación.
+
+### R-38 — FTS5 no disponible o índice desincronizado
+
+**Descripción.** Algunos SQLite no compilan FTS5 o los triggers se desincronizan tras
+una edición o una restauración.
+
+**Mitigación.** Detección al arrancar con degradación `LIKE` declarada, triggers en
+alta/edición/borrado, comando de reconstrucción, tests de migración en base vacía y
+base M5, y aviso en `/api/v1/system`.
+
+### R-39 — Plantillas malformadas o inyección en HTML
+
+**Descripción.** Una plantilla personalizada podría incluir secciones desconocidas,
+HTML sin escapar o contenido que rompa la exportación.
+
+**Mitigación.** Esquema JSON cerrado de secciones y opciones, sin ejecución ni
+expresiones, escape estricto en HTML, validación al crear la plantilla y tests con
+`<script>` y comillas.
 
 ## 3. Revisión
 

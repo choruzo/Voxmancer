@@ -15,7 +15,9 @@ so an upload in flight is never mistaken for an orphan.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import re
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -26,12 +28,19 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from voxmancer.api.audio_access import RECENT_ACCESS_GRACE_S, AudioLeaseRegistry
 from voxmancer.jobs.aggregates import reconcile_all
 from voxmancer.jobs.state import ACTIVE_STATUSES, JobStatus
-from voxmancer.models_db import Artifact, AudioAsset, Job, Segment, Word
+from voxmancer.models_db import AnalysisJob, Artifact, AudioAsset, Job, Segment, Word
+from voxmancer.search import optimize_index
 from voxmancer.settings import Settings
 
 log = logging.getLogger(__name__)
 
 ORPHAN_GRACE_S = 60.0
+
+# Atomic artifact writes use ``.{analysis_id}.{uuid}.tmp`` in the artifact
+# directory (both ids are 32 lowercase hex characters). Only names matching
+# this exact shape are treated as interrupted writes; arbitrary files are never
+# removed by this pass.
+_TEMP_ARTIFACT_RE = re.compile(r"^\.[0-9a-f]{32}\.[0-9a-f]{32}\.tmp$")
 
 
 async def sweep(
@@ -48,9 +57,17 @@ async def sweep(
                 select(Job.id).where(Job.status.in_([s.value for s in ACTIVE_STATUSES]))
             )
         )
+        active_analysis_jobs = set(
+            await session.scalars(
+                select(AnalysisJob.job_id).where(AnalysisJob.status.in_(["queued", "running"]))
+            )
+        )
         active_audio = set(
             await session.scalars(
-                select(Job.audio_id).where(Job.status.in_([s.value for s in ACTIVE_STATUSES]))
+                select(Job.audio_id).where(
+                    Job.status.in_([s.value for s in ACTIVE_STATUSES])
+                    | Job.id.in_(active_analysis_jobs)
+                )
             )
         )
         expired_audio = await session.scalars(
@@ -80,9 +97,18 @@ async def sweep(
             )
         )
         for artifact in expired_artifacts:
-            if artifact.job_id in active_jobs:
+            if artifact.job_id in active_jobs or artifact.job_id in active_analysis_jobs:
                 continue
             if _unlink(artifact.path):
+                if artifact.kind == "diarization" or artifact.kind.startswith("llm_"):
+                    analysis_id = Path(artifact.path).stem
+                    row = await session.get(AnalysisJob, analysis_id)
+                    if row is not None:
+                        row.result_json = None
+                        row.progress = 100
+                        # Custom instructions may contain meeting text; they
+                        # are part of the derived result and expire with it.
+                        row.config_json = _without_instructions(row.config_json)
                 await session.delete(artifact)
 
         cutoff = now - timedelta(seconds=max(0, settings.retention_transcript_s))
@@ -94,12 +120,25 @@ async def sweep(
                 Job.finished_at <= cutoff,
             )
         )
+        removed_segments = False
         for job in expired_jobs:
+            if job.id in active_analysis_jobs:
+                # An active analysis owns the transcript until it finishes.
+                continue
+            if not await _purge_derived(session, job.id):
+                log.warning("could not remove derived analyses for job %s; retrying", job.id)
+                continue
             await session.execute(delete(Word).where(Word.job_id == job.id))
             await session.execute(delete(Segment).where(Segment.job_id == job.id))
             job.result_expired = True
+            removed_segments = True
 
         await session.commit()
+        if removed_segments:
+            try:
+                await optimize_index(session)
+            except Exception:
+                log.exception("FTS5 optimize failed; search keeps working")
 
     # Retry orphan audio deletion, but only for files old enough that a commit
     # in another request cannot still be pending.
@@ -110,6 +149,15 @@ async def sweep(
     _cleanup_audio_dir(
         settings,
         known_audio,
+        older_than=time.time() - max(ORPHAN_GRACE_S, float(settings.retention_sweep_s)),
+    )
+    async with sessionmaker() as session:
+        known_artifacts = set(
+            await session.scalars(select(Artifact.path).where(Artifact.path != ""))
+        )
+    _cleanup_artifact_dir(
+        settings,
+        known_artifacts,
         older_than=time.time() - max(ORPHAN_GRACE_S, float(settings.retention_sweep_s)),
     )
 
@@ -144,12 +192,21 @@ async def cleanup_orphans(
     for path in settings.work_dir.glob("*.wav"):
         if str(path) not in known_work:
             _unlink(str(path))
+    # Analysis scratch WAVs are always disposable; they are derived from the
+    # source audio and never registered as artifacts.
+    for path in settings.work_dir.glob("analysis-*.wav"):
+        _unlink(str(path))
     # Live segment WAVs are never persisted; anything left at startup belongs
     # to a session that did not clean up.
     live_dir = settings.work_dir / "live"
     if live_dir.is_dir():
         for path in live_dir.glob("*.wav"):
             _unlink(str(path))
+    async with sessionmaker() as session:
+        known_artifacts = set(
+            await session.scalars(select(Artifact.path).where(Artifact.path != ""))
+        )
+    _cleanup_artifact_dir(settings, known_artifacts, older_than=None)
     _cleanup_audio_dir(settings, known_audio, older_than=None)
 
 
@@ -170,6 +227,84 @@ def _cleanup_audio_dir(
             except OSError:
                 continue
         _unlink(str(path))
+
+
+def _cleanup_artifact_dir(
+    settings: Settings,
+    known_paths: set[str],
+    *,
+    older_than: float | None,
+) -> None:
+    """Remove derived artifacts and interrupted temp writes with no database row.
+
+    A file written by a worker that crashed before its commit has no row and
+    would otherwise stay on disk forever. The periodic sweep uses a grace
+    window so an artifact that is still being written is never deleted; the
+    startup pass runs before any request and can remove them immediately.
+    Interrupted atomic writes are matched by their exact generated name.
+    """
+    known = {_resolved(path) for path in known_paths if path}
+    directory = settings.artifact_dir
+    if not directory.is_dir():
+        return
+    for path in directory.glob("*.json"):
+        if _resolved(str(path)) in known:
+            continue
+        if older_than is not None:
+            try:
+                if path.stat().st_mtime >= older_than:
+                    continue
+            except OSError:
+                continue
+        _unlink(str(path))
+    # Temporary files left by an interrupted atomic write (crash between the
+    # write/fsync and ``os.replace``). The database has no row for them, so
+    # they are only identifiable by their exact generated name. During the
+    # periodic sweep the mtime grace protects a write that is still in flight;
+    # the startup pass runs before any request can start one.
+    for path in directory.glob(".*.tmp"):
+        if not _TEMP_ARTIFACT_RE.match(path.name):
+            continue
+        if older_than is not None:
+            try:
+                if path.stat().st_mtime >= older_than:
+                    continue
+            except OSError:
+                continue
+        _unlink(str(path))
+
+
+async def _purge_derived(session: AsyncSession, job_id: str) -> bool:
+    """Delete every analysis row and artifact for a transcript.
+
+    Returns ``False`` when a file could not be removed, so the caller retries
+    on the next sweep instead of marking the transcript expired while a copy
+    of the derived text still exists.
+    """
+    artifacts = list(await session.scalars(select(Artifact).where(Artifact.job_id == job_id)))
+    ok = True
+    for artifact in artifacts:
+        if not _unlink(artifact.path):
+            ok = False
+            continue
+        await session.delete(artifact)
+    if not ok:
+        return False
+    analyses = list(await session.scalars(select(AnalysisJob).where(AnalysisJob.job_id == job_id)))
+    for analysis in analyses:
+        await session.delete(analysis)
+    return True
+
+
+def _without_instructions(config_json: str) -> str:
+    try:
+        config = json.loads(config_json or "{}")
+    except ValueError:
+        return "{}"
+    if not isinstance(config, dict):
+        return "{}"
+    config.pop("instructions", None)
+    return json.dumps(config, ensure_ascii=False)
 
 
 def _resolved(path: str) -> str:

@@ -87,6 +87,9 @@ export function JobsPage() {
   const [actionError, setActionError] = useState<unknown>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [batchPriority, setBatchPriority] = useState(0);
+  const [batchMessage, setBatchMessage] = useState("");
   const requestId = useRef(0);
 
   const load = useCallback(
@@ -162,8 +165,35 @@ export function JobsPage() {
     }
   };
 
-  const rangeStart = total === 0 ? 0 : offset + 1;
-  const rangeEnd = offset + items.length;
+  const toggleSelected = (jobId: string) => {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (next.has(jobId)) next.delete(jobId);
+      else next.add(jobId);
+      return next;
+    });
+  };
+
+  const createBatch = async () => {
+    if (selected.size === 0) return;
+    setBusy(true);
+    setBatchMessage("");
+    setActionError(null);
+    try {
+      const batch = await api.createBatch([...selected], { priority: batchPriority });
+      setSelected(new Set());
+      setBatchMessage(
+        `Lote ${batch.id.slice(0, 8)} creado con ${batch.total_jobs} trabajo(s) y prioridad ${batch.priority}.`,
+      );
+      await load();
+    } catch (requestError) {
+      setActionError(requestError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rangeStart = total === 0 ? 0 : offset + 1;  const rangeEnd = offset + items.length;
   const canPrev = offset > 0;
   const canNext = offset + items.length < total;
   const liveMessage = loading
@@ -209,6 +239,34 @@ export function JobsPage() {
           {liveMessage}
         </p>
 
+        {selected.size > 0 ? (
+          <div className="row" style={{ marginBottom: "0.8rem", alignItems: "flex-end" }}>
+            <span className="small muted">{selected.size} seleccionado(s)</span>
+            <Field label="Prioridad del lote" htmlFor="batch-priority">
+              <select
+                id="batch-priority"
+                className="select"
+                value={batchPriority}
+                onChange={(event) => setBatchPriority(Number(event.target.value))}
+              >
+                <option value={10}>Alta (10)</option>
+                <option value={5}>Media (5)</option>
+                <option value={0}>Normal (0)</option>
+                <option value={-5}>Baja (-5)</option>
+              </select>
+            </Field>
+            <Button onClick={() => void createBatch()} loading={busy}>
+              Crear lote
+            </Button>
+          </div>
+        ) : null}
+
+        {batchMessage ? (
+          <p className="small" role="status">
+            {batchMessage}
+          </p>
+        ) : null}
+
         {actionError ? (
           <div style={{ marginBottom: "0.9rem" }}>
             <ErrorBanner error={actionError} title="No se pudo completar la acción" />
@@ -250,6 +308,9 @@ export function JobsPage() {
               <caption className="visually-hidden">Listado de trabajos</caption>
               <thead>
                 <tr>
+                  <th scope="col">
+                    <span className="visually-hidden">Seleccionar</span>
+                  </th>
                   <th scope="col">ID</th>
                   <th scope="col">Estado</th>
                   <th scope="col">Motor / modelo</th>
@@ -264,6 +325,19 @@ export function JobsPage() {
                   const detail = failedDetail(job);
                   return (
                     <tr key={job.id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Seleccionar trabajo ${shortId(job.id)}`}
+                          checked={selected.has(job.id)}
+                          disabled={
+                            !["queued", "preprocessing", "running", "postprocessing"].includes(
+                              job.status,
+                            )
+                          }
+                          onChange={() => toggleSelected(job.id)}
+                        />
+                      </td>
                       <td>
                         <Link to={`/jobs/${job.id}`} className="mono" title={job.id}>
                           {shortId(job.id)}

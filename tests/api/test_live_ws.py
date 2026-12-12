@@ -338,3 +338,47 @@ def test_buffer_overflow_is_explicit(settings: Settings) -> None:
             assert events[-1]["code"] == "buffer_overflow"
             ws.send_json({"type": "stop"})
             collect_until(ws, {"completed"})
+
+
+def test_live_session_is_not_persisted_by_default(client: TestClient) -> None:
+    token = ticket(client)
+    with client.websocket_connect("/api/v1/live") as ws:
+        ws.send_json(hello(token))
+        ws.receive_json()
+        for frame in frames(silence(0.3) + tone(1.0) + silence(0.6)):
+            ws.send_bytes(frame)
+        ws.send_json({"type": "stop"})
+        completed = collect_until(ws, {"completed"})[-1]
+        assert "persisted_job_id" not in completed
+    assert client.get("/api/v1/search", params={"q": "hola"}).json()["total"] == 0
+
+
+def test_live_session_persists_only_when_requested(client: TestClient) -> None:
+    token = ticket(client)
+    with client.websocket_connect("/api/v1/live") as ws:
+        ws.send_json(hello(token, config={"persist": True}))
+        ready = ws.receive_json()
+        assert ready["type"] == "ready"
+        for frame in frames(silence(0.3) + tone(1.2) + silence(0.8)):
+            ws.send_bytes(frame)
+        ws.send_json({"type": "stop"})
+        completed = collect_until(ws, {"completed"})[-1]
+        job_id = completed["persisted_job_id"]
+        assert completed["complete"] is True
+
+    job = client.get(f"/api/v1/jobs/{job_id}").json()
+    assert job["source"] == "live"
+    assert job["status"] == "completed"
+    assert job["engine"] == "fake"
+    assert job["integrity"]["complete"] is True
+    assert job["integrity"]["session_id"] == completed["session_id"]
+
+    result = client.get(f"/api/v1/jobs/{job_id}/result").json()
+    assert "hola mundo" in result["text"]
+    assert result["segments"][0]["start"] < result["segments"][0]["end"]
+
+    audio = client.get(f"/api/v1/jobs/{job_id}/audio")
+    assert audio.status_code == 410
+
+    found = client.get("/api/v1/search", params={"q": "hola"}).json()
+    assert found["total"] >= 1

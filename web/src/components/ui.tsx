@@ -64,6 +64,7 @@ const STATUS_LABELS: Record<string, string> = {
   running: "En curso",
   postprocessing: "Procesando",
   completed: "Completado",
+  succeeded: "Completado",
   failed: "Fallido",
   cancelled: "Cancelado",
   cancelling: "Cancelando",
@@ -75,7 +76,7 @@ export function statusLabel(status: string): string {
 
 export function StatusBadge({ status }: { status: string }) {
   const tone =
-    status === "completed"
+    status === "completed" || status === "succeeded"
       ? "badge-completed"
       : status === "failed"
         ? "badge-failed"

@@ -449,3 +449,57 @@ LIVE_SEGMENTS_TOTAL = Counter(
     "Live segments by integrity outcome",
     ["outcome"],
 )
+
+# -- M6 derived analysis ---------------------------------------------
+
+ANALYSIS_JOBS_TOTAL = Counter(
+    "voxmancer_analysis_jobs_total",
+    "Derived analysis jobs by kind and terminal status",
+    ["kind", "status"],
+)
+ANALYSIS_JOBS_ACTIVE = Gauge(
+    "voxmancer_analysis_jobs_active",
+    "Derived analysis jobs currently running",
+    ["kind"],
+)
+ANALYSIS_DURATION = Histogram(
+    "voxmancer_analysis_duration_seconds",
+    "Derived analysis job duration",
+    ["kind"],
+    buckets=(0.1, 0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600, 900, 1800),
+)
+LLM_REQUESTS_TOTAL = Counter(
+    "voxmancer_llm_requests_total",
+    "LLM HTTP requests by outcome",
+    ["outcome"],
+)
+LLM_TOKENS_TOTAL = Counter(
+    "voxmancer_llm_tokens_total",
+    "LLM tokens reported by the provider",
+    ["direction"],
+)
+LLM_CHUNKS_TOTAL = Counter(
+    "voxmancer_llm_chunks_total",
+    "LLM chunks processed by phase",
+    ["phase"],
+)
+DIARIZATION_SPEAKERS = Histogram(
+    "voxmancer_diarization_speakers",
+    "Speaker clusters per diarization job",
+    buckets=(1, 2, 3, 4, 5, 6, 7, 8),
+)
+BATCHES_TOTAL = Counter(
+    "voxmancer_batches_total",
+    "Batches by terminal status",
+    ["status"],
+)
+BATCH_JOBS_TOTAL = Counter(
+    "voxmancer_batch_jobs_total",
+    "Jobs finished inside a batch by status",
+    ["status"],
+)
+SEARCH_QUERIES_TOTAL = Counter(
+    "voxmancer_search_queries_total",
+    "History searches by outcome",
+    ["outcome"],
+)

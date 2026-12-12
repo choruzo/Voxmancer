@@ -29,6 +29,8 @@ const JOB: Job = {
   transcript_mode: "verbatim",
   word_timestamps: true,
   progress: 100,
+  priority: 0,
+  source: "file",
   engine_version: "1.2.0",
   device: "cpu",
   language_detected: "es",
@@ -213,7 +215,10 @@ describe("TranscriptPage", () => {
 
     await user.click(screen.getByRole("button", { name: "TXT" }));
 
-    expect(api.downloadExport).toHaveBeenCalledWith(JOB_ID, "txt");
+    expect(api.downloadExport).toHaveBeenCalledWith(JOB_ID, "txt", {
+      template: undefined,
+      speakers: false,
+    });
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(clickSpy).toHaveBeenCalledTimes(1);
   });

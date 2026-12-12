@@ -14,6 +14,10 @@ Lifecycle rules (M5-R02):
 - Terminal state, ``_finished`` and temporary cleanup are only set after the
   tasks and their engine threads are done (or after an explicit timeout is
   logged), so a cancelled request is never reported as an effective finish.
+
+Persistence is opt-in (``hello.config.persist``): a completed session can be
+materialized as a transcript job through an injected hook. The session never
+stores audio, and without the flag nothing is written (ADR 0024).
 """
 
 from __future__ import annotations
@@ -21,7 +25,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, suppress
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -133,6 +137,7 @@ class LiveSessionConfig:
     partials: bool
     frame_ms: int
     principal_id: str = ""
+    persist: bool = False
 
 
 @dataclass
@@ -143,6 +148,7 @@ class LiveSession:
     engine: Transcriber
     runner: BlockingRunner
     engine_slot: Callable[[], AbstractAsyncContextManager[None]]
+    persist_hook: Callable[[dict[str, Any]], Awaitable[str | None]] | None = None
     state: LiveState = LiveState.READY
     events: asyncio.Queue[dict[str, Any]] = field(init=False)
     critical_events: asyncio.Queue[dict[str, Any]] = field(init=False)
@@ -423,25 +429,38 @@ class LiveSession:
             segments = sorted(self._finals, key=lambda item: int(item["segment_id"]))
             text = " ".join(str(item["text"]) for item in segments if item.get("text")).strip()
             result_status = "incomplete" if incomplete else "complete"
-            self._emit(
-                {
-                    "type": "completed",
-                    "session_id": self.session_id,
-                    "text": text,
-                    "segments": segments,
-                    "duration_s": round(self._segmenter.audio_clock_s, 3),
-                    "frames_received": self._frames_received,
-                    "frames_accepted": self._frames_accepted,
-                    "frames_processed": self._frames_processed,
-                    "frames_rejected": self._frames_rejected,
-                    "frames_duplicate": self._frames_duplicate,
-                    "frames_lost": self._frames_lost,
-                    "result_status": result_status,
-                    "complete": not incomplete,
-                    "integrity": integrity,
-                    "metrics": self._metrics_payload(),
-                }
-            )
+            payload: dict[str, Any] = {
+                "type": "completed",
+                "session_id": self.session_id,
+                "text": text,
+                "segments": segments,
+                "duration_s": round(self._segmenter.audio_clock_s, 3),
+                "frames_received": self._frames_received,
+                "frames_accepted": self._frames_accepted,
+                "frames_processed": self._frames_processed,
+                "frames_rejected": self._frames_rejected,
+                "frames_duplicate": self._frames_duplicate,
+                "frames_lost": self._frames_lost,
+                "result_status": result_status,
+                "complete": not incomplete,
+                "integrity": integrity,
+                "metrics": self._metrics_payload(),
+                "config": {
+                    "engine": self.config.engine_id,
+                    "model": self.config.model,
+                    "language": self.config.language,
+                    "partials": self.config.partials,
+                    "frame_ms": self.config.frame_ms,
+                },
+            }
+            if self.config.persist and self.persist_hook is not None:
+                try:
+                    persisted = await self.persist_hook(payload)
+                    payload["persisted_job_id"] = persisted
+                except Exception:
+                    log.exception("live session persistence failed")
+                    payload["persist_error"] = "storage_error"
+            self._emit(payload)
             LIVE_SESSIONS_TOTAL.labels(status=self.state.value).inc()
             self._observe_duration()
             self._cancel_auxiliary()

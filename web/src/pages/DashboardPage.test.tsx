@@ -87,6 +87,8 @@ const job: Job = {
   transcript_mode: "verbatim",
   word_timestamps: true,
   progress: 1,
+  priority: 0,
+  source: "file",
   error_code: null,
   error_message: null,
   audio_duration_s: 120,

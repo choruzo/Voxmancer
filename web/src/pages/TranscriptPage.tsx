@@ -8,6 +8,7 @@ import {
   type Result,
   type Segment,
 } from "../api/client";
+import { AnalysisPanel } from "../components/AnalysisPanel";
 import {
   Button,
   Card,
@@ -42,6 +43,14 @@ const EXPORTS: Array<{ format: ExportFormat; label: string }> = [
   { format: "srt", label: "SRT" },
   { format: "vtt", label: "VTT" },
   { format: "md", label: "MD" },
+  { format: "html", label: "HTML" },
+];
+
+const TEMPLATES = [
+  { value: "", label: "Estándar" },
+  { value: "meeting_minutes", label: "Acta" },
+  { value: "interview", label: "Entrevista" },
+  { value: "diarized_report", label: "Informe HTML" },
 ];
 
 function isExpiredError(error: unknown, code: string): boolean {
@@ -82,6 +91,8 @@ export function TranscriptPage() {
   const [copyStatus, setCopyStatus] = useState("");
   const [exportError, setExportError] = useState<unknown>(null);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
+  const [template, setTemplate] = useState("");
+  const [speakerMap, setSpeakerMap] = useState<Record<number, string>>({});
 
   const [activeSegment, setActiveSegment] = useState<number | null>(null);
   const [activeWord, setActiveWord] = useState<ActiveWord | null>(null);
@@ -131,8 +142,7 @@ export function TranscriptPage() {
     setExportError(null);
     setExporting(null);
     setActiveSegment(null);
-    setActiveWord(null);
-    pendingSeek.current = null;
+    setActiveWord(null);    pendingSeek.current = null;
     replaceAudioUrl(null);
     return () => {
       if (jobRef.current === jobId) jobRef.current = undefined;
@@ -374,7 +384,10 @@ export function TranscriptPage() {
     setExporting(format);
     setExportError(null);
     try {
-      const { blob, filename } = await api.downloadExport(target, format);
+      const { blob, filename } = await api.downloadExport(target, format, {
+        template: template || undefined,
+        speakers: Object.keys(speakerMap).length > 0,
+      });
       if (jobRef.current !== target) return;
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
@@ -649,6 +662,13 @@ export function TranscriptPage() {
           </Card>
         ) : null}
 
+        {job && job.status === "completed" && !job.result_expired ? (
+          <AnalysisPanel
+            jobId={job.id}
+            onSpeakers={setSpeakerMap}
+          />
+        ) : null}
+
         {result ? (
           <Card
             title="Transcripción"
@@ -659,6 +679,17 @@ export function TranscriptPage() {
                   Copiar texto
                 </Button>
                 <div className="row" role="group" aria-label="Exportar transcripción">
+                  <select
+                    aria-label="Plantilla de exportación"
+                    value={template}
+                    onChange={(event) => setTemplate(event.target.value)}
+                  >
+                    {TEMPLATES.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
                   {EXPORTS.map(({ format, label }) => (
                     <Button
                       key={format}
@@ -755,6 +786,15 @@ export function TranscriptPage() {
                       </button>
 
                       <div>
+                        {speakerMap[segment.index] ? (
+                          <span
+                            className="badge"
+                            style={{ marginRight: "0.4rem" }}
+                            title="Etiqueta de clúster; no es una identidad"
+                          >
+                            {speakerMap[segment.index]}
+                          </span>
+                        ) : null}
                         {isEditing ? (
                           <div className="stack-sm">
                             <label

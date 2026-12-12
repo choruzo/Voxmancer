@@ -38,6 +38,8 @@ class LiveConfig(BaseModel):
     language: str | None = Field(default=None, max_length=32)
     partials: bool = False
     frame_ms: int = Field(default=100, ge=20, le=200)
+    # Explicit opt-in: without it nothing about the session is stored (ADR 0024).
+    persist: bool = False
 
     @field_validator("frame_ms")
     @classmethod

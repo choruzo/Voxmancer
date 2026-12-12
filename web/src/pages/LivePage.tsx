@@ -69,6 +69,7 @@ export function LivePage() {
   const [model, setModel] = useState("");
   const [language, setLanguage] = useState("es");
   const [partials, setPartials] = useState(false);
+  const [persist, setPersist] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
@@ -421,6 +422,7 @@ export function LivePage() {
                 model,
                 language: language || undefined,
                 partials,
+                persist,
                 frame_ms: 100,
               },
             }),
@@ -472,6 +474,7 @@ export function LivePage() {
     language,
     model,
     partials,
+    persist,
     refreshDevices,
     source,
     startCapture,
@@ -709,6 +712,16 @@ export function LivePage() {
                 disabled={running}
               />
               Resultados provisionales (experimental; pueden cambiar)
+            </label>
+
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={persist}
+                onChange={(event) => setPersist(event.target.checked)}
+                disabled={running}
+              />
+              Guardar esta sesión al terminar (texto e integridad; nunca el audio)
             </label>
 
             <label className="checkbox">

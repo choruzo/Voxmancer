@@ -12,6 +12,8 @@ from pathlib import Path
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from voxmancer.jobs.priority_queue import MIN_AGING_BONUS
+
 LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
 
 
@@ -45,6 +47,11 @@ class Settings(BaseSettings):
     max_duration_s: float = 4 * 3600
     max_pending_jobs: int = 32
     max_concurrent_jobs: int = 1
+    # Fairness for the ASR scheduler (M6-R24). Accepted priorities are -10..10
+    # and the aging bonus must exceed that span, otherwise new priority-10
+    # jobs can keep a queued priority-(-10) job waiting forever.
+    job_aging_interval_s: float = 60.0
+    job_aging_max_bonus: int = MIN_AGING_BONUS
     # Total engine calls allowed across file jobs and live sessions. 0 means
     # "same as max_concurrent_jobs". The per-engine semaphore is still applied
     # on top of this global budget; see ADR 0018.
@@ -127,6 +134,51 @@ class Settings(BaseSettings):
     # Forwarded headers from any other peer are ignored.
     trusted_proxies: str = ""
 
+    # -- M6 derived analysis -------------------------------------------
+    # Derived jobs (diarization, LLM) have their own lifecycle and budget; see
+    # ADR 0022. They never acquire an ASR engine slot.
+    analysis_concurrency: int = 2
+    analysis_timeout_s: float = 900.0
+    # Admission and fairness (M6.7). ``analysis_max_pending`` bounds queued
+    # derived jobs; ``analysis_max_active`` bounds running ones (0 = the sum of
+    # the per-kind worker counts). A low-priority job gains one effective
+    # priority step per ``analysis_aging_interval_s``. The bonus must exceed the
+    # -10..10 span so it cannot starve (M6-R24); the minimum is enforced below.
+    analysis_max_pending: int = 64
+    analysis_max_active: int = 0
+    analysis_aging_interval_s: float = 60.0
+    analysis_aging_max_bonus: int = MIN_AGING_BONUS
+    diarization_backend: str = "none"
+    diarization_segmentation_model: Path | None = None
+    diarization_embedding_model: Path | None = None
+    diarization_max_speakers: int = 8
+    # The ASR four-hour limit is not automatically safe for a diarizer: PCM is
+    # held in memory and the speaker model adds its own working set.
+    diarization_max_duration_s: float = 3600.0
+    diarization_segmentation_license: str = "see model card"
+    diarization_embedding_license: str = "see model card"
+
+    # OpenAI-compatible chat completions endpoint. Empty disables the feature;
+    # it is never enabled implicitly. Remote endpoints need an explicit opt-in.
+    llm_base_url: str = ""
+    llm_model: str = ""
+    llm_api_key_env: str = "VOXMANCER_LLM_API_KEY"
+    llm_timeout_s: float = 120.0
+    llm_max_context_tokens: int = 8192
+    llm_max_output_tokens: int = 2048
+    llm_temperature: float = 0.0
+    llm_concurrency: int = 1
+    llm_allow_remote: bool = False
+    llm_json_mode: bool = True
+    llm_max_retries: int = 1
+    # Environment proxies are ignored by default (trust_env=False). Setting an
+    # explicit proxy is the only way to route the request through one.
+    llm_proxy_url: str = ""
+
+    # Batches (M6.3); the scheduler orders by priority, then FIFO.
+    batch_max_jobs: int = 500
+    export_max_templates: int = 100
+
     @field_validator(
         "max_upload_bytes",
         "max_multipart_overhead_bytes",
@@ -152,6 +204,14 @@ class Settings(BaseSettings):
         "live_vad_min_silence_ms",
         "live_vad_pre_roll_ms",
         "live_vad_post_roll_ms",
+        "analysis_concurrency",
+        "diarization_max_speakers",
+        "analysis_max_pending",
+        "llm_max_context_tokens",
+        "llm_max_output_tokens",
+        "llm_concurrency",
+        "batch_max_jobs",
+        "export_max_templates",
     )
     @classmethod
     def _positive_int(cls, value: int) -> int:
@@ -159,11 +219,42 @@ class Settings(BaseSettings):
             raise ValueError("must be positive")
         return value
 
+    @field_validator("analysis_max_active")
+    @classmethod
+    def _non_negative_analysis(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("must be zero or positive")
+        return value
+
+    @field_validator("analysis_aging_max_bonus", "job_aging_max_bonus")
+    @classmethod
+    def _aging_bonus_prevents_starvation(cls, value: int) -> int:
+        if value < MIN_AGING_BONUS:
+            raise ValueError(
+                f"must be at least {MIN_AGING_BONUS} so the lowest priority can "
+                "outrank a stream of highest-priority work"
+            )
+        return value
+
     @field_validator("max_concurrent_inference")
     @classmethod
     def _non_negative_inference(cls, value: int) -> int:
         if value < 0:
             raise ValueError("must be zero or positive")
+        return value
+
+    @field_validator("llm_max_retries")
+    @classmethod
+    def _non_negative_retries(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("must be zero or positive")
+        return value
+
+    @field_validator("llm_temperature")
+    @classmethod
+    def _temperature(cls, value: float) -> float:
+        if not 0.0 <= value <= 2.0:
+            raise ValueError("llm_temperature must be between 0 and 2")
         return value
 
     @field_validator(
@@ -183,6 +274,11 @@ class Settings(BaseSettings):
         "live_vad_noise_floor",
         "live_vad_noise_ratio",
         "live_silero_threshold",
+        "analysis_timeout_s",
+        "llm_timeout_s",
+        "diarization_max_duration_s",
+        "analysis_aging_interval_s",
+        "job_aging_interval_s",
     )
     @classmethod
     def _positive_float(cls, value: float) -> float:
@@ -202,6 +298,13 @@ class Settings(BaseSettings):
     def _vad_kind(cls, value: str) -> str:
         if value not in {"energy", "silero"}:
             raise ValueError("live_vad must be 'energy' or 'silero'")
+        return value
+
+    @field_validator("diarization_backend")
+    @classmethod
+    def _diarization_kind(cls, value: str) -> str:
+        if value not in {"none", "sherpa-onnx", "sherpa", "fake"}:
+            raise ValueError("diarization_backend must be 'none', 'sherpa-onnx' or 'fake'")
         return value
 
     @model_validator(mode="after")
@@ -241,6 +344,21 @@ class Settings(BaseSettings):
     def inference_concurrency_limit(self) -> int:
         """Effective global engine-call budget (0 delegates to max jobs)."""
         return max(1, self.max_concurrent_inference or self.max_concurrent_jobs)
+
+    @property
+    def llm_enabled(self) -> bool:
+        """An LLM endpoint is only used when explicitly configured."""
+        return bool(self.llm_base_url.strip() and self.llm_model.strip())
+
+    @property
+    def diarization_enabled(self) -> bool:
+        if self.diarization_backend == "fake":
+            return True
+        return (
+            self.diarization_backend in {"sherpa", "sherpa-onnx"}
+            and self.diarization_segmentation_model is not None
+            and self.diarization_embedding_model is not None
+        )
 
     @property
     def database_url(self) -> str:

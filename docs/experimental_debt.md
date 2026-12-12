@@ -15,6 +15,12 @@ lista no se considera resuelta sin su criterio de aceptación y su evidencia.
 | D-03 | Evaluar Cohere Transcribe 2.0 (2B) | M4 / Fase B | Afirmaciones sobre 2B |
 | D-04 | ROCm, Vulkan e Intel Arc | Fase B / M4 | Afirmaciones sobre GPU |
 | D-05 | Medición de energía | M4 | Afirmaciones de eficiencia energética |
+| D-06 | Validación sostenida de Voxmancer Live | M5 (cerrada con excepción) | Afirmaciones de integridad live |
+| D-07 | Arquitectura de doble modelo (Nano + 2B) | M7 | Afirmaciones sobre doble modelo |
+| D-08 | Utilización del presupuesto global con varios motores | M7 | Afirmaciones de eficiencia del scheduler |
+| D-09 | Calidad de diarización | M6 | Afirmaciones sobre hablantes |
+| D-10 | Evaluación de resúmenes y actas | M6 | Afirmaciones sobre calidad del LLM |
+| D-11 | Solapamiento y deduplicación de cortes live | M6 | Afirmaciones sobre continuidad del texto |
 
 ## D-01 — Muestra de evaluación e intervalos de confianza
 
@@ -109,12 +115,12 @@ registrado como tal. Faltan GPU (M4-B) y la validación humana del set natural.
 
 ## D-06 — Validación sostenida de Voxmancer Live
 
-**Estado:** ejecutada con excepción. La sesión real de micrófono fue completa para el
-audio enviado (60/60, pausa intencionada de 336,2 s) y el replay continuo de 10 min
-con Nano Q4_K se ejecutó, pero tuvo 8 segmentos vacíos de 99 y es
-`completed_incomplete`. Hay comparación con archivo completo, final-only/partial+final
-y carga mixta; no hay WER/CER con referencia humana. La excepción se mantiene en la
-matriz de M5.
+**Estado:** cerrada con excepción aceptada por el propietario (2026-12-11). La
+sesión real de micrófono fue completa para el audio enviado (60/60, pausa
+intencionada de 336,2 s) y el replay continuo de 10 min con Nano Q4_K se ejecutó,
+pero tuvo 8 segmentos vacíos de 99 y es `completed_incomplete`. La excepción es
+explícita (M5-AC11) y no se oculta: el sistema emite `segment_dropped`/`integrity`.
+Siguen sin medirse WER/CER humano, RAM/CPU por sesión y la matriz Nano/2B (D-07).
 
 **Criterio de aceptación:**
 
@@ -161,6 +167,97 @@ motor libre podría quedar ocioso.
 
 **Hito:** M7. No bloquea M5; el comportamiento actual es correcto, solo posiblemente
 subóptimo.
+
+## D-09 — Calidad de diarización
+
+**Estado:** abierta. El adaptador `sherpa-onnx` es opcional. M6.7 midió DER/JER en
+conversaciones sintéticas hechas con voz natural CC0 (1–5 voces, sin solapamiento):
+con número exacto el DER fue 0–10 % y la detección automática subdetectó hablantes
+en 3+ voces. No hay aún reuniones reales consentidas ni habla solapada, así que
+cualquier afirmación sobre «quién habla» en conversación espontánea sigue
+bloqueada.
+
+**Criterio de aceptación:**
+
+- Conjunto sintético con solapamiento, pausas y ruido, con referencia conocida.
+- Conjunto real consentido (reuniones propias) con etiquetas humanas.
+- DER, confusión de hablantes y tasa de turnos sin hablante; caso peor incluido.
+- Backend, versión y modelos registrados; nada de nombres ni embeddings biométricos.
+- Herramienta: `tools/bench/m6_diarization_eval.py` (ver `docs/benchmarks/m6.md`).
+- Si la calidad no es suficiente, se declara y se mantiene como experimental.
+
+**Hito:** M6. No bloquea el contrato ni el pipeline; sí cualquier afirmación de
+calidad.
+
+## D-10 — Evaluación de resúmenes y actas
+
+**Estado:** abierta. M6.7 validó el pipeline con Qwen3-1.7B y llama.cpp: esquema,
+citas, Map/Reduce, detección de inyección y eliminación de fechas/responsables no
+verificados funcionan; la cobertura de decisiones fue 1/4 en la reunión corta y 0
+decisiones útiles en la larga. No hay revisión humana de reuniones propias.
+
+**Criterio de aceptación:**
+
+- Referencias humanas de reuniones propias consentidas (decisiones, tareas,
+  responsables y fechas).
+- Métricas de §9 de `m6_plan.md`: fidelidad, cobertura, responsables, fechas,
+  omisiones, afirmaciones no sustentadas y trazabilidad.
+- Resultados automáticos y revisión humana separados; ningún LLM como juez único.
+- Herramienta: `tools/bench/m6_summary_eval.py` (ver `docs/benchmarks/m6.md`).
+- Informe con el caso peor y con los fallos observados, no solo medias.
+
+**Hito:** M6. No bloquea la implementación; sí cualquier afirmación de calidad.
+
+## D-11 — Solapamiento y deduplicación de cortes live
+
+**Estado:** abierta. El segmentador de M5 cierra a 25 s sin solapamiento; puede
+partir una palabra. M6 evalúa 100–200 ms de solapamiento con deduplicación antes de
+persistir o diarizar.
+
+**Criterio de aceptación:**
+
+- Medir la frecuencia de palabras partidas en el replay de 10 min.
+- Comparar sin solapamiento y con solapamiento + dedup, sin duplicar texto.
+- Demostrar que no se pierde audio ni se duplican timestamps.
+
+**Hito:** M6. Experimental; no bloquea el cierre de M5 ni la persistencia opt-in.
+
+## D-12 — Cancelación efectiva de diarización
+
+**Estado:** resuelta en M6.8 (pendiente de revisión del propietario). El backend
+`sherpa-onnx` se ejecuta en un proceso hijo controlado por Voxmancer: PID
+registrado, timeout, `SIGTERM` al grupo y escalado a `SIGKILL`, espera efectiva a
+la salida antes de liberar el presupuesto y directorio temporal propio. Un
+resultado solo se lee si el hijo terminó con éxito y el JSON pasó la validación;
+un proceso cancelado no deja resultado parcial.
+
+**Evidencia:**
+`tests/unit/test_diarization_process.py` cubre éxito, cancelación, timeout,
+resultado parcial, caída, JSON inválido, recuperación posterior y la espera del
+manager. La prueba de integración ejecuta sherpa-onnx real: un análisis correcto
+y un timeout que elimina el proceso hijo; en ambos casos no quedan PIDs activos
+ni directorios temporales.
+
+**Comportamiento declarado:** la cancelación es terminación del proceso, no una
+interrupción cooperativa del algoritmo. El coste de arranque del hijo se paga en
+cada trabajo; no se declara streaming ni cancelación instantánea.
+
+**Hito:** M6/M7.
+
+## D-13 — Falsos positivos de la heurística de inyección
+
+**Estado:** abierta. M6.7 descarta afirmaciones cuya única cita es una instrucción
+dirigida al modelo. Es una heurística conservadora; faltan medidas de falsos
+positivos/negativos con transcripciones reales.
+
+**Criterio de aceptación:**
+
+- Corpus con instrucciones legítimas (manuales, prompts citados) y maliciosas.
+- Precisión/recall de la detección y revisión humana de los descartes.
+- Mantener la revisión humana como requisito; no presentar la heurística como
+  garantía.
+
+**Hito:** M6/M7. Experimental.
 
 ## Revisión
 

@@ -26,17 +26,24 @@ from fastapi import (
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from voxmancer import __version__
+from voxmancer.analysis.manager import AnalysisManager
+from voxmancer.analysis.models import SpeakerTurn, assign_speakers
+from voxmancer.api.analysis import register_analysis_routes
 from voxmancer.api.audio_access import (
     AudioFileResponse,
     AudioLeaseRegistry,
     redact_token_query,
 )
+from voxmancer.api.batches import register_batch_routes
 from voxmancer.api.body_limit import BodyLimitMiddleware
 from voxmancer.api.deps import (
+    ADMIN,
+    READ,
+    WRITE,
     Principal,
     authenticate_audio,
     get_auth_limiter,
@@ -44,7 +51,6 @@ from voxmancer.api.deps import (
     get_registry,
     get_session,
     get_settings,
-    require_scope,
 )
 from voxmancer.api.errors import APIError, install_error_handlers
 from voxmancer.api.live_ws import live_websocket
@@ -69,8 +75,18 @@ from voxmancer.api.schemas import (
     StatsOut,
     WordOut,
 )
+from voxmancer.api.search_api import register_search_routes
+from voxmancer.api.templates_api import register_template_routes
 from voxmancer.db import create_engine, create_sessionmaker, init_db, require_schema
 from voxmancer.engines.registry import EngineNotFound, EngineRegistry, build_registry
+from voxmancer.export.templates import (
+    BUILTIN_TEMPLATES,
+    ExportContext,
+    TemplateDefinition,
+)
+from voxmancer.export.templates import (
+    render as render_template,
+)
 from voxmancer.export.writers import to_json, to_markdown, to_srt, to_txt, to_vtt
 from voxmancer.gpu import GpuSnapshot, GpuUnavailable
 from voxmancer.instance_lock import InstanceLock
@@ -78,6 +94,7 @@ from voxmancer.jobs.aggregates import aggregate_snapshot, reconcile_all
 from voxmancer.jobs.manager import JobManager
 from voxmancer.jobs.state import ACTIVE_STATUSES, InvalidTransition, JobStatus
 from voxmancer.live.manager import LiveSessionManager, make_ticket_store
+from voxmancer.live.persist import LivePersister
 from voxmancer.live.protocol import PROTOCOL_NAME, PROTOCOL_VERSION
 from voxmancer.live.tickets import TicketError
 from voxmancer.memory_probe import MemoryProbe, start_tracemalloc_if_requested
@@ -90,7 +107,15 @@ from voxmancer.models import (
     Word,
     WordTimestampsInfo,
 )
-from voxmancer.models_db import ApiKey, Artifact, AudioAsset, Job, JobStatEvent
+from voxmancer.models_db import (
+    AnalysisJob,
+    ApiKey,
+    Artifact,
+    AudioAsset,
+    ExportTemplate,
+    Job,
+    JobStatEvent,
+)
 from voxmancer.models_db import Segment as DbSegment
 from voxmancer.models_db import Word as DbWord
 from voxmancer.observability import (
@@ -100,15 +125,12 @@ from voxmancer.observability import (
     unavailable_snapshot,
 )
 from voxmancer.retention import cleanup_orphans, run_sweeper
+from voxmancer.search import ensure_index
 from voxmancer.security import generate_key, hash_key, parse_scopes
 from voxmancer.settings import Settings
 from voxmancer.storage import PayloadTooLarge, StoredUpload, store_upload
 
 log = logging.getLogger(__name__)
-
-WRITE = require_scope("write")
-READ = require_scope("read")
-ADMIN = require_scope("admin")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -143,8 +165,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.audio_leases = AudioLeaseRegistry()
         app.state.live_tickets = make_ticket_store(cfg)
         app.state.live_manager = LiveSessionManager(
-            cfg, registry, manager, manager, app.state.live_tickets
+            cfg,
+            registry,
+            manager,
+            manager,
+            app.state.live_tickets,
+            persister=LivePersister(sessionmaker),
         )
+        app.state.analysis_manager = AnalysisManager(
+            cfg, sessionmaker, blocking_runner=manager.run_blocking
+        )
+        async with sessionmaker() as session:
+            app.state.search_mode = await ensure_index(session)
 
         if cfg.auth_is_required:
             async with sessionmaker() as session:
@@ -163,6 +195,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await reconcile_all(session)
         await manager.start()
         await app.state.live_manager.start()
+        await app.state.analysis_manager.start()
         sweeper = asyncio.create_task(
             run_sweeper(sessionmaker, cfg, app.state.audio_leases),
             name="retention-sweeper",
@@ -191,6 +224,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if probe is not None:
                 await probe.stop()
             await app.state.live_manager.stop()
+            await app.state.analysis_manager.stop()
             sweeper.cancel()
             await asyncio.gather(sweeper, return_exceptions=True)
             await manager.stop()
@@ -210,6 +244,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     install_error_handlers(app)
     _register_routes(app)
+    register_analysis_routes(app)
+    register_batch_routes(app)
+    register_search_routes(app)
+    register_template_routes(app)
     _mount_frontend(app, app.state.settings.web_dir)
     return app
 
@@ -384,6 +422,7 @@ def _register_routes(app: FastAPI) -> None:
         language: Annotated[str | None, Form()] = None,
         transcript_mode: Annotated[str, Form()] = "verbatim",
         word_timestamps: Annotated[bool, Form()] = True,
+        priority: Annotated[int, Form(ge=-10, le=10)] = 0,
         session: AsyncSession = Depends(get_session),
         settings: Settings = Depends(get_settings),
         registry: EngineRegistry = Depends(get_registry),
@@ -403,13 +442,14 @@ def _register_routes(app: FastAPI) -> None:
                 language=language,
                 transcript_mode=transcript_mode,
                 word_timestamps=word_timestamps,
+                priority=priority,
             )
             try:
                 await session.commit()
             except Exception:
                 upload_path.unlink(missing_ok=True)
                 raise
-        await manager.enqueue(job.id)
+        await manager.enqueue(job.id, priority)
         return JobCreated(id=job.id, status=job.status)
 
     @app.get("/api/v1/jobs", response_model=JobList)
@@ -477,6 +517,14 @@ def _register_routes(app: FastAPI) -> None:
                 raise APIError(422, "unknown_segment", f"segment {edit.index} does not exist")
             row.text_edited = None if edit.text == row.text_raw else edit.text
             seen.add(edit.index)
+        if payload.segments:
+            # Historical derived results are not overwritten; they are marked
+            # stale so the UI can ask for a fresh analysis of the edited text.
+            await session.execute(
+                update(AnalysisJob)
+                .where(AnalysisJob.job_id == job_id, AnalysisJob.status == "succeeded")
+                .values(stale=True)
+            )
         await session.commit()
         return await _result_out(session, job)
 
@@ -559,7 +607,19 @@ def _register_routes(app: FastAPI) -> None:
         job = await _get_job(session, job_id)
         if JobStatus(job.status) in ACTIVE_STATUSES:
             raise APIError(409, "job_active", "cannot delete an active job")
-        audio = await session.get(AudioAsset, job.audio_id)
+        active_analysis = await session.scalar(
+            select(AnalysisJob.id).where(
+                AnalysisJob.job_id == job_id,
+                AnalysisJob.status.in_(["queued", "running"]),
+            )
+        )
+        if active_analysis is not None:
+            raise APIError(
+                409,
+                "job_analysis_active",
+                "cancel the running analyses before deleting this job",
+            )
+        audio = await session.get(AudioAsset, job.audio_id) if job.audio_id else None
         leases: AudioLeaseRegistry = request.app.state.audio_leases
         if audio is not None and audio.path and leases.is_active(audio.path):
             raise APIError(409, "audio_in_use", "the audio is being played back")
@@ -589,6 +649,11 @@ def _register_routes(app: FastAPI) -> None:
     async def export_job(
         job_id: str,
         fmt: str,
+        template: Annotated[str | None, Query(max_length=64)] = None,
+        speakers: bool = Query(default=False),
+        start: float | None = Query(default=None, ge=0),
+        end: float | None = Query(default=None, ge=0),
+        indices: str | None = Query(default=None, max_length=4000),
         session: AsyncSession = Depends(get_session),
         _: Principal = Depends(READ),
     ) -> Response:
@@ -598,6 +663,27 @@ def _register_routes(app: FastAPI) -> None:
         if job.result_expired:
             raise APIError(410, "result_expired", "the transcript has expired")
         result = await _build_result(session, job)
+        result = _select_result(result, start, end, indices)
+        definition = await _resolve_template(session, template)
+        if definition is not None or fmt == "html":
+            if definition is None:
+                definition = TemplateDefinition.validate_definition(BUILTIN_TEMPLATES["default"])
+                definition = definition.model_copy(update={"format": "html"})
+            context = await _build_export_context(session, job, result)
+            content = render_template(definition, context)
+            media = {
+                "html": "text/html; charset=utf-8",
+                "md": "text/markdown; charset=utf-8",
+                "txt": "text/plain; charset=utf-8",
+            }[definition.format]
+            return Response(
+                content,
+                media_type=media,
+                headers={
+                    "Content-Disposition": (f'attachment; filename="{job.id}.{definition.format}"')
+                },
+            )
+
         writers = {
             "txt": (to_txt, "text/plain; charset=utf-8", "txt"),
             "json": (to_json, "application/json", "json"),
@@ -607,6 +693,9 @@ def _register_routes(app: FastAPI) -> None:
         }
         if fmt not in writers:
             raise APIError(422, "unsupported_format", f"unknown export format '{fmt}'")
+        if speakers and fmt in {"srt", "vtt"}:
+            context = await _build_export_context(session, job, result)
+            result = _with_speaker_prefix(result, context.speaker_by_segment)
         writer, media_type, extension = writers[fmt]
         return Response(
             writer(result),
@@ -631,6 +720,10 @@ def _register_routes(app: FastAPI) -> None:
             "engines": registry.ids(),
             "queue_depth": manager.queue.qsize(),
             "live": request.app.state.live_manager.summary(),
+            "analysis": await request.app.state.analysis_manager.summary(),
+            "llm": request.app.state.analysis_manager.llm_info(),
+            "diarization": request.app.state.analysis_manager.diarization_info(),
+            "search": {"mode": getattr(request.app.state, "search_mode", "like")},
             "resources": _resources_payload(snapshot),
             "metrics": {
                 "prometheus": "/metrics",
@@ -995,6 +1088,8 @@ async def _get_job(session: AsyncSession, job_id: str) -> Job:
 
 
 async def _available_audio(session: AsyncSession, job: Job) -> tuple[AudioAsset, str]:
+    if job.audio_id is None:
+        raise APIError(410, "audio_expired", "the audio is no longer available")
     audio = await session.get(AudioAsset, job.audio_id)
     if audio is None or not audio.path:
         raise APIError(410, "audio_expired", "the audio is no longer available")
@@ -1058,6 +1153,13 @@ def _utc_opt(value: datetime | None) -> datetime | None:
 
 
 def _job_out(job: Job) -> JobOut:
+    integrity: dict[str, Any] | None = None
+    if job.integrity_json:
+        try:
+            parsed = json.loads(job.integrity_json)
+            integrity = parsed if isinstance(parsed, dict) else None
+        except ValueError:
+            integrity = None
     return JobOut(
         id=job.id,
         status=job.status,
@@ -1067,6 +1169,10 @@ def _job_out(job: Job) -> JobOut:
         transcript_mode=job.transcript_mode,
         word_timestamps=job.word_timestamps,
         progress=job.progress,
+        priority=job.priority,
+        source=job.source,
+        batch_id=job.batch_id,
+        integrity=integrity,
         engine_version=job.engine_version,
         device=job.device,
         language_detected=job.language_detected,
@@ -1119,6 +1225,7 @@ async def _create_job(
     language: str | None,
     transcript_mode: str,
     word_timestamps: bool,
+    priority: int = 0,
 ) -> tuple[Job, Path]:
     engine, resolved_model = _resolve_engine(registry, engine_id, model, language)
     if transcript_mode not in engine.capabilities.transcript_modes:
@@ -1175,6 +1282,7 @@ async def _create_job(
         language=language,
         transcript_mode=transcript_mode,
         word_timestamps=word_timestamps,
+        priority=priority,
     )
     session.add(audio)
     session.add(job)
@@ -1250,6 +1358,195 @@ def _validate_openai_params(
         )
 
 
+async def _resolve_template(session: AsyncSession, name: str | None) -> TemplateDefinition | None:
+    if name is None:
+        return None
+    payload = BUILTIN_TEMPLATES.get(name)
+    if payload is not None:
+        return TemplateDefinition.validate_definition(payload)
+    row = await session.scalar(select(ExportTemplate).where(ExportTemplate.name == name))
+    if row is None:
+        raise APIError(404, "template_not_found", f"template '{name}' not found")
+    try:
+        return TemplateDefinition.validate_definition(json.loads(row.definition_json))
+    except ValueError as exc:
+        raise APIError(422, "template_invalid", "the stored template is invalid") from exc
+
+
+def _select_result(
+    result: TranscriptionResult,
+    start: float | None,
+    end: float | None,
+    indices: str | None,
+) -> TranscriptionResult:
+    selected = result.segments
+    if indices:
+        try:
+            wanted = {int(part) for part in indices.split(",") if part.strip()}
+        except ValueError as exc:
+            raise APIError(
+                422, "invalid_selection", "indices must be a comma list of integers"
+            ) from exc
+        selected = [segment for segment in selected if segment.index in wanted]
+    if start is not None:
+        selected = [segment for segment in selected if segment.end > start]
+    if end is not None:
+        selected = [segment for segment in selected if segment.start < end]
+    return TranscriptionResult(
+        text=" ".join(segment.text for segment in selected).strip(),
+        language_requested=result.language_requested,
+        duration_s=result.duration_s,
+        segments=selected,
+        engine=result.engine,
+        word_timestamps=result.word_timestamps,
+        language_detected=result.language_detected,
+        warnings=result.warnings,
+        schema_version=result.schema_version,
+    )
+
+
+def _with_speaker_prefix(
+    result: TranscriptionResult, speaker_by_segment: dict[int, str]
+) -> TranscriptionResult:
+    segments = [
+        Segment(
+            index=segment.index,
+            start=segment.start,
+            end=segment.end,
+            text=(
+                f"[{speaker_by_segment[segment.index]}] {segment.text}"
+                if speaker_by_segment.get(segment.index)
+                else segment.text
+            ),
+            words=segment.words,
+            edited=segment.edited,
+            original=segment.original,
+        )
+        for segment in result.segments
+    ]
+    return TranscriptionResult(
+        text=" ".join(segment.text for segment in segments).strip(),
+        language_requested=result.language_requested,
+        duration_s=result.duration_s,
+        segments=segments,
+        engine=result.engine,
+        word_timestamps=result.word_timestamps,
+        language_detected=result.language_detected,
+        warnings=result.warnings,
+        schema_version=result.schema_version,
+    )
+
+
+async def _build_export_context(
+    session: AsyncSession, job: Job, result: TranscriptionResult
+) -> ExportContext:
+    diarization = await _diarization_payload(session, job.id)
+    speaker_by_segment: dict[int, str] = {}
+    if diarization:
+        turns = [
+            SpeakerTurn(
+                start=float(turn["start"]),
+                end=float(turn["end"]),
+                speaker=str(turn["speaker"]),
+            )
+            for turn in diarization.get("turns", [])
+        ]
+        speaker_by_segment = {
+            index: speaker
+            for index, speaker in assign_speakers(
+                [(segment.index, segment.start, segment.end) for segment in result.segments],
+                turns,
+            ).items()
+            if speaker
+        }
+    analyses = await _analysis_payloads(session, job.id)
+    integrity = None
+    if job.integrity_json:
+        try:
+            parsed = json.loads(job.integrity_json)
+            integrity = parsed if isinstance(parsed, dict) else None
+        except ValueError:
+            integrity = None
+    complete = True
+    if integrity is not None:
+        complete = bool(integrity.get("complete", True))
+    return ExportContext(
+        job_id=job.id,
+        source=job.source,
+        engine=job.engine_id,
+        model=job.model_id,
+        device=job.device,
+        language=job.language_detected or job.language,
+        duration_s=job.audio_duration_s,
+        created_at=job.created_at.isoformat() if job.created_at else None,
+        finished_at=job.finished_at.isoformat() if job.finished_at else None,
+        complete=complete,
+        integrity=integrity,
+        segments=result.segments,
+        speaker_by_segment=speaker_by_segment,
+        diarization=diarization,
+        analyses=analyses,
+    )
+
+
+async def _diarization_payload(session: AsyncSession, job_id: str) -> dict[str, Any] | None:
+    row = await session.scalar(
+        select(AnalysisJob)
+        .where(
+            AnalysisJob.job_id == job_id,
+            AnalysisJob.kind == "diarization",
+            AnalysisJob.status == "succeeded",
+        )
+        .order_by(AnalysisJob.finished_at.desc())
+        .limit(1)
+    )
+    if row is None:
+        return None
+    artifact = await session.scalar(
+        select(Artifact)
+        .where(Artifact.job_id == job_id, Artifact.kind == "diarization")
+        .order_by(Artifact.created_at.desc())
+        .limit(1)
+    )
+    if artifact is None:
+        return None
+    try:
+        with open(artifact.path, encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+async def _analysis_payloads(session: AsyncSession, job_id: str) -> list[dict[str, Any]]:
+    rows = await session.scalars(
+        select(AnalysisJob)
+        .where(AnalysisJob.job_id == job_id, AnalysisJob.status == "succeeded")
+        .order_by(AnalysisJob.finished_at)
+    )
+    payloads: list[dict[str, Any]] = []
+    for row in rows:
+        if not row.result_json:
+            continue
+        try:
+            payload = json.loads(row.result_json)
+        except ValueError:
+            continue
+        if not isinstance(payload, dict):
+            continue
+        payloads.append(
+            {
+                "id": row.id,
+                "kind": row.kind,
+                "profile": row.profile,
+                "result": payload.get("result"),
+                "provenance": payload.get("provenance"),
+                "warnings": payload.get("warnings") or [],
+            }
+        )
+    return payloads
+
+
 async def _build_result(session: AsyncSession, job: Job) -> TranscriptionResult:
     rows = await session.scalars(
         select(DbSegment).where(DbSegment.job_id == job.id).order_by(DbSegment.idx)
@@ -1272,7 +1569,7 @@ async def _build_result(session: AsyncSession, job: Job) -> TranscriptionResult:
                 original=row.text_raw if row.text_edited is not None else None,
             )
         )
-    audio = await session.get(AudioAsset, job.audio_id)
+    audio = await session.get(AudioAsset, job.audio_id) if job.audio_id else None
     return TranscriptionResult(
         text=" ".join(segment.text for segment in segments).strip(),
         language_requested=job.language or "auto",
@@ -1362,7 +1659,6 @@ def _unlink(path: str) -> bool:
         return False
 
 
-def _expires(seconds: int) -> datetime | None:
-    if seconds <= 0:
-        return None
-    return datetime.fromtimestamp(datetime.now(UTC).timestamp() + seconds, tz=UTC)
+def _expires(seconds: int) -> datetime:
+    # TTL=0 means "expire now"; active work is protected by the sweeper.
+    return datetime.fromtimestamp(datetime.now(UTC).timestamp() + max(0, seconds), tz=UTC)

@@ -113,6 +113,23 @@ ejecución en Kubernetes, aplicación móvil nativa.
 Nota: Cohere Transcribe 2.0 **no tiene streaming nativo**. Cualquier modo "directo"
 será segmentado (VAD + re-decodificación) y así debe presentarse en la UI y en la API.
 
+### 2.9. Funcionalidades avanzadas (M6)
+
+| ID | Prioridad | Requisito | Aceptación |
+|---|---|---|---|
+| FR-80 | S | Diarización local opcional como post-proceso del audio completo; CPU-capable y sin GPU obligatoria. | Con el extra instalado y modelos locales, un job produce turnos; sin extra, `diarization_unavailable` (nunca hablantes inventados). |
+| FR-81 | M | Las etiquetas de hablante son clústeres (`S1..Sn`), no identidades; el texto original y los timestamps del ASR no se modifican. | El resultado conserva `text_raw` y tiempos; un test comprueba que diarizar no cambia el texto; no hay nombres ni embeddings persistidos. |
+| FR-82 | M | Análisis LLM mediante API compatible con OpenAI, con endpoint, modelo, autenticación, timeout y límites de contexto configurables; sin proveedor obligatorio. | Un servidor falso compatible con `/chat/completions` produce un resultado validado; LiteLLM/llama.cpp/vLLM son intercambiables por configuración. |
+| FR-83 | M | Los trabajos LLM tienen ciclo de vida, presupuesto de concurrencia y cancelación propios; no ocupan un slot ASR mientras esperan. | Un LLM lento no retrasa un job ASR concurrente; cancelar el derivado no altera el job de origen. |
+| FR-84 | S | Transcripciones que exceden el contexto se segmentan semánticamente y se consolidan jerárquicamente. | Una transcripción mayor que el presupuesto genera varios bloques y un resultado consolidado con citas válidas. |
+| FR-85 | M | Los resultados estructurados se validan por esquema; las citas deben existir; responsables y fechas no se inventan. | Respuestas malformadas o con citas inexistentes fallan o se descartan con aviso; `owner`/`due_date` son `null` si no constan. |
+| FR-86 | S | Lotes de jobs con prioridad, progreso agregado y cancelación; FIFO dentro de la misma prioridad. | Con prioridades 10 y 0, el 10 empieza antes; dentro de la misma prioridad se respeta el orden; cancelar el lote solo afecta a no terminales. |
+| FR-87 | S | Persistencia explícita opt-in de una sesión Live finalizada, conservando texto, timestamps, integridad, segmentos perdidos, configuración y modelo. | Sin `persist=true` no se crea nada; con él, el job materializado conserva todos los campos y marca `completed_incomplete` cuando aplica. |
+| FR-88 | S | Búsqueda en el historial con FTS5, filtros, ranking y snippets, excluyendo jobs borrados; degradación declarada si FTS5 no existe. | La búsqueda encuentra un término y un acento; una edición actualiza el índice; sin FTS5, `/api/v1/system` declara `like`. |
+| FR-89 | S | Plantillas declarativas y exportaciones avanzadas con hablantes, resumen, decisiones, tareas y trazabilidad; HTML escapado. | Una plantilla `meeting_minutes` exporta MD/HTML con citas; una sección inválida se rechaza; el HTML escapa `<script>`. |
+| FR-90 | M | Los datos derivados (diarización, resúmenes, actas, índices) tienen la misma retención, autenticación, borrado y limpieza que el resto. | Borrar el job elimina derivados y artefactos; el TTL de artefactos los borra; los endpoints exigen scope. |
+| FR-91 | S | La evaluación de resúmenes usa criterios verificables (fidelidad, cobertura, responsables, fechas, omisiones, sustento, trazabilidad) y separa automático de humano. | Informe con referencias humanas; ninguna conclusión se basa solo en la opinión de otro LLM. |
+
 ## 3. Requisitos no funcionales
 
 | ID | Prioridad | Requisito | Aceptación |
@@ -133,6 +150,10 @@ será segmentado (VAD + re-decodificación) y así debe presentarse en la UI y e
 | NFR-14 | S | Dependencias con licencias compatibles con Apache-2.0 y uso comercial. | Inventario de licencias generado en CI; ninguna GPL/AGPL en el runtime del backend sin aprobación. |
 | NFR-15 | C | Empaquetado reproducible (lockfile, imagen fijada por digest) para M7. | Build desde cero con los mismos digests produce el mismo comportamiento. |
 | NFR-16 | C | Accesibilidad de la API: errores con código estable y mensaje accionable. | Cada error documentado tiene test y aparece en OpenAPI. |
+| NFR-17 | M | Privacidad de datos derivados: resúmenes, actas, índices y diarización heredan retención, auth, borrado y limpieza. | Tests de cascada, TTL y scopes; ningún derivado sobrevive al borrado del job. |
+| NFR-18 | M | Sin salida de red para el LLM salvo autorización explícita; loopback por defecto y clave solo por entorno. | Sin `LLM_ALLOW_REMOTE`, una URL remota se rechaza antes de enviar texto; la clave no aparece en BD, logs ni artefactos. |
+| NFR-19 | M | Diarización CPU-capable sin GPU ni PyTorch en el runtime base. | La suite y un job de diarización de contrato pasan en CPU sin CUDA; el backend pesado es opcional. |
+| NFR-20 | S | Los resultados derivados no se presentan como verdad ni como medición; toda cifra tiene fuente y método. | Revisión de docs y UI: los derivados se etiquetan, las cifras sin medir son `null` o no se publican. |
 
 > **Nota de hardware:** NFR-07, NFR-08 y NFR-09 se refieren al host objetivo (9900X,
 > 32 GB, R9700). La R9700 es hardware futuro. M1 se ejecuta en un host distinto (11 GiB,
@@ -171,5 +192,5 @@ Regla: **no** se usa tokens/s como métrica principal de transcripción.
 | M3 | FR-01, FR-31, FR-40..FR-41, FR-62, NFR-11, NFR-12 |
 | M4 | NFR-05, NFR-08..NFR-10, benchmark completo |
 | M5 | FR-70..FR-73 |
-| M6 | diarización, lotes, LLM local |
+| M6 | FR-80..FR-91, NFR-17..NFR-20 |
 | M7 | NFR-15, distribución |
