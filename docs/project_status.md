@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-12
-**Hito actual:** M6 — Funcionalidades avanzadas (M6.0–M6.7 implementados; revisión del propietario pendiente, sin merge). M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
+**Hito actual:** M6 — Funcionalidades avanzadas (M6.0–M6.8 implementados en `feat/m6-7-hardening-review`; revisión del propietario pendiente, sin merge). M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
@@ -264,8 +264,9 @@ llaman transcripción incremental segmentada.
 
 ## 7.4. M6 — Funcionalidades avanzadas (implementado, pendiente de revisión)
 
-**Estado:** autorizado el 2026-12-11; rama `feat/m6-advanced-features` desde `main`
-(`1d33c2ca794463e74db32b55701a1998d47baa0f`). Plan: [m6_plan.md](m6_plan.md);
+**Estado:** autorizado el 2026-12-11; rama de revisión
+`feat/m6-7-hardening-review` (base `f460762`, commits de M6.7 y M6.8) desde
+`main` (`1d33c2ca794463e74db32b55701a1998d47baa0f`). Plan: [m6_plan.md](m6_plan.md);
 revisión y evidencias: [m6_review.md](m6_review.md); decisiones: ADR 0020–0026.
 
 | Tarea | Estado | Evidencia / criterio |
@@ -377,3 +378,4 @@ cancelación de `sherpa-onnx` no se declara efectiva.
 | 2026-12-12 | **M6.8 / M6-R23:** diarización aislada en proceso hijo con PID registrado, timeout, `SIGTERM`→`SIGKILL`, espera a la salida, liberación del presupuesto solo al terminar, temporales en directorio propio y JSON validado. Pruebas deterministas de cancelación/timeout/parcial/caída/recuperación y prueba real con sherpa-onnx. D-12 resuelta en ingeniería; D-09/D-10/D-13 siguen abiertas. |
 | 2026-12-12 | **M6.8 / M6-R24:** el bonus de aging pasa a un mínimo de 21 (> rango -10..10) en las colas de análisis y ASR; el scheduler ASR usa `AgingPriorityQueue`. Configuraciones que no garantizan la salida de la prioridad mínima se rechazan al arrancar. Prueba determinista con reloj simulado y prioridad máxima llegando en cada paso. |
 | 2026-12-12 | **M6.8 / M6-R25:** la limpieza de huérfanos elimina temporales `.{32 hex}.{32 hex}.tmp` de la escritura atómica de derivados. El patrón es exacto (no borra archivos arbitrarios), el barrido respeta la gracia de mtime y el arranque recupera la interrupción entre escritura y `os.replace`. |
+| 2026-12-12 | **Validación final M6.8:** 587 backend passed / 10 skipped, 63 web, Playwright 10+2, `ruff check`, `ruff format --check` (169 archivos), `mypy` (69 archivos), `uv lock --check`, `alembic check` y `PRAGMA integrity_check` correctos. D-12 resuelta en ingeniería; D-09/D-10/D-13 abiertas; sin merge. |

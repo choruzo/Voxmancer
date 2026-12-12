@@ -268,11 +268,33 @@ Compatibilidad:
 | M6-AC13 Evaluación automática y humana | 🟡 parcial | automática y motores reales hechos; revisión humana pendiente (D-09/D-10) |
 | M6-AC14 Documentación y estado | ✅ | este documento, `project_status.md`, `benchmarks/m6.md` |
 
+## 6.1. M6.8 — correcciones finales (2026-12-12)
+
+Tres correcciones acotadas, cada una con su commit y sus pruebas:
+
+| Tarea | Commit | Evidencia |
+|---|---|---|
+| M6-R23 / D-12: cancelación efectiva de diarización | `feat(analysis): isolate sherpa-onnx diarization in a reaped child` | proceso hijo con PID registrado, timeout, `SIGTERM`→`SIGKILL`, espera a la salida, presupuesto liberado tras terminar, directorio temporal propio, JSON validado; 8 pruebas deterministas + prueba real de éxito y timeout sin procesos ni temporales |
+| M6-R24: no-starvation | `fix(scheduler): make aging outrank the whole priority range` | bonus mínimo 21 en análisis y ASR; configuración inferior se rechaza; reloj simulado con prioridad máxima llegando en cada paso |
+| M6-R25: temporales de escritura atómica | `fix(retention): clean interrupted atomic artifact writes` | patrón exacto `.{32 hex}.{32 hex}.tmp`, gracia de mtime en el barrido y limpieza al arrancar; archivos ajenos intactos |
+
+Validación final del árbol: **587 backend passed / 10 skipped**, **63 web**,
+Playwright **10 passed / 2 skipped**, `ruff check` y `ruff format --check`
+limpios (169 archivos), `mypy` limpio (69 archivos), `uv lock --check`,
+`alembic upgrade head` + `alembic check` y `PRAGMA integrity_check` correctos.
+
+Límites que se mantienen sin cambios: D-09 (diarización con reuniones reales y
+solapamiento), D-10 (revisión humana de actas) y D-13 (falsos positivos de
+inyección). Los resultados negativos de Qwen3-1.7B siguen vigentes; no se repiten
+benchmarks ni se descargan modelos. **La diarización de una hora no se declara
+validada**: se mantiene el límite operativo configurable y conservador hasta
+tener evidencia propia.
+
 ## 7. Decisiones pendientes del propietario
 
 1. Aceptar o corregir el ADR 0026 (políticas de M6.7).
-2. Decidir si M6 se cierra en ingeniería con M6-AC13 parcial y D-09/D-10/D-12/
-   D-13 abiertas.
+2. Decidir si M6 se cierra en ingeniería con M6-AC13 parcial y D-09/D-10/D-13
+   abiertas (D-12 resuelta en M6.8, pendiente de revisión).
 3. Autorizar el merge (no realizado) o pedir otra ronda.
 4. Decidir si se adopta un modelo LLM mayor para actas y si se mide con
    reuniones propias consentidas.
