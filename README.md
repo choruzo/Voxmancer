@@ -206,6 +206,8 @@ see [Q-01](docs/open_questions.md).
 | [docs/m7_packaging.md](docs/m7_packaging.md) | M7.1 reproducible wheel/sdist, bundled SPA and migrations, clean-install verification |
 | [docs/m7_docker.md](docs/m7_docker.md) | M7.2 CPU-first image, Compose stack and Docker validation |
 | [docs/m7_install.md](docs/m7_install.md) | M7.3 native install, systemd templates, reverse proxy and validation |
+| [docs/m7_security.md](docs/m7_security.md) | M7.4 dependency/licence audit, SBOM, model provenance and residual risk |
+| [docs/m7_recovery.md](docs/m7_recovery.md) | M7.5 backup, restore, upgrade/rollback and process recovery |
 | [docs/benchmarks/m6.md](docs/benchmarks/m6.md) | M6 evaluation harnesses, real DER/LLM results and limits |
 | [docs/adr/0020-diarization.md](docs/adr/0020-diarization.md) | Diarization as optional local post-process, labels not identities |
 | [docs/adr/0026-m6-7-hardening.md](docs/adr/0026-m6-7-hardening.md) | M6.7 admission, retention, transport and grounding policies |

@@ -99,11 +99,15 @@ impedir el arranque.
 - Instalación reproducible con `deploy/requirements/release.lock` (o `uv sync
   --frozen`); `pip` sin restricciones queda documentado como no reproducible.
 
-Implementado y validado en `docs/m7_install.md`:
+Implementado y validado en `docs/m7_install.md` y `docs/m7_recovery.md`:
 
 - `uv venv` + `release.lock` con hashes + wheel `--no-deps`; venv ≈77 MiB.
 - Enlace estable `venv -> venv-<versión>` para actualización/rollback sin
   sobrescribir el entorno en caliente.
+- `voxmancer backup create|verify|restore` con servicio detenido, SQLite por API
+  de backup, manifiesto con SHA-256 y restauración que reescribe rutas.
+- Rollback probado desde una instalación M6 (`0.0.0`) a la alpha y vuelta,
+  con recuperación de historial, audio, transcripciones, artefactos y FTS5.
 - Plantillas `deploy/systemd/voxmancer.service` (sistema) y
   `voxmancer.user.service` (usuario) con `Type=exec`, `Restart=on-failure`,
   `KillMode=mixed`, `TimeoutStopSec=45s`, `SuccessExitStatus=SIGTERM`,
@@ -200,6 +204,18 @@ No se actualiza con la base en uso por dos versiones a la vez.
   abrupta del proceso principal.
 - Todas las pruebas se hacen sobre instalaciones y bases **temporales**.
 
+Implementado y validado en `docs/m7_recovery.md`:
+
+- Backup de servicio detenido con `InstanceLock`, SQLite por API de backup,
+  audio/artefactos/work, manifiesto con SHA-256 y archivo `0600`.
+- Restauración sobre directorio vacío con verificación previa, integridad
+  SQLite/FTS5, reescritura de rutas y comprobación de ficheros referenciados.
+- Actualización M6 → alpha y rollback con recuperación de datos y transcripción
+  posterior.
+- El slot de análisis no se libera al expirar la gracia si el worker sigue vivo;
+  se libera en un `done callback`. Temporales de diarización y trabajos
+  interrumpidos se recuperan al arrancar.
+
 ## 12. Seguridad de distribución
 
 - Auditoría de dependencias Python y JavaScript y de licencias de código y
@@ -210,6 +226,19 @@ No se actualiza con la base en uso por dos versiones a la vez.
 - HTTP/WebSocket detrás de proxy inverso con TLS; se documentan los requisitos
   para captura de micrófono (contexto seguro) y WebSockets.
 - Logs sin audio, transcripciones, rutas de audio ni secretos.
+
+Implementado y auditado en `docs/m7_security.md`:
+
+- `pip-audit` 2.10.1: sin vulnerabilidades conocidas en las 50 dependencias
+  (obligatorias + extras); `npm audit`: 0 en 163 paquetes.
+- Trivy 0.58.1: base movida de Debian 12/ffmpeg 5.1 (19 críticas, 546 altas) a
+  Debian 13/ffmpeg 7.1 (3 críticas, 71 altas) con `apt-get upgrade`.
+- Manifiestos de motor y modelos con revisión, URL, licencias separadas
+  (código/pesos/derivado), tamaño y SHA-256; verificación explícita con
+  `tools/verify_manifests.py --strict`.
+- Token de Prometheus con scope `metrics`; contraseña de Grafana obligatoria;
+  secretos de Compose documentados como bind mounts, no cifrado.
+- SBOM CycloneDX de Python, web e imagen en `deploy/sbom/`.
 
 ## 13. CI/CD
 

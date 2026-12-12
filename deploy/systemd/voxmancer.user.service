@@ -1,6 +1,5 @@
 [Unit]
 Description=Voxmancer speech-to-text (user service)
-Documentation=file://%h/.local/share/voxmancer/share/doc/voxmancer/m7_install.md
 After=default.target
 
 [Service]

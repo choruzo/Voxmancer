@@ -10,7 +10,7 @@ servicios systemd se entregan como plantillas y **no se instalan ni activan**.
 | Plataforma | Linux x86_64 | Ubuntu 26.04 / Debian 12 (contenedor) |
 | Python | 3.11 o 3.12, gestionado por `uv` | 3.12.16 (3.11.15 en la verificación del wheel) |
 | `uv` | 0.13.x | 0.13.14 |
-| ffmpeg/ffprobe | ≥ 6.1 documentado; probado con 8.0.1 y 5.1.9 | 8.0.1 |
+| ffmpeg/ffprobe | ≥ 6.1 documentado; probado con 8.0.1, 7.1.6 y 5.1.9 | 8.0.1 |
 | CrispASR | binario Linux x86_64 y sus `.so` | 0.8.57 |
 | Modelo | GGUF externo (p. ej. Nano Q4_K) | `cohere-transcribe-2-nano-q4_k.gguf` |
 | Disco | venv ≈ 77 MiB + modelo + datos | 77 MiB de venv |
@@ -48,13 +48,21 @@ ln -sfn "venv-$VOXMANCER_VERSION" "$VOXMANCER_HOME/venv"
 "$VOXMANCER_HOME/venv/bin/voxmancer" --version
 ```
 
-Extras opcionales (cada uno en su propio entorno si se quiere aislar):
+Extras opcionales (cada uno en su propio entorno si se quiere aislar). Usa el
+lock del extra, no `pip install "paquete[extra]"`, que resolvería versiones
+nuevas:
 
 ```bash
+# Silero
 uv pip install --python "$VOXMANCER_HOME/venv/bin/python" \
-  --require-hashes -r deploy/requirements/release-extras.lock
-# o solo el extra: uv pip install "$VOXMANCER_HOME/venv/bin/python" "wheel[silero]"
+  --require-hashes -r deploy/requirements/release-silero.lock
+# Diarización
+uv pip install --python "$VOXMANCER_HOME/venv/bin/python" \
+  --require-hashes -r deploy/requirements/release-diarization.lock
 ```
+
+En Docker, el equivalente es `VOXMANCER_EXTRAS=silero|diarization|all` (ver
+`docs/m7_docker.md`).
 
 `pip install voxmancer` sin restricciones resolvería versiones nuevas y no es
 reproducible; para producción se usan el lock y el wheel.
@@ -150,6 +158,13 @@ Las unidades usan:
 - `UMask=0077`, `NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`,
   `ReadWritePaths` solo para datos y `ReadOnlyPaths` para modelos/CrispASR.
 
+En una sesión `systemd --user` sin privilegios, las directivas que necesitan un
+`mount` namespace (por ejemplo `ReadOnlyPaths` sobre rutas de `$HOME`) pueden no
+materializarse. Los permisos de fichero (`chmod 0750/0550`, propietario del
+servicio) son el control efectivo en ese caso. La unidad de sistema, ejecutada
+por PID 1, sí aplica el sandbox; no se ejecutó aquí por la prohibición de
+`sudo`.
+
 ## 7. Actualización, rollback y desinstalación
 
 ### Actualizar
@@ -232,6 +247,8 @@ Instalación en `/tmp/opencode/m73`, fuera del repositorio, con Python 3.12.16:
 | `voxmancer serve` con el `EnvironmentFile` | `/health` y `/ready` 200; API 401 sin clave y 200 con clave; SPA 200 |
 | SIGTERM | `Shutting down` → `Application shutdown complete`; sin procesos `crispasr` residuales |
 | `systemd-analyze verify` | RC 0 en unidad de sistema y de usuario (copias temporales con rutas existentes) |
+| Servicio de usuario transitorio (`systemd-run --user`) | inicio, `/health`, auth 401/200, reinicio tras SIGKILL y parada limpia con SIGTERM; sin procesos residuales |
+| Directivas de montaje en `systemd --user` | **no verificables como usuario sin privilegios**: `ReadOnlyPaths`/`ProtectHome` no se materializaron en esta sesión; los permisos de fichero siguen siendo el control efectivo. La unidad de sistema no se ejecutó (sin `sudo`) |
 | `nginx -t` (nginx 1.29) | sintaxis correcta con TLS y WebSocket |
 | Cambio de versión por enlace `venv` | verificado (`venv -> venv-0.1.0a0`) |
 
