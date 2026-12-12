@@ -263,6 +263,13 @@ Exposición y límites:
 | M7-R12 | Manifiestos con revisión, URL, licencias separadas, tamaño y SHA-256; verificación explícita `--strict`; sin descargas | `deploy/models/manifests`, `tools/verify_manifests.py` |
 | M7-R13 | Backup de servicio detenido, restore verificado con reescritura de rutas, rollback M6→alpha→M6, slot retenido tras la gracia y limpieza de temporales | `src/voxmancer/backup.py`, `docs/m7_recovery.md` |
 | M7-R14 | Unidad de usuario ejecutada de forma transitoria (inicio, reinicio, SIGTERM, sin residuos); comandos de instalación corregidos; sandbox de montaje no verificable sin privilegios | `docs/m7_install.md` §10, `docs/m7_recovery.md` §5 |
+| M7-R15 | Rutas restauradas confinadas por componentes, no por prefijo; se rechazan `..`, rutas relativas que escapan y absolutas fuera del origen o destino | `src/voxmancer/backup.py`, `tests/unit/test_backup.py` |
+| M7-R16 | TAR sin miembros ni entradas duplicadas, sin rutas no canónicas o equivalentes, solo ficheros y directorios; hash calculado al extraer del mismo descriptor | `src/voxmancer/backup.py`, `tests/unit/test_backup.py` |
+| M7-R17 | Publicación con un único `rename(2)` atómico, también sobre un destino vacío preexistente; prueba de fallo sin restauración parcial | `src/voxmancer/backup.py`, `tests/unit/test_backup.py` |
+| M7-R18 | Documentación separa metadatos normalizados, integridad verificable y reproducibilidad byte a byte; no se afirma determinismo entre ejecuciones | `docs/m7_recovery.md` §1–2 |
+| M7-R19 | Hash del binario verificado antes de `--version` y de cualquier transcripción; el binario no se ejecuta si no coincide | `src/voxmancer/engines/crispasr.py`, `tests/unit/test_crispasr_hash.py` |
+| M7-R20 | Auditoría Trivy 0.77.0 de Prometheus, Grafana y LiteLLM con digest, SBOM, recuentos, críticas y exposición | `docs/m7_security.md` §10, `deploy/sbom/image-*.cdx.json` |
+| M7-R21 | CrispASR y embedding recuperados con hashes idénticos; nueve manifiestos `--strict`; imagen final y transcripción real en el commit del soak | `docs/benchmarks/m7_soak.md`, `<validation-dir>/PROVENANCE.md` |
 
 ## 12. Límites
 
