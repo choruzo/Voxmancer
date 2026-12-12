@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     fake_delay_s: float = 0.0
     fake_fail: bool = False
     crispasr_bin: Path | None = None
+    # Optional expected SHA-256 of the CrispASR binary. When set, the adapter
+    # refuses to execute the binary (including ``--version``) unless it matches.
+    crispasr_sha256: str | None = None
     crispasr_model: Path | None = None
     crispasr_threads: int = 4
     # Each concurrent CrispASR job is a separate CLI process with its own copy

@@ -45,6 +45,9 @@ def build_parser() -> argparse.ArgumentParser:
     transcribe.add_argument("--engine", default="crispasr", choices=["crispasr"])
     transcribe.add_argument("--binary", type=Path, help="path to the crispasr binary")
     transcribe.add_argument("--model", type=Path, help="path to the GGUF model")
+    transcribe.add_argument(
+        "--binary-sha256", default=None, help="expected SHA-256 of the crispasr binary"
+    )
     transcribe.add_argument("--model-id", default=None, help="logical model id")
     transcribe.add_argument("--audio", type=Path, required=True)
     transcribe.add_argument("--language", default="es", help="ISO-639-1 code or 'auto'")
@@ -136,6 +139,7 @@ def main(argv: list[str] | None = None) -> int:
         model,
         args.model_id,
         args.threads if args.threads is not None else (env_settings.threads if env_settings else 4),
+        args.binary_sha256,
     )
     request = TranscriptionRequest(
         audio_path=args.audio,
@@ -180,10 +184,12 @@ def _engine(
     model: Path,
     model_id: str | None,
     threads: int,
+    binary_sha256: str | None = None,
 ) -> CrispAsrEngine:
     return CrispAsrEngine(
         binary=binary,
         model_path=model,
+        binary_sha256=binary_sha256 or (settings.binary_sha256 if settings else None),
         model_id=model_id or (settings.model_id if settings else "cohere-transcribe-2.0-nano"),
         threads=threads,
         timeout_s=settings.timeout_s if settings else 3600.0,

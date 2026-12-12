@@ -94,6 +94,8 @@ Copia `deploy/systemd/voxmancer.env.example` a `~/.config/voxmancer/env` (o
 - `VOXMANCER_TRUSTED_PROXIES=127.0.0.1` y
   `VOXMANCER_LIVE_ALLOWED_ORIGINS=https://tu-dominio` detrás de HTTPS.
 - `VOXMANCER_CRISPASR_BIN` y `VOXMANCER_CRISPASR_MODEL` con rutas absolutas.
+- `VOXMANCER_CRISPASR_SHA256` (opcional): SHA-256 esperado del binario; si se
+  fija, el adaptador no ejecuta un binario que no coincida.
 
 `chmod 600` sobre el fichero. No se registran claves ni rutas de audio.
 

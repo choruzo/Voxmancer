@@ -24,7 +24,7 @@ from pathlib import Path
 from threading import Event
 from typing import Any
 
-from voxmancer.audio.probe import probe
+from voxmancer.audio.probe import probe, sha256_file
 from voxmancer.config import LANGUAGES
 from voxmancer.engines.base import Transcriber
 from voxmancer.models import (
@@ -56,6 +56,7 @@ class CrispAsrEngine(Transcriber):
         *,
         binary: Path,
         model_path: Path,
+        binary_sha256: str | None = None,
         model_id: str = "cohere-transcribe-2.0-nano",
         threads: int = 4,
         timeout_s: float = 3600.0,
@@ -67,6 +68,7 @@ class CrispAsrEngine(Transcriber):
         self.id = "crispasr-cli"
         self.binary = Path(binary)
         self.model_path = Path(model_path)
+        self.binary_sha256 = binary_sha256.lower() if binary_sha256 else None
         self.model_id = model_id
         self.threads = threads
         self.timeout_s = timeout_s
@@ -84,6 +86,7 @@ class CrispAsrEngine(Transcriber):
             supports_sampling=False,
         )
         self._version: str | None = None
+        self._verified_key: tuple[str, int, int, int] | None = None
         self.last_wall_seconds: float | None = None
         self.last_engine_seconds: float | None = None
         self.last_audio_seconds: float | None = None
@@ -101,11 +104,19 @@ class CrispAsrEngine(Transcriber):
 
     def health(self) -> dict[str, Any]:
         missing = [str(p) for p in (self.binary, self.model_path) if not p.exists()]
-        return {
-            "ok": not missing,
-            "missing": missing,
-            "version": self.version() if not missing else None,
-        }
+        if missing:
+            return {"ok": False, "missing": missing, "version": None}
+        try:
+            self._verify_binary()
+        except EngineUnavailableError as exc:
+            return {
+                "ok": False,
+                "missing": [],
+                "version": None,
+                "error": exc.code,
+                "message": exc.message,
+            }
+        return {"ok": True, "missing": [], "version": self.version()}
 
     def transcribe(self, request: TranscriptionRequest) -> TranscriptionResult:
         return self.transcribe_controlled(request, cancel_event=Event(), timeout_s=self.timeout_s)
@@ -193,6 +204,24 @@ class CrispAsrEngine(Transcriber):
 
     # -- internals ------------------------------------------------------
 
+    def _verify_binary(self) -> None:
+        """Refuse to execute a binary that does not match the expected hash."""
+        if not self.binary.is_file():
+            raise EngineUnavailableError(f"crispasr binary not found: {self.binary}")
+        if self.binary_sha256 is None:
+            return
+        stat = self.binary.stat()
+        key = (str(self.binary), stat.st_size, stat.st_mtime_ns, stat.st_ino)
+        if self._verified_key == key:
+            return
+        digest = sha256_file(self.binary)
+        if digest != self.binary_sha256:
+            raise EngineUnavailableError(
+                f"crispasr binary hash mismatch: expected {self.binary_sha256}, got {digest}",
+                param="binary_sha256",
+            )
+        self._verified_key = key
+
     def _validate_request(self, request: TranscriptionRequest) -> None:
         if request.language is not None and request.language not in LANGUAGE_CHOICES:
             raise UnsupportedLanguageError(
@@ -216,6 +245,7 @@ class CrispAsrEngine(Transcriber):
         cancel_event: Event,
         timeout_s: float,
     ) -> None:
+        self._verify_binary()
         try:
             with stderr_path.open("wb") as stderr:
                 proc = subprocess.Popen(
@@ -289,6 +319,7 @@ class CrispAsrEngine(Transcriber):
     def _read_version(self) -> str:
         if not self.binary.exists():
             return "unknown"
+        self._verify_binary()
         try:
             proc = subprocess.run(
                 [str(self.binary), "--version"],

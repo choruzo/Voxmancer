@@ -190,6 +190,14 @@ En el contenedor, `VOXMANCER_CRISPASR_SHA256` y
 para no recalcular varios GiB en cada arranque. Un hash calculado al arrancar
 **no** es prueba de procedencia si no existe un valor esperado.
 
+La misma variable `VOXMANCER_CRISPASR_SHA256` se aplica **dentro del proceso**:
+el adaptador `crispasr-cli` verifica el binario antes de ejecutar cualquier
+comando, incluido `--version`. Si el hash no coincide, `version()` y la
+transcripción fallan con `engine_unavailable` y el binario **no se ejecuta**;
+`health()` devuelve `ok=false` sin lanzar el proceso. La comprobación se repite
+cuando cambian tamaño, `mtime` o inodo, y se cachea mientras el fichero no
+cambie. `voxmancer transcribe --binary-sha256` permite fijarlo en el CLI.
+
 No se descargan ni redistribuyen pesos automáticamente. El modelo de embedding
 de diarización no se retuvo en el host tras M6: su hash completo queda
 **pendiente** y `--strict` falla a propósito hasta que el operador lo registre.
