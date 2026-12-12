@@ -201,7 +201,20 @@ de diarización no se retuvo en el host tras M6: su hash completo queda
 regenerarán para los artefactos finales en M7.9. Ver
 [deploy/sbom/README.md](../deploy/sbom/README.md).
 
-## 10. Límites
+## 10. Resolución de M7-R07 a M7-R14
+
+| ID | Resolución | Evidencia |
+|---|---|---|
+| M7-R07 | EnvironmentFile explícito para Docker; cubre LLM/LiteLLM, diarización, Silero, retención, límites, concurrencia, perfiles, Origin y proxies; documenta `host.docker.internal` y que `127.0.0.1` no es el anfitrión | `compose.yaml`, `deploy/docker/voxmancer.env*`, `docs/m7_docker.md` §2 |
+| M7-R08 | Variantes `base`, `silero`, `diarization`, `all` con locks por extra; sin modelos; tamaños medidos e imports/backend validados | `Dockerfile`, `release-silero.lock`, `release-diarization.lock`, §4 de este documento |
+| M7-R09 | Grafana exige contraseña explícita y rechaza `change-me`; el perfil base no la exige | `compose.yaml`, `deploy/grafana/README.md` |
+| M7-R10 | Scope `metrics` exclusivo para `/metrics`; UID/GID de Prometheus documentado; secretos de Compose como bind mounts, no cifrado | `security.py`, `deps.py`, `app.py`, `prometheus.yml` |
+| M7-R11 | `Host`, `X-Forwarded-*` repetidos en la ubicación WebSocket; sesión real por HTTPS con Origin válido e inválido | `deploy/nginx/voxmancer.conf.example` |
+| M7-R12 | Manifiestos con revisión, URL, licencias separadas, tamaño y SHA-256; verificación explícita `--strict`; sin descargas | `deploy/models/manifests`, `tools/verify_manifests.py` |
+| M7-R13 | Backup de servicio detenido, restore verificado con reescritura de rutas, rollback M6→alpha→M6, slot retenido tras la gracia y limpieza de temporales | `src/voxmancer/backup.py`, `docs/m7_recovery.md` |
+| M7-R14 | Unidad de usuario ejecutada de forma transitoria (inicio, reinicio, SIGTERM, sin residuos); comandos de instalación corregidos; sandbox de montaje no verificable sin privilegios | `docs/m7_install.md` §10, `docs/m7_recovery.md` §5 |
+
+## 11. Límites
 
 - La ausencia de CVEs detectadas no garantiza seguridad: depende de la base de
   datos, de la versión de la herramienta y de que la vulnerabilidad sea
