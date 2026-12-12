@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "voxmancer"
-version = "0.0.0"
+version = "0.1.0a0"
 description = "Self-hosted, privacy-first speech-to-text engine"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -31,8 +31,34 @@ dev = ["pytest>=8.0", "pytest-asyncio>=0.24"]
 silero = ["onnxruntime>=1.18", "numpy>=1.26"]
 diarization = ["sherpa-onnx>=2.0.4", "numpy>=1.26"]
 
+[tool.hatch.build]
+exclude = [
+  "**/__pycache__",
+  "**/*.pyc",
+  "**/.pytest_cache",
+  "**/.mypy_cache",
+  "**/.ruff_cache",
+  # Internal agent configuration and repository-only data are never shipped.
+  ".opencode",
+  "AGENTS.md",
+  "benchmarks",
+]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/voxmancer"]
+
+# Built frontend, Alembic config and migrations ship inside the wheel so a
+# clean install can serve the UI and migrate without the source checkout.
+[tool.hatch.build.targets.wheel.force-include]
+"web/dist" = "voxmancer/webdist"
+"alembic.ini" = "voxmancer/alembic.ini"
+"migrations" = "voxmancer/migrations"
+
+# Keep the built frontend in the sdist so a wheel can be built offline from it.
+# The source checkout (git) does not track web/dist; release builds generate it
+# first with tools/build_release.py.
+[tool.hatch.build.targets.sdist.force-include]
+"web/dist" = "web/dist"
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]

@@ -95,8 +95,10 @@ transport privacy rules.
 ### HTTP API (M2, local)
 
 ```bash
-# One-time schema migration (Alembic is the source of truth)
-alembic upgrade head
+# One-time schema migration (Alembic is the source of truth).
+# Works from a source checkout and from an installed wheel, which bundles the
+# Alembic config and migration scripts.
+voxmancer db upgrade
 
 # Fake engine, no model needed (explicit opt-in only)
 VOXMANCER_ALLOW_FAKE_ENGINE=true VOXMANCER_ENGINE=fake voxmancer serve
@@ -201,6 +203,7 @@ see [Q-01](docs/open_questions.md).
 | [docs/m6_plan.md](docs/m6_plan.md) | M6 design: diarization, LLM analysis, batches, search and templates |
 | [docs/m6_review.md](docs/m6_review.md) | M6.7 hardening findings, real-engine evidence and acceptance matrix |
 | [docs/m7_plan.md](docs/m7_plan.md) | M7 distribution, packaging, deployment and release criteria |
+| [docs/m7_packaging.md](docs/m7_packaging.md) | M7.1 reproducible wheel/sdist, bundled SPA and migrations, clean-install verification |
 | [docs/benchmarks/m6.md](docs/benchmarks/m6.md) | M6 evaluation harnesses, real DER/LLM results and limits |
 | [docs/adr/0020-diarization.md](docs/adr/0020-diarization.md) | Diarization as optional local post-process, labels not identities |
 | [docs/adr/0026-m6-7-hardening.md](docs/adr/0026-m6-7-hardening.md) | M6.7 admission, retention, transport and grounding policies |

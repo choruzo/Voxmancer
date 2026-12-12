@@ -1,7 +1,7 @@
-"""M1 command line interface.
+"""Command line interface.
 
-Only the PoC commands exist: ``transcribe`` and ``engines``. The HTTP API
-arrives in M2.
+``transcribe`` and ``engines`` cover the M1 PoC; ``keys``, ``serve`` and ``db``
+cover the API lifecycle, including migrations from a clean wheel install.
 """
 
 from __future__ import annotations
@@ -27,8 +27,18 @@ FORMATS = {
 }
 
 
+def _package_version() -> str:
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version("voxmancer")
+    except PackageNotFoundError:  # running from a source checkout
+        return "0.0.0+source"
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="voxmancer", description="Voxmancer M1 PoC")
+    parser = argparse.ArgumentParser(prog="voxmancer", description="Voxmancer speech-to-text")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {_package_version()}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     transcribe = sub.add_parser("transcribe", help="transcribe one local file")
@@ -56,6 +66,12 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument("--host", default=None)
     serve.add_argument("--port", type=int, default=None)
+
+    db = sub.add_parser("db", help="database migration commands")
+    db_sub = db.add_subparsers(dest="db_command", required=True)
+    upgrade = db_sub.add_parser("upgrade", help="apply migrations (default: head)")
+    upgrade.add_argument("revision", nargs="?", default="head")
+    db_sub.add_parser("current", help="print the current schema revision")
     return parser
 
 
@@ -67,6 +83,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "serve":
         return _serve(args.host, args.port)
+
+    if args.command == "db":
+        return _db_command(args)
 
     if args.command == "engines":
         try:
@@ -217,6 +236,28 @@ def _keys_create(name: str, scopes_raw: str) -> int:
         return 2
     print(full_key)
     print("Store this key now; it will not be shown again.", file=sys.stderr)
+    return 0
+
+
+def _db_command(args: argparse.Namespace) -> int:
+    from alembic import command
+
+    from voxmancer.db import alembic_config
+    from voxmancer.settings import Settings
+
+    settings = Settings()
+    settings.ensure_dirs()
+    config = alembic_config(settings)
+    try:
+        if args.db_command == "upgrade":
+            command.upgrade(config, args.revision)
+        elif args.db_command == "current":
+            command.current(config)
+        else:  # pragma: no cover - argparse enforces the choices
+            raise ValueError(f"unknown db command '{args.db_command}'")
+    except Exception as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     return 0
 
 

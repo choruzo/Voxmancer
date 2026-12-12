@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from importlib.resources import files
 from pathlib import Path
 
 from alembic.config import Config
@@ -70,18 +71,28 @@ def _find_alembic_ini(settings: Settings | None) -> Path:
         candidates.append(Path(env))
     candidates.append(Path.cwd() / "alembic.ini")
     candidates.append(_REPO_ROOT / "alembic.ini")
+    try:
+        candidates.append(Path(str(files("voxmancer") / "alembic.ini")))
+    except Exception:  # pragma: no cover - importlib/package edge cases
+        pass
     for candidate in candidates:
         if candidate.is_file():
             return candidate
     raise RuntimeError(
-        "cannot locate alembic.ini; start Voxmancer from the project root or "
-        "set VOXMANCER_ALEMBIC_INI"
+        "cannot locate alembic.ini; use the packaged 'voxmancer db upgrade' "
+        "command, start Voxmancer from the project root, or set "
+        "VOXMANCER_ALEMBIC_INI"
     )
+
+
+def alembic_config(settings: Settings | None = None) -> Config:
+    """Alembic config for the checkout or the installed wheel."""
+    return Config(str(_find_alembic_ini(settings)))
 
 
 def expected_revisions(settings: Settings | None = None) -> tuple[str, ...]:
     """Return the migration head(s) that the running code expects."""
-    config = Config(str(_find_alembic_ini(settings)))
+    config = alembic_config(settings)
     script = ScriptDirectory.from_config(config)
     heads = tuple(script.get_heads())
     if not heads:

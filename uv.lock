@@ -1473,7 +1473,7 @@ wheels = [
 
 [[package]]
 name = "voxmancer"
-version = "0.0.0"
+version = "0.1.0a0"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
