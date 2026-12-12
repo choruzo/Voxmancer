@@ -99,6 +99,20 @@ impedir el arranque.
 - Instalación reproducible con `deploy/requirements/release.lock` (o `uv sync
   --frozen`); `pip` sin restricciones queda documentado como no reproducible.
 
+Implementado y validado en `docs/m7_install.md`:
+
+- `uv venv` + `release.lock` con hashes + wheel `--no-deps`; venv ≈77 MiB.
+- Enlace estable `venv -> venv-<versión>` para actualización/rollback sin
+  sobrescribir el entorno en caliente.
+- Plantillas `deploy/systemd/voxmancer.service` (sistema) y
+  `voxmancer.user.service` (usuario) con `Type=exec`, `Restart=on-failure`,
+  `KillMode=mixed`, `TimeoutStopSec=45s`, `SuccessExitStatus=SIGTERM`,
+  `UMask=0077`, `ProtectSystem=strict` y rutas de escritura limitadas.
+- Proxy HTTPS de ejemplo en `deploy/nginx/voxmancer.conf.example` con WebSocket,
+  límite de subida, timeouts, `X-Forwarded-*` y aviso de contexto seguro para
+  micrófono.
+- Sin `sudo`, sin instalar ni activar unidades en el host.
+
 ### 6.2. Docker
 
 - Imagen **CPU-first**, build multietapa, base fijada por digest.

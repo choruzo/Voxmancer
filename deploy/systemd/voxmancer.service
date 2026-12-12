@@ -1,0 +1,53 @@
+[Unit]
+Description=Voxmancer speech-to-text service
+Documentation=file:///opt/voxmancer/share/doc/voxmancer/m7_install.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=voxmancer
+Group=voxmancer
+WorkingDirectory=/opt/voxmancer
+# Secrets and per-host configuration live here, mode 0600, owned by the
+# service user. Never put keys in this unit or in the repository.
+EnvironmentFile=/etc/voxmancer/voxmancer.env
+ExecStart=/opt/voxmancer/venv/bin/voxmancer serve
+Restart=on-failure
+RestartSec=5s
+# uvicorn can exit by re-raising SIGTERM after a clean shutdown; systemd must
+# treat that as success.
+SuccessExitStatus=SIGTERM
+# The app cancels jobs and kills ffmpeg/crispasr children on SIGTERM; give it
+# the same window as VOXMANCER_SHUTDOWN_TIMEOUT_S (30s) plus margin.
+TimeoutStopSec=45s
+KillMode=mixed
+KillSignal=SIGTERM
+UMask=0077
+
+# Hardening. The model/engine directories are mounted read-only; only the data
+# directory is writable.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+ReadWritePaths=/var/lib/voxmancer/data
+ReadOnlyPaths=/var/lib/voxmancer/models /var/lib/voxmancer/crispasr
+
+# Optional resource limits (uncomment and tune to the host).
+# CPUQuota=200%
+# MemoryMax=3G
+# MemoryHigh=2.5G
+# TasksMax=256
+# LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

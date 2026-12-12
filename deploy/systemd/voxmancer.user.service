@@ -1,0 +1,34 @@
+[Unit]
+Description=Voxmancer speech-to-text (user service)
+Documentation=file://%h/.local/share/voxmancer/share/doc/voxmancer/m7_install.md
+After=default.target
+
+[Service]
+Type=exec
+WorkingDirectory=%h/.local/share/voxmancer
+# mode 0600; contains the API-key-independent configuration.
+EnvironmentFile=%h/.config/voxmancer/env
+ExecStart=%h/.local/share/voxmancer/venv/bin/voxmancer serve
+Restart=on-failure
+RestartSec=5s
+SuccessExitStatus=SIGTERM
+TimeoutStopSec=45s
+KillMode=mixed
+KillSignal=SIGTERM
+UMask=0077
+
+# systemd --user sandboxing. Home stays reachable because the venv, data and
+# models live under it; /data writes are limited to the data directory.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=%h/.local/share/voxmancer/data
+ReadOnlyPaths=%h/.local/share/voxmancer/models %h/.local/share/voxmancer/crispasr
+
+# Optional:
+# CPUQuota=200%
+# MemoryMax=3G
+# TasksMax=256
+
+[Install]
+WantedBy=default.target

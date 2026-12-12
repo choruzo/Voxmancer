@@ -1,0 +1,63 @@
+# Example HTTPS reverse proxy for Voxmancer (nginx).
+#
+# Replace the hostname and certificate paths. Keep Voxmancer bound to
+# 127.0.0.1 and set VOXMANCER_AUTH_REQUIRED=true: a proxy on the same host
+# connects from loopback, so loopback alone does not enforce auth.
+#
+# Voxmancer must trust this proxy for forwarded headers:
+#   VOXMANCER_TRUSTED_PROXIES=127.0.0.1
+# and list the browser origin used by Live:
+#   VOXMANCER_LIVE_ALLOWED_ORIGINS=https://voxmancer.example.com
+#
+# The microphone API (getUserMedia) only works in a secure context: serve the
+# UI over HTTPS (or localhost) or the browser will refuse capture.
+
+upstream voxmancer_backend {
+    server 127.0.0.1:8080;
+    keepalive 16;
+}
+
+server {
+    listen 80;
+    server_name voxmancer.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name voxmancer.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/voxmancer.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/voxmancer.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+
+    # Match VOXMANCER_MAX_UPLOAD_BYTES (default 1 GB) plus multipart overhead.
+    client_max_body_size 1024m;
+    # Long transcriptions and long-lived Live sessions. Keep below the proxy's
+    # own idle timeouts and above VOXMANCER_INFERENCE_TIMEOUT_S.
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    proxy_connect_timeout 10s;
+
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # Live WebSocket: disable buffering and allow the upgrade.
+    location = /api/v1/live {
+        proxy_pass http://voxmancer_backend;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }
+
+    location / {
+        proxy_pass http://voxmancer_backend;
+        proxy_buffering off;
+    }
+}
