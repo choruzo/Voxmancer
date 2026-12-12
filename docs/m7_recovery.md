@@ -32,10 +32,17 @@ El archivo contiene:
 - Los modelos **no** se incluyen: se recuperan desde los manifiestos de
   `deploy/models/manifests`.
 
-El archivo se crea con modo `0600`, sin seguir symlinks, y es determinista
-(uid/gid 0, mtime 0, orden estable) para que el mismo contenido produzca el
-mismo tar.gz. `verify` comprueba el manifiesto, el tamaño y el hash de cada
-miembro, y rechaza ficheros no listados y rutas con `..` o absolutas.
+El archivo se crea con modo `0600` y sin seguir symlinks. Los **metadatos
+del TAR están normalizados** (uid/gid 0, mtime 0, orden estable), pero el
+archivo **no es reproducible byte a byte entre ejecuciones independientes**:
+`manifest.json` incluye `created_at`, `source_data_dir` y la versión del
+paquete, y esos valores cambian. Lo que sí es verificable es la **integridad**
+del contenido: `verify` comprueba el manifiesto, el tamaño y el SHA-256 de cada
+miembro, rechaza duplicados (de miembro o de entrada del manifiesto), rutas no
+canónicas o equivalentes tras normalización, tipos de miembro distintos de
+fichero regular y directorio, ficheros no listados y rutas con `..` o
+absolutas. No se elimina `created_at` para forzar hashes idénticos: la fecha es
+parte del registro de la copia.
 
 > Un backup es información sensible: contiene transcripciones, audio y hashes de
 > claves de API. No se publica ni se sube a un servicio externo. Un montaje de
@@ -58,16 +65,22 @@ voxmancer backup verify /backups/voxmancer-....tar.gz
 
 `restore`:
 
-1. Verifica el archivo y todos los hashes **antes** de extraer.
-2. Exige un directorio destino inexistente o vacío; nunca sobrescribe.
-3. Extrae a un directorio temporal, comprueba `PRAGMA integrity_check`,
-   `PRAGMA foreign_key_check`, la revisión de esquema y, si existe, la
-   integridad del índice FTS5.
-4. Reescribe las rutas absolutas de `audio_assets.path` y `artifacts.path` al
-   nuevo directorio (una restauración en otra ruta no deja referencias al
-   origen).
+1. Exige un directorio destino inexistente o vacío; nunca sobrescribe.
+2. Abre el archivo **una sola vez**, valida la estructura y extrae a un
+   directorio temporal calculando el SHA-256 de los bytes que escribe. Así una
+   sustitución del archivo entre una verificación separada y la extracción no
+   puede restaurar contenido distinto del verificado.
+3. Comprueba `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, la revisión
+   de esquema y, si existe, la integridad del índice FTS5.
+4. Reescribe las rutas almacenadas al nuevo directorio con comparación **por
+   componentes**, no por prefijo de cadena: una ruta absoluta debe estar bajo el
+   origen registrado o bajo el destino, y una ruta relativa no puede contener
+   `..`. Una ruta externa aborta la restauración antes de modificar la base.
 5. Comprueba que **todos** los ficheros referenciados existen.
-6. Mueve el resultado al destino de forma atómica.
+6. Publica el resultado con `rename(2)` atómico, también cuando el destino era
+   un directorio vacío preexistente. Un fallo antes del renombrado deja el
+   destino como estaba y elimina el temporal; nunca queda una restauración
+   parcial.
 
 Después:
 
