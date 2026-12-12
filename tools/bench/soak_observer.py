@@ -77,8 +77,10 @@ def _proc_usage(pid: int) -> dict[str, Any]:
     values: dict[str, int] = {}
     for line in status.splitlines():
         match = re.match(r"(VmRSS|VmSwap|Threads|VmSize):\s+(\d+)", line)
-        if match:
-            values[match.group(1)] = int(match.group(2)) * 1024
+        if not match:
+            continue
+        value = int(match.group(2))
+        values[match.group(1)] = value if match.group(1) == "Threads" else value * 1024
     pss = None
     rollup = _read(PROC / str(pid) / "smaps_rollup")
     if rollup:
