@@ -269,7 +269,7 @@ Exposición y límites:
 | M7-R18 | Documentación separa metadatos normalizados, integridad verificable y reproducibilidad byte a byte; no se afirma determinismo entre ejecuciones | `docs/m7_recovery.md` §1–2 |
 | M7-R19 | Hash del binario verificado antes de `--version` y de cualquier transcripción; el binario no se ejecuta si no coincide | `src/voxmancer/engines/crispasr.py`, `tests/unit/test_crispasr_hash.py` |
 | M7-R20 | Auditoría Trivy 0.77.0 de Prometheus, Grafana y LiteLLM con digest, SBOM, recuentos, críticas y exposición | `docs/m7_security.md` §10, `deploy/sbom/image-*.cdx.json` |
-| M7-R21 | CrispASR y embedding recuperados con hashes idénticos; nueve manifiestos `--strict`; imagen final y transcripción real en el commit del soak | `docs/benchmarks/m7_soak.md`, `<validation-dir>/PROVENANCE.md` |
+| M7-R21 | CrispASR y embedding recuperados con hashes idénticos; nueve manifiestos `--strict`; imagen `sha256:5ac74080…6433` (676 906 910 B, revisión `6914e59`) con UID 10001, health/ready 200, auth 401/200, transcripción real, backup y verificación | `docs/benchmarks/m7_soak.md`, `<validation-dir>/PROVENANCE.md`, `<validation-dir>/results/m7-image/` |
 
 ## 12. Límites
 

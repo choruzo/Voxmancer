@@ -163,3 +163,24 @@ evidencias. Si hay un reinicio externo, se conservan las evidencias parciales,
 se registra la causa y se distingue explícitamente entre prueba continua y
 prueba acumulada. No se modifica la programación de reinicios, la energía ni la
 configuración del kernel sin permiso del propietario.
+
+## 11. Preflight
+
+El preflight final se ejecutó el 2026-12-12 durante 300 s con el mismo stack
+(motor real, Live, diarización y LLM simulado) antes de la ventana de 8 h:
+
+| Comprobación | Resultado |
+|---|---|
+| Trabajos | 81 enviados, 68 completados, 13 cancelados, 0 fallidos |
+| Health p50 / p95 / p99 | 4,44 / 47,57 / 148,99 ms |
+| Integridad SQLite / WAL tras checkpoint | `ok` / 0 B |
+| Live | 1 sesión, 2 finales, texto no vacío, 0 errores |
+| Diarización real | `succeeded`, 2 hablantes, 3 turnos |
+| LLM simulado | `succeeded` |
+| Backup / restauración | 154 ficheros, 153 rutas reescritas |
+| Transcripción nueva tras restaurar | texto correcto |
+
+El preflight también detectó y corrigió dos defectos antes de la ventana:
+sidecars SQLite que aparecían después del manifiesto y filas
+`normalized_wav` huérfanas al cancelar. Ambos se corrigieron con pruebas. No se
+inició el soak con esos fallos abiertos.
