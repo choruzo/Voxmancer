@@ -169,7 +169,7 @@ Manifiestos versionados en `deploy/models/manifests/`:
 | Cohere 2B Q8_0 | `22225efe…` | Apache-2.0 / Apache-2.0 / Apache-2.0 | `4f9e7fa9…1820` |
 | Silero VAD v5 | sin revisión fijada | MIT / MIT / n/a | `f6f4407b…9b31` |
 | Pyannote segmentation 3.0 (ONNX) | bundle 2024-10-08 | Apache-2.0 / MIT / MIT | `220ad67c…079` |
-| 3D-Speaker ERes2Net base | sin revisión fijada | Apache-2.0 / Apache-2.0 / Apache-2.0 | **pendiente** |
+| 3D-Speaker ERes2Net base | sin revisión fijada | Apache-2.0 / Apache-2.0 / Apache-2.0 | `f1ee61be…a1498` |
 
 Verificación explícita:
 
@@ -198,9 +198,12 @@ transcripción fallan con `engine_unavailable` y el binario **no se ejecuta**;
 cuando cambian tamaño, `mtime` o inodo, y se cachea mientras el fichero no
 cambie. `voxmancer transcribe --binary-sha256` permite fijarlo en el CLI.
 
-No se descargan ni redistribuyen pesos automáticamente. El modelo de embedding
-de diarización no se retuvo en el host tras M6: su hash completo queda
-**pendiente** y `--strict` falla a propósito hasta que el operador lo registre.
+No se descargan ni redistribuyen pesos automáticamente. El embedding de
+diarización se volvió a descargar el 2026-12-12 desde la release fijada de
+k2-fsa; su SHA-256 completo (`f1ee61be…a1498`) coincide con el valor truncado
+que M6 había registrado. Los nueve manifiestos pasan `--strict` con el
+directorio persistente de validación. Si un artefacto se sustituye en el
+futuro, debe documentarse el reemplazo y no se le atribuye el hash anterior.
 
 ## 9. SBOM
 

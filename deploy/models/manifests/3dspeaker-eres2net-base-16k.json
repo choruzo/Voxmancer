@@ -14,11 +14,11 @@
   },
   "file": "3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx",
   "size_bytes": 39593762,
-  "sha256": null,
+  "sha256": "f1ee61be04000b50392a63442e5dd9feaea7e81dddd494d3647cf1c3d88a1498",
   "requirements": [
     "sherpa-onnx and numpy (extra 'diarization')",
     "16 kHz mono PCM input"
   ],
-  "verified": null,
-  "notes": "The file was not retained on the development host after M6 validation; M6 recorded only a truncated SHA-256 (f1ee61be...a1498). The full expected hash must be recorded when the operator downloads it, then verified with tools/verify_manifests.py --strict. Provenance verification is NOT complete without that hash."
+  "verified": "2026-12-12",
+  "notes": "Re-downloaded from the pinned k2-fsa release on 2026-12-12; the full SHA-256 matches the truncated value recorded during M6 validation (f1ee61be...a1498). Provenance is now complete and tools/verify_manifests.py --strict accepts it."
 }
