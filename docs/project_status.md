@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-12
-**Hito actual:** M7 — Distribución (autorizado; M7.0/M7.1 aprobados, M7.2 en curso). M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
+**Hito actual:** M7 — Distribución (autorizado; M7.0/M7.1 aprobados, M7.2 completado, M7.3 en curso). M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
@@ -312,7 +312,7 @@ hasta la puerta del propietario.
 | M7.0 Diseño y contratos | ✅ | `docs/m7_plan.md` |
 | M7.1 Empaquetado reproducible | ✅ | wheel/sdist deterministas, SPA y migraciones dentro del wheel, `voxmancer db`, instalación limpia; ver `docs/m7_packaging.md` |
 | M7-R01…R06 Observaciones del empaquetado | ✅ | verificación aislada con procedencia y assets JS/CSS, arranque de producción con rechazo de esquema, locks de despliegue, extras reales, builds limpios y Python 3.11/3.12; ver `docs/m7_packaging.md` §7 |
-| M7.2 Docker y Compose | 🔄 en curso |
+| M7.2 Docker y Compose | ✅ | imagen multietapa por digest, no root, solo lectura, healthcheck, Compose con perfiles, transcripción real, persistencia y apagado ordenado; ver `docs/m7_docker.md` |
 | M7.3 Instalación nativa | pendiente |
 | M7.4 Seguridad y modelos | pendiente |
 | M7.5 Backup y recuperación | pendiente |
@@ -414,3 +414,5 @@ Q-14/Q-15, M5-AC11 y M4-B documentadas.
 | 2026-12-12 | **M6 integrado en `main`:** PR #6 fusionado con merge commit `a4f2b27` (nuevo HEAD de `main`), historia conservada y sin force push. `feat/m6-7-hardening-review` (`953eb3d`) y `feat/m6-advanced-features` (`f460762`) se conservan. |
 | 2026-12-12 | **M7.0:** `docs/m7_plan.md` con plataformas (Linux x86_64), Python 3.11/3.12, Node 22, dependencias, distribución nativa/Docker, modelos externos, configuración, migraciones, backup, seguridad, CI, soak y aceptación de `0.1.0-alpha`. |
 | 2026-12-12 | **M7.1:** versión `0.1.0a0`; `tools/build_release.py` construye wheel y sdist deterministas con SPA y migraciones empaquetadas; `voxmancer db upgrade/current`; `THIRD_PARTY_NOTICES.md`; `tools/verify_wheel.py` valida CLI, migraciones, `/health`, SPA y extras en un venv limpio. PyPI devuelve 404 para `voxmancer`; no se publica. |
+| 2026-12-12 | **M7-R01…R06:** verificación del wheel desde directorio ajeno al repo, sin `PYTHONPATH`/`VOXMANCER_*`, con procedencia de migraciones/SPA, assets JS/CSS hasheados, rechazo de esquema vacío/desconocido, arranque con auth, extras instalados e importados, `hatchling==1.33.0` fijado, dos árboles limpios + wheel offline desde sdist, locks con hashes y Python 3.11/3.12 separados. |
+| 2026-12-12 | **M7.2:** imagen multietapa CPU-first por digest (630 MiB), usuario 10001, root fs de solo lectura, `cap_drop: ALL`, tini con señales y salida 0, healthcheck, SPA/migraciones dentro, CrispASR/modelos por montaje ro y validación en entrypoint. Compose con perfiles Prometheus/Grafana y LiteLLM. Verificado: migración explícita y rechazo de esquema vacío, auth 401/200, transcripción real CrispASR + Nano Q4_K, persistencia tras reinicio, cancelación sin residuos, parada ordenada con trabajo activo (585 ms) y observabilidad (`up`, Grafana 12.4.0). |

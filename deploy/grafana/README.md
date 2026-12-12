@@ -7,8 +7,13 @@ quien quiera recolectarlas.
 
 ## Importar
 
-1. Arranca Voxmancer y un Prometheus que haga scrape de `GET /metrics`
-   (requiere una clave con scope `read` si la autenticación está activa).
+- Una clave con scope `read` en `deploy/prometheus/token`, legible por el
+  usuario del contenedor de Prometheus (`nobody`), por lo que el fichero debe
+  tener modo `0644`; no se versiona. Con Compose se monta como secreto en
+  `/run/secrets/metrics_token` y el puerto queda en loopback.
+- Perfil opcional listo para `docker compose --profile observability up`
+  (Prometheus hace scrape de `voxmancer:8080/metrics` y Grafana provisiona la
+  fuente y este dashboard).
 2. En Grafana: **Dashboards → Import → Upload JSON**.
 3. Selecciona la fuente de datos Prometheus en la variable `DS_PROMETHEUS` que pide
    el importador.

@@ -114,6 +114,22 @@ impedir el arranque.
 - Compose con Voxmancer como servicio principal; Prometheus y Grafana
   opcionales; LiteLLM opcional.
 
+Implementado en `deploy/docker/Dockerfile` y `compose.yaml`; procedimiento,
+matriz de validación y límites en `docs/m7_docker.md`.
+
+- Multi-stage: Node construye la SPA y desaparece; Python 3.12 instala el lock
+  con hashes y construye el wheel; el runtime solo lleva Python, ffmpeg, tini y
+  el venv.
+- Bases por digest: `python:3.12-slim-bookworm`, `node:22-bookworm-slim`,
+  `ghcr.io/astral-sh/uv:0.13.14`.
+- `tini -g -e 143` como PID 1; `read_only`, `cap_drop: ALL`,
+  `no-new-privileges`, `/tmp` en tmpfs, puerto en loopback, auth obligatoria.
+- El entrypoint valida binario/modelo, imprime versión y SHA-256 de CrispASR y
+  falla con un mensaje accionable si faltan.
+- Compose incluye perfiles `observability` (Prometheus + Grafana) y `litellm`.
+- Tamaño medido ≈630 MiB; ffmpeg 5.1.9; la imagen completa no es
+  bit-reproducible por los paquetes `apt` (el wheel sí).
+
 ## 7. Gestión de modelos
 
 - Los modelos viven en un directorio externo (`VOXMANCER_MODELS_DIR`).

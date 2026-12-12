@@ -1,0 +1,112 @@
+name: voxmancer
+
+x-voxmancer-env: &voxmancer-env
+  VOXMANCER_DATA_DIR: /data
+  VOXMANCER_HOST: 0.0.0.0
+  VOXMANCER_PORT: "8080"
+  VOXMANCER_ENGINE: ${VOXMANCER_ENGINE:-crispasr-cli}
+  VOXMANCER_CRISPASR_BIN: ${VOXMANCER_CRISPASR_BIN:-/opt/crispasr/crispasr}
+  VOXMANCER_CRISPASR_MODEL: ${VOXMANCER_CRISPASR_MODEL:-/models/cohere-nano/cohere-transcribe-2-nano-q4_k.gguf}
+  VOXMANCER_CRISPASR_THREADS: ${VOXMANCER_CRISPASR_THREADS:-4}
+  # Exposing the container beyond loopback requires auth; never disable it to
+  # work around a connectivity problem.
+  VOXMANCER_AUTH_REQUIRED: "true"
+  VOXMANCER_LOG_LEVEL: ${VOXMANCER_LOG_LEVEL:-info}
+
+services:
+  voxmancer:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        SOURCE_DATE_EPOCH: ${SOURCE_DATE_EPOCH:-0}
+        SOURCE_REVISION: ${VOXMANCER_BUILD_REVISION:-local}
+    image: ${VOXMANCER_IMAGE:-voxmancer:0.1.0-alpha}
+    restart: unless-stopped
+    environment: *voxmancer-env
+    # Loopback only by default. Publish through a TLS reverse proxy instead of
+    # binding 0.0.0.0.
+    ports:
+      - "127.0.0.1:${VOXMANCER_PUBLISHED_PORT:-8080}:8080"
+    volumes:
+      - voxmancer-data:/data
+      # Models and the external engine stay outside the image and read-only.
+      - ${VOXMANCER_MODELS_DIR:-./models}:/models:ro
+      - ${VOXMANCER_CRISPASR_DIR:-./crispasr}:/opt/crispasr:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: ${VOXMANCER_CPUS:-2.0}
+    mem_limit: ${VOXMANCER_MEMORY:-3g}
+    stop_grace_period: ${VOXMANCER_STOP_GRACE:-45s}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+
+  # Optional. `docker compose --profile observability up`
+  prometheus:
+    image: prom/prometheus:v3.9.1@sha256:1f0f50f06acaceb0f5670d2c8a658a599affe7b0d8e78b898c1035653849a702
+    profiles: ["observability"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    secrets:
+      - metrics_token
+    ports:
+      - "127.0.0.1:${VOXMANCER_PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      - voxmancer
+
+  grafana:
+    image: grafana/grafana:12.4.0@sha256:b0ae311af06228bcfd4a620504b653db80f5b91e94dc3dc2a5b7dab202bcde20
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${VOXMANCER_GRAFANA_PASSWORD:-change-me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/voxmancer.json:/etc/grafana/dashboards/voxmancer.json:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${VOXMANCER_GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+
+  # Optional LLM gateway. Voxmancer talks to it over VOXMANCER_LLM_BASE_URL.
+  # Not a deployment requirement: without it, LLM features stay disabled.
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable@sha256:64fa7b0363586fbf7bb4498d602cc41fe1b9419d2dda0851a3ff269ff11a3dbb
+    profiles: ["litellm"]
+    command: ["--config", "/etc/litellm/config.yaml", "--port", "4000"]
+    environment:
+      VOXMANCER_LLM_UPSTREAM_BASE_URL: ${VOXMANCER_LLM_UPSTREAM_BASE_URL:-}
+      VOXMANCER_LLM_UPSTREAM_API_KEY: ${VOXMANCER_LLM_UPSTREAM_API_KEY:-}
+    volumes:
+      - ./deploy/litellm/config.example.yaml:/etc/litellm/config.yaml:ro
+    ports:
+      - "127.0.0.1:${VOXMANCER_LITELLM_PORT:-4000}:4000"
+
+volumes:
+  voxmancer-data:
+  prometheus-data:
+  grafana-data:
+
+secrets:
+  metrics_token:
+    file: ${VOXMANCER_METRICS_TOKEN_FILE:-./deploy/prometheus/token}

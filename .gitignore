@@ -1,6 +1,8 @@
 # Local environments
 .venv/
 .venv-*/
+.env
+deploy/prometheus/token
 
 # Python
 __pycache__/
