@@ -25,7 +25,27 @@ if [ "${VOXMANCER_ENGINE:-fake}" = "crispasr-cli" ]; then
         exit 64
     fi
     sum=$(sha256sum "$bin" | cut -d' ' -f1)
+    expected=${VOXMANCER_CRISPASR_SHA256:-}
+    if [ -n "$expected" ] && [ "$sum" != "$expected" ]; then
+        echo "voxmancer: CrispASR binary hash mismatch" >&2
+        echo "voxmancer: expected $expected" >&2
+        echo "voxmancer: actual   $sum" >&2
+        exit 65
+    fi
     echo "voxmancer: crispasr ${version} sha256 ${sum}" >&2
+    # The model can be several GiB. Hash it only when the operator pins an
+    # expected value; a hash printed at startup is logging, not provenance.
+    model_expected=${VOXMANCER_CRISPASR_MODEL_SHA256:-}
+    if [ -n "$model_expected" ]; then
+        model_sum=$(sha256sum "$model" | cut -d' ' -f1)
+        if [ "$model_sum" != "$model_expected" ]; then
+            echo "voxmancer: model hash mismatch" >&2
+            echo "voxmancer: expected $model_expected" >&2
+            echo "voxmancer: actual   $model_sum" >&2
+            exit 65
+        fi
+        echo "voxmancer: model sha256 ${model_sum}" >&2
+    fi
 fi
 
 exec voxmancer "$@"

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "component": "model",
+  "id": "cohere-transcribe-2.0-nano-q8_0",
+  "kind": "asr",
+  "runtime": "crispasr-cli >= 0.8.57",
+  "architecture": "cohere-transcribe-2.0-nano (0.45B), GGUF Q8_0",
+  "revision": "e6ea048e799a67d0d41085ccb48d72f34a6aaecb",
+  "source_url": "https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF/resolve/e6ea048e799a67d0d41085ccb48d72f34a6aaecb/cohere-transcribe-2-nano-q8_0.gguf",
+  "license": {
+    "code": "Apache-2.0",
+    "weights": "Apache-2.0",
+    "derivative": "Apache-2.0 (GGUF Q8_0 quantization by cstr)"
+  },
+  "file": "cohere-transcribe-2-nano-q8_0.gguf",
+  "size_bytes": 504498240,
+  "sha256": "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037",
+  "requirements": [
+    "CPU x86_64 with AVX2",
+    "approx. 0.8 GiB RSS for one inference"
+  ],
+  "verified": "2026-12-12",
+  "notes": "Reference quality variant used in M1/M6 benchmarks."
+}

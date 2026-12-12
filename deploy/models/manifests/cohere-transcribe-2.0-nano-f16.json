@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "component": "model",
+  "id": "cohere-transcribe-2.0-nano-f16",
+  "kind": "asr",
+  "runtime": "crispasr-cli >= 0.8.57",
+  "architecture": "cohere-transcribe-2.0-nano (0.45B), GGUF F16",
+  "revision": "e6ea048e799a67d0d41085ccb48d72f34a6aaecb",
+  "source_url": "https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF/resolve/e6ea048e799a67d0d41085ccb48d72f34a6aaecb/cohere-transcribe-2-nano-f16.gguf",
+  "license": {
+    "code": "Apache-2.0",
+    "weights": "Apache-2.0",
+    "derivative": "Apache-2.0 (GGUF conversion by cstr)"
+  },
+  "file": "cohere-transcribe-2-nano-f16.gguf",
+  "size_bytes": 918603776,
+  "sha256": "c3dca05556a881d37d9af2aeeb0b0fe90b2c11be9fda668369522524887f824c",
+  "requirements": [
+    "CPU x86_64 with AVX2",
+    "approx. 1.0 GiB RSS for one inference"
+  ],
+  "verified": "2026-12-12",
+  "notes": "Full-precision GGUF; larger and slower than Q4_K/Q8_0 on this host. Not the default model."
+}

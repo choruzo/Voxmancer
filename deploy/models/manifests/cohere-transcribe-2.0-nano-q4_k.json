@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "component": "model",
+  "id": "cohere-transcribe-2.0-nano-q4_k",
+  "kind": "asr",
+  "runtime": "crispasr-cli >= 0.8.57",
+  "architecture": "cohere-transcribe-2.0-nano (0.45B), GGUF Q4_K",
+  "revision": "e6ea048e799a67d0d41085ccb48d72f34a6aaecb",
+  "source_url": "https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF/resolve/e6ea048e799a67d0d41085ccb48d72f34a6aaecb/cohere-transcribe-2-nano-q4_k.gguf",
+  "license": {
+    "code": "Apache-2.0",
+    "weights": "Apache-2.0",
+    "derivative": "Apache-2.0 (GGUF Q4_K quantization by cstr)"
+  },
+  "file": "cohere-transcribe-2-nano-q4_k.gguf",
+  "size_bytes": 283641920,
+  "sha256": "8371a9b6f043166d2775094de78bf070f949959abb5739be247c5300b8deb3b6",
+  "requirements": [
+    "CPU x86_64 with AVX2",
+    "approx. 0.6 GiB RSS for one inference"
+  ],
+  "verified": "2026-12-12",
+  "notes": "Default model for the CPU-first alpha. The quantized derivative keeps the upstream Apache-2.0 terms."
+}

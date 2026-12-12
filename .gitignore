@@ -16,6 +16,10 @@ __pycache__/
 models/
 *.gguf
 *.safetensors
+# The manifest directory is metadata, not weights.
+!deploy/models/
+!deploy/models/manifests/
+!deploy/models/manifests/*.json
 benchmarks/tmp/
 benchmarks/m4/
 benchmarks/m5/
