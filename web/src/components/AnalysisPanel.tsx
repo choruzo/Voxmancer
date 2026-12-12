@@ -157,6 +157,11 @@ export function AnalysisPanel({
                   {diarization.speaker_count} hablante(s) detectado(s) ·{" "}
                   {diarization.turns.length} turnos
                 </p>
+                {diarization.synthetic ? (
+                  <p className="small muted no-margin">
+                    Resultado sintético de pruebas; no es diarización real.
+                  </p>
+                ) : null}
                 {diarization.warnings.length > 0 ? (
                   <p className="small muted no-margin">{diarization.warnings.join(", ")}</p>
                 ) : null}
@@ -210,9 +215,14 @@ export function AnalysisPanel({
           <div className="stack-sm">
             <div className="row">
               <StatusBadge status={llmItem.status} />
-              {llmItem.result?.provenance?.model ? (
+              {llmItem.stale ? <span className="badge badge-active">Desactualizado</span> : null}
+              {llmItem.result?.provenance?.model_returned ||
+              llmItem.result?.provenance?.model_requested ? (
                 <span className="small muted">
-                  {String(llmItem.result.provenance.model)}
+                  {String(
+                    llmItem.result?.provenance?.model_returned ??
+                      llmItem.result?.provenance?.model_requested,
+                  )}
                 </span>
               ) : null}
               {ACTIVE.has(llmItem.status) ? (

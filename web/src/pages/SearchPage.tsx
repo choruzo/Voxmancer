@@ -117,6 +117,11 @@ export function SearchPage() {
                   <span className="small mono muted">
                     {hit.job_id.slice(0, 8)} · {formatTimestamp(hit.start_s)} · segmento{" "}
                     {hit.segment_index}
+                    {hit.matched_field === "edited"
+                      ? " · texto editado"
+                      : hit.matched_field === "both"
+                        ? " · original y editado"
+                        : ""}
                   </span>
                   <span>
                     <Highlighted snippet={hit.snippet} />

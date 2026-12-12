@@ -109,6 +109,9 @@ export type AnalysisItem = {
   profile: string | null;
   status: string;
   progress: number;
+  priority?: number;
+  stale?: boolean;
+  source_revision?: string | null;
   error_code: string | null;
   error_message: string | null;
   result: {
@@ -144,6 +147,7 @@ export type DiarizationResponse = {
     speaker: string | null;
   }>;
   warnings: string[];
+  synthetic?: boolean;
 };
 
 export type SearchHit = {
@@ -154,6 +158,7 @@ export type SearchHit = {
   snippet: string;
   rank: number | null;
   edited: boolean;
+  matched_field?: "raw" | "edited" | "both";
 };
 
 export type SearchPage = { items: SearchHit[]; total: number; mode: string };
@@ -501,6 +506,7 @@ export function createApi(client: ApiClient, baseUrl: string, apiKey: string | n
         profile?: "summary" | "minutes" | "actions" | "custom";
         instructions?: string;
         max_speakers?: number;
+        num_speakers?: number;
       },
     ): Promise<AnalysisItem> => {
       const response = await raw(baseUrl, apiKey, `/api/v1/jobs/${jobId}/analysis`, {
