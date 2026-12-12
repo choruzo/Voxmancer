@@ -57,7 +57,7 @@ echo "duration_s=$DURATION"
 cd "$ROOT"
 
 setsid uv run python tools/bench/llm_stub.py --port "$LLM_PORT" \
-  --counter "$RUN_DIR/llm-requests.txt" >"$LOGS/llm-stub.log" 2>&1 &
+  --counter "$LOGS/llm-requests.txt" >"$LOGS/llm-stub.log" 2>&1 &
 LLM_PID=$!
 
 setsid uv run python tools/bench/soak.py \
@@ -75,7 +75,7 @@ setsid uv run python tools/bench/soak.py \
 SOAK_PID=$!
 
 cleanup() {
-  touch "$RUN_DIR/stop-observer" 2>/dev/null || true
+  touch "$OUT/$RUN_ID.stop-observer" 2>/dev/null || true
   kill "$SCENARIO_PID" "$OBSERVER_PID" "$LLM_PID" 2>/dev/null || true
 }
 SCENARIO_PID=""
@@ -107,7 +107,7 @@ fi
 
 setsid uv run python tools/bench/soak_observer.py \
   --data-dir "$DATA_DIR" --port "$PORT" --out "$RUN_DIR/observer" \
-  --interval-s 5 --integrity-interval-s 60 --stop-file "$RUN_DIR/stop-observer" \
+  --interval-s 5 --integrity-interval-s 60 --stop-file "$OUT/$RUN_ID.stop-observer" \
   >"$LOGS/observer.log" 2>&1 &
 OBSERVER_PID=$!
 
@@ -128,7 +128,7 @@ SOAK_RC=$?
 set -e
 echo "soak_rc=$SOAK_RC"
 
-touch "$RUN_DIR/stop-observer"
+touch "$OUT/$RUN_ID.stop-observer"
 sleep 5
 kill "$SCENARIO_PID" 2>/dev/null || true
 wait "$OBSERVER_PID" 2>/dev/null || true
