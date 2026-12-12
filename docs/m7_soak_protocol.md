@@ -27,7 +27,7 @@ representativa de otro hardware.
 | Diarización | sherpa-onnx 2.0.4; segmentación `220ad67c…079`, embedding `f1ee61be…a1498` |
 | ffmpeg | versión del host registrada en `fingerprint.json` |
 | Configuración | motor `crispasr-cli`; 4 hilos; concurrencia de lote 2; diarización `sherpa-onnx`, máx. 2 hablantes y 60 s; retención audio 900 s, artefactos 1800 s, barrido 60 s; LLM local simulado |
-| Artefactos | `/home/ai/voxmancer-validation` (0700; ficheros 0600), fuera del repositorio y de `/tmp` |
+| Artefactos | `<validation-dir>` (0700; ficheros 0600), fuera del repositorio y de `/tmp` |
 
 El motor se verifica con `VOXMANCER_CRISPASR_SHA256` antes de ejecutarlo. La
 imagen se construye desde el mismo commit y se ejecuta una transcripción real
@@ -67,7 +67,7 @@ del escenario nominal y se cuentan aparte de los fallos espontáneos.
   `tmp`; `PRAGMA quick_check` cada 60 s; resumen atómico cada minuto.
 - `tools/bench/soak_scenarios.py`: Live, diarización y LLM; un JSONL aparte.
 - La evidencia se escribe en
-  `/home/ai/voxmancer-validation/results/m7-soak/<run-id>/` y sobrevive a un
+  `<validation-dir>/results/m7-soak/<run-id>/` y sobrevive a un
   reinicio del host. Si el host se reinicia, se conservan las líneas parciales,
   se registra la causa y **no se declara una ventana continua de 8 h**.
 

@@ -629,7 +629,9 @@ def test_scenario_environment_is_opt_in(tmp_path: Path, monkeypatch) -> None:
     assert "VOXMANCER_DIARIZATION_BACKEND" not in environment
 
 
-def test_scenario_environment_maps_only_explicit_soak_variables(tmp_path: Path, monkeypatch) -> None:
+def test_scenario_environment_maps_only_explicit_soak_variables(
+    tmp_path: Path, monkeypatch
+) -> None:
     monkeypatch.setenv("VOXMANCER_SOAK_LLM_BASE_URL", "http://127.0.0.1:18000/v1")
     monkeypatch.setenv("VOXMANCER_SOAK_LLM_MODEL", "stub-model")
     monkeypatch.setenv("VOXMANCER_SOAK_DIARIZATION_BACKEND", "sherpa-onnx")

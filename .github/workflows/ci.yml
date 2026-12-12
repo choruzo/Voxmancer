@@ -228,13 +228,14 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $key" http://127.0.0.1:18080/api/v1/engines)" = "200"
           docker stop -t 45 voxmancer-ci >/dev/null
           docker rm voxmancer-ci >/dev/null
-          docker run --rm -v "$volume:/data" --tmpfs /out \
+          mkdir -p "$RUNNER_TEMP/voxmancer-backup"
+          docker run --rm -v "$volume:/data" -v "$RUNNER_TEMP/voxmancer-backup:/out" \
             -e VOXMANCER_ENGINE=fake \
             -e VOXMANCER_ALLOW_FAKE_ENGINE=true \
             -e VOXMANCER_TEST_MODE=true \
             -e VOXMANCER_DATA_DIR=/data \
             voxmancer:ci backup create --data-dir /data --output /out/backup.tar.gz >/dev/null
-          docker run --rm -v "$volume:/data" --tmpfs /out \
+          docker run --rm -v "$volume:/data" -v "$RUNNER_TEMP/voxmancer-backup:/out" \
             -e VOXMANCER_ENGINE=fake \
             -e VOXMANCER_DATA_DIR=/data \
             --entrypoint sh voxmancer:ci -c 'voxmancer backup verify /out/backup.tar.gz' >/dev/null
