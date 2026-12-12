@@ -34,6 +34,8 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: true
           cache-dependency-glob: uv.lock
+      - name: Prepare an empty frontend output for the editable install
+        run: mkdir -p web/dist
       - name: Install locked environment
         run: uv sync --frozen --all-extras --no-install-project
       - name: Lockfile is current
@@ -109,6 +111,8 @@ jobs:
           python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
+      - name: Prepare an empty frontend output for the editable install
+        run: mkdir -p web/dist
       - name: Install locked environment
         run: uv sync --frozen --all-extras --no-install-project
       - name: Build release artifacts
@@ -233,4 +237,4 @@ jobs:
           docker run --rm -v "$volume:/data" --tmpfs /out \
             -e VOXMANCER_ENGINE=fake \
             -e VOXMANCER_DATA_DIR=/data \
-            voxmancer:ci sh -c 'voxmancer backup verify /out/backup.tar.gz' >/dev/null
+            --entrypoint sh voxmancer:ci -c 'voxmancer backup verify /out/backup.tar.gz' >/dev/null
