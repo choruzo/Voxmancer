@@ -410,7 +410,8 @@ class JobManager:
                 session.add(artifact)
                 await session.commit()
             except Exception as exc:
-                work_path.unlink(missing_ok=True)
+                await session.rollback()
+                await self._discard_work_artifact(session, job_id, work_path)
                 if token.is_set() or self._stopping:
                     await self._stop_or_cancel(session, job_id)
                 else:
@@ -418,7 +419,7 @@ class JobManager:
                 return
 
             if token.is_set():
-                work_path.unlink(missing_ok=True)
+                await self._discard_work_artifact(session, job_id, work_path)
                 await self._stop_or_cancel(session, job_id)
                 return
 
@@ -431,12 +432,12 @@ class JobManager:
                 values={"progress": 30},
             )
             if not started:
-                work_path.unlink(missing_ok=True)
+                await self._discard_work_artifact(session, job_id, work_path)
                 await self._cancel_claimed(session, job_id)
                 return
             await session.refresh(job)
             if job.cancel_requested:
-                work_path.unlink(missing_ok=True)
+                await self._discard_work_artifact(session, job_id, work_path)
                 await self._stop_or_cancel(session, job_id)
                 return
 
@@ -471,17 +472,17 @@ class JobManager:
                     )
                 except EngineCancelledError:
                     INFERENCE_ERRORS.labels(engine=engine_id, code="engine_cancelled").inc()
-                    work_path.unlink(missing_ok=True)
+                    await self._discard_work_artifact(session, job_id, work_path)
                     await self._stop_or_cancel(session, job_id)
                     return
                 except EngineTimeoutError as exc:
                     INFERENCE_ERRORS.labels(engine=engine_id, code="engine_timeout").inc()
-                    work_path.unlink(missing_ok=True)
+                    await self._discard_work_artifact(session, job_id, work_path)
                     await self._fail_in_session(session, job_id, "engine_timeout", str(exc))
                     return
                 except Exception as exc:
                     INFERENCE_ERRORS.labels(engine=engine_id, code=_error_code(exc)).inc()
-                    work_path.unlink(missing_ok=True)
+                    await self._discard_work_artifact(session, job_id, work_path)
                     await self._fail_in_session(session, job_id, _error_code(exc), str(exc))
                     return
             finally:
@@ -494,7 +495,7 @@ class JobManager:
 
             await session.refresh(job)
             if token.is_set() or job.cancel_requested:
-                work_path.unlink(missing_ok=True)
+                await self._discard_work_artifact(session, job_id, work_path)
                 await self._cancel_claimed(session, job_id)
                 return
 
@@ -507,20 +508,20 @@ class JobManager:
                 values={"progress": 85},
             )
             if not post:
-                work_path.unlink(missing_ok=True)
+                await self._discard_work_artifact(session, job_id, work_path)
                 await self._cancel_claimed(session, job_id)
                 return
             try:
                 validate_result(result)
                 await self._persist_result(session, job_id, result)
             except Exception as exc:
-                work_path.unlink(missing_ok=True)
+                await self._discard_work_artifact(session, job_id, work_path)
                 await self._fail_in_session(session, job_id, _error_code(exc), str(exc))
                 return
 
             await session.refresh(job)
             if job.cancel_requested or JobStatus(job.status) is JobStatus.CANCELLING:
-                work_path.unlink(missing_ok=True)
+                await self._discard_work_artifact(session, job_id, work_path)
                 await self._stop_or_cancel(session, job_id)
                 return
 
@@ -627,6 +628,24 @@ class JobManager:
             )
         else:
             await self._cancel_claimed(session, job_id)
+
+    async def _discard_work_artifact(
+        self, session: AsyncSession, job_id: str, work_path: Path
+    ) -> None:
+        """Remove the normalized WAV row before unlinking its file.
+
+        Committing the artifact and then deleting the file on cancellation used
+        to leave a dangling ``artifacts`` row, which a backup/restore integrity
+        check correctly rejects. Deleting the row first keeps the database free
+        of references to files that no longer exist.
+        """
+        artifact = await session.scalar(
+            select(Artifact).where(Artifact.job_id == job_id, Artifact.kind == "normalized_wav")
+        )
+        if artifact is not None:
+            await session.delete(artifact)
+            await session.commit()
+        work_path.unlink(missing_ok=True)
 
     async def _cancel_claimed(self, session: AsyncSession, job_id: str) -> None:
         current = await session.get(Job, job_id)

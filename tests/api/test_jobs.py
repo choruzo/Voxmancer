@@ -128,6 +128,15 @@ def test_cancel_running_job(tmp_path: Path) -> None:
         assert final["status"] == "cancelled"
         assert client.get(f"/api/v1/jobs/{job_id}/result").status_code == 409
 
+    import sqlite3
+
+    with sqlite3.connect(settings.data_dir / "voxmancer.db") as connection:
+        artifacts = connection.execute(
+            "SELECT path FROM artifacts WHERE job_id = ?", (job_id,)
+        ).fetchall()
+    assert artifacts == []
+    assert not (settings.work_dir / f"{job_id}.wav").exists()
+
 
 def test_auth_required_and_scopes(tmp_path: Path) -> None:
     from tests.helpers import seed_key
