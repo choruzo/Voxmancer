@@ -200,6 +200,7 @@ see [Q-01](docs/open_questions.md).
 | [docs/m6_closure.md](docs/m6_closure.md) | M6 closure: acceptance matrix, evidence, accepted limits and integration record |
 | [docs/m6_plan.md](docs/m6_plan.md) | M6 design: diarization, LLM analysis, batches, search and templates |
 | [docs/m6_review.md](docs/m6_review.md) | M6.7 hardening findings, real-engine evidence and acceptance matrix |
+| [docs/m7_plan.md](docs/m7_plan.md) | M7 distribution, packaging, deployment and release criteria |
 | [docs/benchmarks/m6.md](docs/benchmarks/m6.md) | M6 evaluation harnesses, real DER/LLM results and limits |
 | [docs/adr/0020-diarization.md](docs/adr/0020-diarization.md) | Diarization as optional local post-process, labels not identities |
 | [docs/adr/0026-m6-7-hardening.md](docs/adr/0026-m6-7-hardening.md) | M6.7 admission, retention, transport and grounding policies |

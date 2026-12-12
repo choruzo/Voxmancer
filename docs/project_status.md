@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-12
-**Hito actual:** M6 cerrado en ingeniería el 2026-12-12 (M6-AC13 parcial); M7 — Distribución autorizado. M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
+**Hito actual:** M7 — Distribución (autorizado; M7.0/M7.1 en curso). M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
@@ -12,6 +12,8 @@ integrados en `main` (`1d33c2c`)
 **M6:** cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; ver
 `docs/m6_closure.md`. PR #6 integrado en `main` (`a4f2b27`). Limitaciones
 D-09/D-10/D-13 y diarización de una hora siguen abiertas
+**M7:** autorizado el 2026-12-12; plan en `docs/m7_plan.md`; objetivo
+`0.1.0-alpha`, sin publicar
 
 ## 1. Resumen
 
@@ -290,13 +292,37 @@ evidencias: [m6_review.md](m6_review.md); decisiones: ADR 0020–0026.
 **Decisiones implementadas:** diarización post-proceso sin GPU obligatoria; LLM
 independiente del ASR y desactivado por defecto; persistencia Live solo opt-in;
 datos derivados con la misma retención y borrado que el resto; admisión acotada,
-aging y pools separados; proxy implícito prohibido. **No hay merge**: la rama
-espera decisión del propietario.
+aging y pools separados; proxy implícito prohibido. **Integrada en `main`** con
+el PR #6 (merge `a4f2b27`).
 
 **Límites declarados:** D-09 (diarización con reuniones reales consentidas),
-D-10 (revisión humana de actas), D-12 (cancelación efectiva de diarización
-bloqueante), D-13 (falsos positivos de la heurística de inyección). La
-cancelación de `sherpa-onnx` no se declara efectiva.
+D-10 (revisión humana de actas) y D-13 (falsos positivos de la heurística de
+inyección). D-12 queda resuelta en ingeniería mediante terminación del proceso
+hijo. La diarización de una hora no se declara validada.
+
+## 7.5. M7 — Distribución (autorizado, en curso)
+
+**Estado:** autorizado el 2026-12-12 desde `main` (`a4f2b27`); rama
+`feat/m7-distribution`. Plan y criterios: [m7_plan.md](m7_plan.md). Objetivo
+`0.1.0-alpha` (PEP 440 `0.1.0a0`), sin publicar en PyPI/GHCR ni crear releases
+hasta la puerta del propietario.
+
+| Tarea | Estado |
+|---|---|
+| M7.0 Diseño y contratos | 🔄 en curso |
+| M7.1 Empaquetado reproducible | pendiente |
+| M7.2 Docker y Compose | pendiente |
+| M7.3 Instalación nativa | pendiente |
+| M7.4 Seguridad y modelos | pendiente |
+| M7.5 Backup y recuperación | pendiente |
+| M7.6 CI/CD | pendiente |
+| M7.7 Soak de 8 h | pendiente |
+| M7.8 Documentación de usuario | pendiente |
+| M7.9 Puerta de release | pendiente |
+
+**Límites de la primera release:** Linux x86_64, sin GPU validada, un único nodo
+y una única base SQLite; diarización y actas experimentales; D-09/D-10/D-13,
+Q-14/Q-15, M5-AC11 y M4-B documentadas.
 
 ## 8. Bloqueos
 
