@@ -108,6 +108,9 @@ Son dos problemas distintos (M7-R03):
   - `deploy/requirements/release.lock`: runtime obligatorio con hashes.
   - `deploy/requirements/release-extras.lock`: runtime + extras `silero` y
     `diarization`, con hashes.
+  - `deploy/requirements/release-silero.lock` y
+    `release-diarization.lock`: un extra cada uno, usados por las variantes de
+    imagen y por la instalación nativa selectiva.
 
   ```bash
   uv pip install --require-hashes -r deploy/requirements/release.lock
@@ -141,3 +144,5 @@ Son dos problemas distintos (M7-R03):
 - No se ha publicado en PyPI, no se ha firmado y no se ha creado ningún tag.
 - La instalación limpia se probó en el host de desarrollo (Linux x86_64); no se
   declara soporte de otras plataformas.
+- M7.4 añade las variantes de imagen y M7.5 el CLI `voxmancer backup`; ambos se
+  entregan en el wheel/sdist de la misma versión y se validaron por separado.
