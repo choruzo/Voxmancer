@@ -117,6 +117,7 @@ setsid uv run python tools/bench/soak_scenarios.py \
   --out "$RUN_DIR/scenarios" \
   --duration-s "$((DURATION + 300))" \
   --live-wav "$FIX/es-030s.wav" \
+  --engine crispasr-cli --model cohere-transcribe-2.0-nano \
   --live-every-s 1200 --live-start-s 120 --live-timeout-s 180 \
   --llm-every-s 900 \
   >"$LOGS/scenarios.log" 2>&1 &
