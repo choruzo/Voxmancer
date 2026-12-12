@@ -31,6 +31,10 @@ El archivo contiene:
   origen, lista de ficheros, tamaño y SHA-256 de cada uno.
 - Los modelos **no** se incluyen: se recuperan desde los manifiestos de
   `deploy/models/manifests`.
+- Los sidecars `voxmancer.db-wal`/`-shm` que SQLite crea al leer la revisión de
+  esquema se eliminan tras el checkpoint: un backup válido no los contiene.
+- Cancelar o fallar un trabajo borra primero la fila `normalized_wav` y después
+  el fichero; un backup no debe contener referencias a ficheros ya eliminados.
 
 El archivo se crea con modo `0600` y sin seguir symlinks. Los **metadatos
 del TAR están normalizados** (uid/gid 0, mtime 0, orden estable), pero el
