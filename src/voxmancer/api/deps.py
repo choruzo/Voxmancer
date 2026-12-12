@@ -111,6 +111,8 @@ def require_scope(scope: str) -> Callable[..., Awaitable[Principal]]:
 READ = require_scope("read")
 WRITE = require_scope("write")
 ADMIN = require_scope("admin")
+# Prometheus only needs to scrape /metrics. A metrics key grants nothing else.
+METRICS = require_scope("metrics")
 
 
 async def authenticate_audio(

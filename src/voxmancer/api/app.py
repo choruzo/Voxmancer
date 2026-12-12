@@ -42,6 +42,7 @@ from voxmancer.api.batches import register_batch_routes
 from voxmancer.api.body_limit import BodyLimitMiddleware
 from voxmancer.api.deps import (
     ADMIN,
+    METRICS,
     READ,
     WRITE,
     Principal,
@@ -321,7 +322,7 @@ def _register_routes(app: FastAPI) -> None:
         )
 
     @app.get("/metrics")
-    async def metrics(request: Request, _: Principal = Depends(READ)) -> Response:
+    async def metrics(request: Request, _: Principal = Depends(METRICS)) -> Response:
         sampler = _sampler(request)
         if sampler is None:
             mark_system_metrics_unavailable("sampler_not_initialised")
