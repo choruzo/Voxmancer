@@ -37,11 +37,19 @@ procesadores.
 ## 3. Versiones de Python y Node
 
 - **Python de ejecución:** 3.11 y 3.12 (el proyecto declara `>=3.11`). La imagen
-  Docker fija **3.12**.
+  Docker fija **3.12**. Ambos se validan por separado en M7-R06
+  (`tools/verify_wheel.py --python 3.11 --python 3.12`).
 - **Node:** LTS fijada en `.nvmrc` (`v22.23.2`), solo para construir el frontend.
   El runtime Python no necesita Node.
 - **Gestor Python:** `uv` con `uv.lock` versionado; `pip` solo dentro de un
   entorno virtual para validar el wheel.
+- **Herramientas de build fijadas:** `hatchling==1.33.0`, `uv 0.13.14`, npm
+  `10.9.8`. `tools/build_release.py` registra las versiones usadas y
+  `tools/repro_build.py` demuestra bytes idénticos desde árboles limpios.
+- **Despliegue reproducible:** `deploy/requirements/release.lock` y
+  `release-extras.lock` (con hashes) se generan desde `uv.lock`. `pip install
+  voxmancer` sin restricciones no es reproducible por sí solo; se documenta la
+  diferencia.
 
 ## 4. Dependencias
 
@@ -88,6 +96,8 @@ impedir el arranque.
   documentada.
 - Procedimiento de actualización, rollback y desinstalación sin borrar datos
   por sorpresa.
+- Instalación reproducible con `deploy/requirements/release.lock` (o `uv sync
+  --frozen`); `pip` sin restricciones queda documentado como no reproducible.
 
 ### 6.2. Docker
 

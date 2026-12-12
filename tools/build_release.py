@@ -39,7 +39,16 @@ def run(command: list[str], *, cwd: Path = ROOT, env: dict[str, str] | None = No
 
 
 def source_date_epoch() -> str:
-    """Use the commit timestamp so the same tree produces the same artifacts."""
+    """Pin the build timestamp so equivalent trees produce the same bytes.
+
+    An explicit ``SOURCE_DATE_EPOCH`` wins (clean-tree repro builds set it);
+    otherwise the current commit timestamp is used.
+    """
+    configured = os.environ.get("SOURCE_DATE_EPOCH")
+    if configured:
+        if not configured.isdigit():
+            raise SystemExit("SOURCE_DATE_EPOCH must be a Unix timestamp")
+        return configured
     try:
         value = subprocess.check_output(
             ["git", "log", "-1", "--format=%ct"], cwd=ROOT, text=True
@@ -47,6 +56,25 @@ def source_date_epoch() -> str:
         return value or "0"
     except (OSError, subprocess.CalledProcessError):
         return "0"
+
+
+def tool_versions() -> dict[str, str]:
+    """Record the tools that produced the artifacts (M7-R05)."""
+    versions: dict[str, str] = {}
+    for name, command in (
+        ("uv", ["uv", "--version"]),
+        ("node", ["node", "--version"]),
+        ("npm", ["npm", "--version"]),
+        ("python", ["python3", "--version"]),
+        ("ffmpeg", ["ffmpeg", "-version"]),
+    ):
+        try:
+            output = subprocess.check_output(command, cwd=ROOT, text=True, stderr=subprocess.STDOUT)
+        except (OSError, subprocess.CalledProcessError):
+            versions[name] = "unavailable"
+            continue
+        versions[name] = output.splitlines()[0].strip()
+    return versions
 
 
 def build_frontend() -> None:
@@ -63,6 +91,11 @@ def check_wheel(path: Path) -> None:
         for required in REQUIRED_WHEEL:
             if required not in names:
                 raise SystemExit(f"wheel is missing {required}")
+        assets = [name for name in names if name.startswith("voxmancer/webdist/assets/")]
+        if not any(name.endswith(".js") for name in assets):
+            raise SystemExit("wheel is missing the bundled JavaScript asset")
+        if not any(name.endswith(".css") for name in assets):
+            raise SystemExit("wheel is missing the bundled CSS asset")
         leaked = [
             name
             for name in names
@@ -138,6 +171,8 @@ def main(argv: list[str] | None = None) -> int:
     check_sdist(sdists[0])
     for artifact in (wheels[0], sdists[0]):
         print(f"sha256 {sha256(artifact)}  {artifact.name}")
+    for name, version in tool_versions().items():
+        print(f"tool {name}: {version}")
     print("release build OK")
     return 0
 

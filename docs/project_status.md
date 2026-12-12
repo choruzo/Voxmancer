@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-12
-**Hito actual:** M7 — Distribución (autorizado; M7.0/M7.1 completados). M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
+**Hito actual:** M7 — Distribución (autorizado; M7.0/M7.1 aprobados, M7.2 en curso). M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
@@ -311,7 +311,8 @@ hasta la puerta del propietario.
 |---|---|
 | M7.0 Diseño y contratos | ✅ | `docs/m7_plan.md` |
 | M7.1 Empaquetado reproducible | ✅ | wheel/sdist deterministas, SPA y migraciones dentro del wheel, `voxmancer db`, instalación limpia; ver `docs/m7_packaging.md` |
-| M7.2 Docker y Compose | pendiente |
+| M7-R01…R06 Observaciones del empaquetado | ✅ | verificación aislada con procedencia y assets JS/CSS, arranque de producción con rechazo de esquema, locks de despliegue, extras reales, builds limpios y Python 3.11/3.12; ver `docs/m7_packaging.md` §7 |
+| M7.2 Docker y Compose | 🔄 en curso |
 | M7.3 Instalación nativa | pendiente |
 | M7.4 Seguridad y modelos | pendiente |
 | M7.5 Backup y recuperación | pendiente |
