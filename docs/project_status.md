@@ -10,8 +10,8 @@
 **M5:** cerrado con la excepción explícita de M5-AC11 el 2026-12-11; PR #4 y #5
 integrados en `main` (`1d33c2c`)
 **M6:** cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; ver
-`docs/m6_closure.md`. Limitaciones D-09/D-10/D-13 y diarización de una hora
-siguen abiertas
+`docs/m6_closure.md`. PR #6 integrado en `main` (`a4f2b27`). Limitaciones
+D-09/D-10/D-13 y diarización de una hora siguen abiertas
 
 ## 1. Resumen
 
@@ -384,3 +384,4 @@ cancelación de `sherpa-onnx` no se declara efectiva.
 | 2026-12-12 | **M6.8 / M6-R25:** la limpieza de huérfanos elimina temporales `.{32 hex}.{32 hex}.tmp` de la escritura atómica de derivados. El patrón es exacto (no borra archivos arbitrarios), el barrido respeta la gracia de mtime y el arranque recupera la interrupción entre escritura y `os.replace`. |
 | 2026-12-12 | **Validación final M6.8:** 587 backend passed / 10 skipped, 63 web, Playwright 10+2, `ruff check`, `ruff format --check` (169 archivos), `mypy` (69 archivos), `uv lock --check`, `alembic check` y `PRAGMA integrity_check` correctos. D-12 resuelta en ingeniería; D-09/D-10/D-13 abiertas; sin merge. |
 | 2026-12-12 | **Cierre de M6 aprobado** con M6-AC13 parcial. Se aceptan M6-R23/R24/R25 y D-12 (terminación del proceso hijo). Se autoriza un único PR `feat/m6-7-hardening-review` → `main` con merge conservando historia. Limitaciones D-09/D-10/D-13, diarización de una hora, Qwen3-1.7B negativo, Q-14/Q-15, M5-AC11 y M4-B permanecen documentadas. |
+| 2026-12-12 | **M6 integrado en `main`:** PR #6 fusionado con merge commit `a4f2b27` (nuevo HEAD de `main`), historia conservada y sin force push. `feat/m6-7-hardening-review` (`953eb3d`) y `feat/m6-advanced-features` (`f460762`) se conservan. |
