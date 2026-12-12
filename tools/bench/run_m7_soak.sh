@@ -32,7 +32,7 @@ fi
 
 RUN_DIR="$OUT/$RUN_ID"
 LOGS="$OUT/logs/$RUN_ID"
-mkdir -p "$LOGS" "$VAL/work"
+mkdir -p "$RUN_DIR" "$LOGS" "$VAL/work"
 chmod 700 "$RUN_DIR" "$LOGS" "$VAL/work"
 export VOXMANCER_BENCH_TMP="$VAL/work"
 export VOXMANCER_CRISPASR_SHA256="$ENGINE_SHA"
