@@ -102,8 +102,11 @@ Se exigen **todos**:
    restauración del backup).
 10. Salud: p95 ≤ 100 ms y p99 ≤ 500 ms.
 11. Latencia de lote: RTF de pared p95 ≤ 0,30 y pared p95 ≤ máx(10 s,
-    0,30 × duración del audio). Referencia M4: RTF 0,081 con Nano Q8_0; se deja
-    margen por la carga concurrente y el hardware compartido.
+    0,30 × duración del audio) para clips de **≥ 30 s**. Referencia M4: RTF
+    0,081 con Nano Q8_0; se deja margen por la carga concurrente y el hardware
+    compartido. Los clips de 5–15 s se informan aparte porque el arranque y la
+    carga de pesos dominan su pared y no miden rendimiento sostenido. Esta
+    precisión se fijó tras el preflight del 2026-12-12 y antes del soak.
 12. Memoria: crecimiento de RSS del API ≤ 10 % tras la primera hora; pico del
     árbol ≤ 4,5 GiB; mínimo de RAM disponible ≥ 1 GiB.
 13. Disco: crecimiento del directorio de datos ≤ 10 GiB.
