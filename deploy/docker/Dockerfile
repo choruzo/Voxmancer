@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1.7
 
-# Bases pinned by digest (M7.2). Update these deliberately and record why.
-ARG PYTHON_IMAGE=python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+# Bases pinned by digest (M7.2; runtime moved to Debian 13 in M7.4 after a
+# vulnerability audit found the bookworm ffmpeg 5.1 stack had many unfixed
+# criticals). Update deliberately and record why.
+ARG PYTHON_IMAGE=python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 ARG NODE_IMAGE=node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8
 
@@ -20,13 +22,19 @@ FROM ${UV_IMAGE} AS uv
 
 FROM ${PYTHON_IMAGE} AS builder
 ARG SOURCE_DATE_EPOCH=0
+# base (default), silero, diarization or all. Extras add only Python wheels;
+# no model weights are ever copied into the image.
+ARG VOXMANCER_EXTRAS=base
 COPY --from=uv /uv /uvx /bin/
 ENV UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never \
     SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
 WORKDIR /build
-COPY deploy/requirements/release.lock deploy/requirements/release.lock
+COPY deploy/requirements/release.lock \
+     deploy/requirements/release-silero.lock \
+     deploy/requirements/release-diarization.lock \
+     deploy/requirements/
 RUN uv venv /opt/venv \
  && uv pip install --python /opt/venv/bin/python --require-hashes \
       -r deploy/requirements/release.lock
@@ -36,7 +44,18 @@ COPY migrations ./migrations
 COPY src ./src
 COPY --from=web /build/web/dist ./web/dist
 RUN uv build --wheel --out-dir /dist \
- && uv pip install --python /opt/venv/bin/python --no-deps /dist/voxmancer-*.whl
+ && uv pip install --python /opt/venv/bin/python --no-deps /dist/voxmancer-*.whl \
+ && case "$VOXMANCER_EXTRAS" in \
+      base) ;; \
+      silero) uv pip install --python /opt/venv/bin/python --require-hashes \
+                -r deploy/requirements/release-silero.lock ;; \
+      diarization) uv pip install --python /opt/venv/bin/python --require-hashes \
+                -r deploy/requirements/release-diarization.lock ;; \
+      all) uv pip install --python /opt/venv/bin/python --require-hashes \
+                -r deploy/requirements/release-silero.lock \
+                -r deploy/requirements/release-diarization.lock ;; \
+      *) echo "voxmancer: VOXMANCER_EXTRAS must be base, silero, diarization or all" >&2; exit 2 ;; \
+    esac
 
 # 3. Runtime: Python + ffmpeg, no compilers, no Node, non-root, tini as PID 1.
 FROM ${PYTHON_IMAGE} AS runtime
@@ -49,6 +68,7 @@ LABEL org.opencontainers.image.title="Voxmancer" \
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg tini \
+ && apt-get -y upgrade \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --gid 10001 voxmancer \
  && useradd --uid 10001 --gid 10001 --no-create-home \
