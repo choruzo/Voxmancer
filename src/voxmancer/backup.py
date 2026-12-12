@@ -309,12 +309,18 @@ def create_backup(
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(config, target)
                 target.chmod(0o600)
+            # Reading the schema revision can make SQLite create -wal/-shm
+            # sidecars. They are not part of the backup: remove them before the
+            # manifest is built and the archive is written.
+            revision = _revision(staging / DB_NAME)
+            for suffix in ("-wal", "-shm"):
+                (staging / f"{DB_NAME}{suffix}").unlink(missing_ok=True)
             entries = _file_entries(staging)
             manifest: dict[str, Any] = {
                 "schema": SCHEMA,
                 "created_at": _utcnow(),
                 "package_version": _package_version(),
-                "schema_revision": _revision(staging / DB_NAME),
+                "schema_revision": revision,
                 "source_data_dir": str(data_dir),
                 "included": [DB_NAME, *DATA_DIRS],
                 "excluded": list(EXCLUDED),

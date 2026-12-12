@@ -386,6 +386,9 @@ def _repack(archive: Path, output: Path, mutate_db=None) -> None:
         with sqlite3.connect(staging / "voxmancer.db") as connection:
             mutate_db(connection)
             connection.commit()
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    for suffix in ("-wal", "-shm"):
+        (staging / f"voxmancer.db{suffix}").unlink(missing_ok=True)
     for entry in manifest["files"]:
         path = staging / entry["path"]
         entry["size_bytes"] = path.stat().st_size
@@ -450,3 +453,15 @@ def test_restore_rejects_a_hash_mismatch_without_extracting(tmp_path: Path, monk
     with pytest.raises(BackupError, match="size mismatch"):
         restore_backup(tampered, target)
     assert not target.exists()
+
+
+def test_backup_archive_has_no_sqlite_sidecars(tmp_path: Path, monkeypatch) -> None:
+    settings = _settings(tmp_path, monkeypatch)
+    _seed(settings)
+    archive = tmp_path / "backup.tar.gz"
+    create_backup(settings.data_dir, archive)
+    with tarfile.open(archive, "r:gz") as handle:
+        names = set(handle.getnames())
+    assert "voxmancer.db-wal" not in names
+    assert "voxmancer.db-shm" not in names
+    verify_backup(archive, strict=True)
