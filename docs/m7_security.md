@@ -209,7 +209,46 @@ de diarización no se retuvo en el host tras M6: su hash completo queda
 regenerarán para los artefactos finales en M7.9. Ver
 [deploy/sbom/README.md](../deploy/sbom/README.md).
 
-## 10. Resolución de M7-R07 a M7-R14
+## 10. Imágenes opcionales (M7-R20)
+
+Las tres imágenes de los perfiles opcionales están fijadas por digest en
+`compose.yaml` y se escanearon con Trivy 0.77.0 y la base de datos del
+2026-12-12. Los SBOM CycloneDX están en `deploy/sbom/image-*.cdx.json`.
+
+| Imagen | Digest fijado | Base | Críticas | Altas | Medias | Bajas | Sin clasificar | Total |
+|---|---|---|---|---|---|---|---|---|
+| `prom/prometheus:v3.9.1` | `1f0f50f0…a702` | binario Go estático | 4 | 106 | 86 | 8 | 18 | 222 |
+| `grafana/grafana:12.4.0` | `b0ae311a…de20` | Alpine 3.23.3 | 7 | 169 | 187 | 117 | 23 | 503 |
+| `ghcr.io/berriai/litellm:main-stable` | `64fa7b03…3dbb` | Wolfi | 0 | 0 | 9 | 25 | 0 | 34 |
+
+Hallazgos críticos:
+
+- **Prometheus:** `google.golang.org/grpc` CVE-2026-33186 (corregido en 1.79.3)
+  y el `stdlib` de Go CVE-2025-68121 (corregido en 1.25.7/1.26.0). La imagen
+  fijada es de enero de 2026 y precede a esos parches.
+- **Grafana:** `brotli-libs` CVE-2026-111497, `libcrypto3`/`libssl3`
+  CVE-2026-31789, `kin-openapi` GHSA-r277-6w6q-xmqw, `pgx` CVE-2026-33815 y
+  CVE-2026-33816 y `grpc` CVE-2026-33186. Todos tienen versión corregida
+  publicada; no se actualiza la imagen en M7 para no introducir un cambio
+  masivo sin revisión.
+- **LiteLLM:** sin críticas ni altas; 9 medias y 25 bajas, todas con parche
+  disponible en el ecosistema Wolfi/Python.
+
+Exposición y límites:
+
+- Los tres perfiles son **opcionales** y publican solo en `127.0.0.1`. No se
+  activan por defecto y no son necesarios para transcribir.
+- Prometheus recibe únicamente una clave con scope `metrics`; Grafana exige
+  contraseña explícita y no permite registro ni acceso anónimo.
+- LiteLLM es el componente con mayor exposición potencial porque maneja claves
+  de proveedores; su perfil no se validó en ejecución, solo su configuración.
+- Un contenedor no elimina una vulnerabilidad. Las cifras son las del escáner:
+  no se afirma que no existan otras, ni que una CVE sea inalcanzable sin
+  análisis de reachability.
+- No se actualizan las imágenes en esta corrección. Cualquier actualización
+  debe repetir el escaneo, el SBOM y la validación funcional del perfil.
+
+## 11. Resolución de M7-R07 a M7-R21
 
 | ID | Resolución | Evidencia |
 |---|---|---|
@@ -222,7 +261,7 @@ regenerarán para los artefactos finales en M7.9. Ver
 | M7-R13 | Backup de servicio detenido, restore verificado con reescritura de rutas, rollback M6→alpha→M6, slot retenido tras la gracia y limpieza de temporales | `src/voxmancer/backup.py`, `docs/m7_recovery.md` |
 | M7-R14 | Unidad de usuario ejecutada de forma transitoria (inicio, reinicio, SIGTERM, sin residuos); comandos de instalación corregidos; sandbox de montaje no verificable sin privilegios | `docs/m7_install.md` §10, `docs/m7_recovery.md` §5 |
 
-## 11. Límites
+## 12. Límites
 
 - La ausencia de CVEs detectadas no garantiza seguridad: depende de la base de
   datos, de la versión de la herramienta y de que la vulnerabilidad sea
