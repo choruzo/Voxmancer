@@ -664,8 +664,6 @@ def test_residual_scan_ignores_harness_observers(tmp_path: Path) -> None:
     )
     entries = soak.parse_ps_output(text, marker)
     filtered = [
-        entry
-        for entry in entries
-        if any(hint in entry["cmdline"] for hint in soak.RESIDUAL_HINTS)
+        entry for entry in entries if any(hint in entry["cmdline"] for hint in soak.RESIDUAL_HINTS)
     ]
     assert [entry["pid"] for entry in filtered] == [101, 102]
