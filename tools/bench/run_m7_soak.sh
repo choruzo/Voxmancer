@@ -150,9 +150,10 @@ mkdir -p "$POST"
 chmod 700 "$POST"
 uv run voxmancer backup create --data-dir "$DATA_DIR" --output "$POST/backup.tar.gz" \
   >"$POST/backup-create.json" 2>"$POST/backup-create.err"
-uv run voxmancer backup verify "$POST/backup.tar.gz" >"$POST/backup-verify.json"
+uv run voxmancer backup verify "$POST/backup.tar.gz" >"$POST/backup-verify.json" \
+  2>"$POST/backup-verify.err"
 uv run voxmancer backup restore "$POST/backup.tar.gz" --target "$POST/restored" \
-  >"$POST/backup-restore.json"
+  >"$POST/backup-restore.json" 2>"$POST/backup-restore.err"
 
 uv run voxmancer transcribe --binary "$BIN" --binary-sha256 "$ENGINE_SHA" \
   --model "$MODEL" --audio "$FIX/es-005s.wav" --language es --format json \

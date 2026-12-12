@@ -1797,6 +1797,20 @@ def run_harness(
     created_at = _utc_iso()
     server_env = build_soak_server_env(cfg, data_dir)
     base_url = f"http://127.0.0.1:{cfg.port}"
+    migration = subprocess.run(
+        [sys.executable, "-m", "voxmancer", "db", "upgrade"],
+        cwd=str(REPO_ROOT),
+        env={**os.environ, **server_env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    (run_dir / "migration.log").write_text(migration.stdout + migration.stderr, encoding="utf-8")
+    if migration.returncode != 0:
+        raise SetupError(
+            "the soak database migration failed; see migration.log",
+            code="migration_failed",
+        )
 
     _write_json(
         run_dir / "manifest.json",
