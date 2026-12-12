@@ -607,3 +607,44 @@ def test_sample_has_separate_db_wal_and_temperature_fields() -> None:
     assert "inference_pss_bytes" in sample
     assert "inference_processes" in sample
     assert "temperature_celsius_max" in sample
+
+
+# --------------------------------------------------------------------------- #
+# M7.7 scenario environment
+# --------------------------------------------------------------------------- #
+
+
+def test_scenario_environment_is_opt_in(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("VOXMANCER_SOAK_LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("VOXMANCER_SOAK_DIARIZATION_BACKEND", raising=False)
+    cfg = soak.SoakConfig(
+        audio=tmp_path / "a.wav",
+        duration_s=1.0,
+        out=tmp_path,
+        run_id="r",
+        fake=True,
+    )
+    environment = soak.build_soak_server_env(cfg, tmp_path / "data")
+    assert "VOXMANCER_LLM_BASE_URL" not in environment
+    assert "VOXMANCER_DIARIZATION_BACKEND" not in environment
+
+
+def test_scenario_environment_maps_only_explicit_soak_variables(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("VOXMANCER_SOAK_LLM_BASE_URL", "http://127.0.0.1:18000/v1")
+    monkeypatch.setenv("VOXMANCER_SOAK_LLM_MODEL", "stub-model")
+    monkeypatch.setenv("VOXMANCER_SOAK_DIARIZATION_BACKEND", "sherpa-onnx")
+    monkeypatch.setenv("VOXMANCER_SOAK_DIARIZATION_SEGMENTATION_MODEL", "/m/seg.onnx")
+    monkeypatch.setenv("VOXMANCER_CRISPASR_SHA256", "a" * 64)
+    cfg = soak.SoakConfig(
+        audio=tmp_path / "a.wav",
+        duration_s=1.0,
+        out=tmp_path,
+        run_id="r",
+        fake=True,
+    )
+    environment = soak.build_soak_server_env(cfg, tmp_path / "data")
+    assert environment["VOXMANCER_LLM_BASE_URL"] == "http://127.0.0.1:18000/v1"
+    assert environment["VOXMANCER_LLM_MODEL"] == "stub-model"
+    assert environment["VOXMANCER_DIARIZATION_BACKEND"] == "sherpa-onnx"
+    assert environment["VOXMANCER_DIARIZATION_SEGMENTATION_MODEL"] == "/m/seg.onnx"
+    assert environment["VOXMANCER_CRISPASR_SHA256"] == "a" * 64

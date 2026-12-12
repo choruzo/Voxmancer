@@ -165,6 +165,7 @@ class SoakConfig:
     startup_timeout_s: float = 60.0
     shutdown_timeout_s: float = 30.0
     force: bool = False
+    keep_data_dir: bool = False
     notes: str = ""
 
 
@@ -826,6 +827,27 @@ def build_soak_server_env(cfg: SoakConfig, data_dir: Path) -> dict[str, str]:
             "VOXMANCER_RETENTION_SWEEP_S": str(cfg.retention_sweep_s),
         }
     )
+    # M7.7 scenarios are opt-in through explicitly named SOAK variables. The
+    # production defaults stay untouched and a plain soak still disables LLM
+    # and diarization.
+    scenario = {
+        "VOXMANCER_SOAK_LLM_BASE_URL": "VOXMANCER_LLM_BASE_URL",
+        "VOXMANCER_SOAK_LLM_MODEL": "VOXMANCER_LLM_MODEL",
+        "VOXMANCER_SOAK_LLM_ALLOW_REMOTE": "VOXMANCER_LLM_ALLOW_REMOTE",
+        "VOXMANCER_SOAK_LLM_TIMEOUT_S": "VOXMANCER_LLM_TIMEOUT_S",
+        "VOXMANCER_SOAK_DIARIZATION_BACKEND": "VOXMANCER_DIARIZATION_BACKEND",
+        "VOXMANCER_SOAK_DIARIZATION_SEGMENTATION_MODEL": (
+            "VOXMANCER_DIARIZATION_SEGMENTATION_MODEL"
+        ),
+        "VOXMANCER_SOAK_DIARIZATION_EMBEDDING_MODEL": "VOXMANCER_DIARIZATION_EMBEDDING_MODEL",
+        "VOXMANCER_SOAK_DIARIZATION_MAX_SPEAKERS": "VOXMANCER_DIARIZATION_MAX_SPEAKERS",
+        "VOXMANCER_SOAK_DIARIZATION_MAX_DURATION_S": "VOXMANCER_DIARIZATION_MAX_DURATION_S",
+        "VOXMANCER_CRISPASR_SHA256": "VOXMANCER_CRISPASR_SHA256",
+    }
+    for source, target in scenario.items():
+        value = os.environ.get(source)
+        if value is not None:
+            environment[target] = value
     return environment
 
 
@@ -837,6 +859,7 @@ def _probe_engine(cfg: SoakConfig) -> tuple[str, str]:
     engine = CrispAsrEngine(
         binary=Path(cfg.binary),
         model_path=Path(cfg.model),
+        binary_sha256=os.environ.get("VOXMANCER_CRISPASR_SHA256") or None,
         model_id=cfg.model_label,
         threads=cfg.threads,
     )
@@ -1760,6 +1783,8 @@ def run_harness(
 
     tmp_parent = Path(os.environ.get("VOXMANCER_BENCH_TMP", "/tmp"))
     data_dir = Path(tempfile.mkdtemp(prefix="voxmancer-m4-soak-", dir=str(tmp_parent)))
+    (run_dir / "data-dir.txt").write_text(str(data_dir) + "\n", encoding="utf-8")
+    (run_dir / "data-dir.txt").chmod(0o600)
     created_at = _utc_iso()
     server_env = build_soak_server_env(cfg, data_dir)
     base_url = f"http://127.0.0.1:{cfg.port}"
@@ -1851,7 +1876,12 @@ def run_harness(
     finally:
         if handle is not None:
             handle.stop(cfg.shutdown_timeout_s)
-        shutil.rmtree(data_dir, ignore_errors=True)
+        if cfg.keep_data_dir:
+            # M7.7 keeps the data directory for the post-run backup, restore and
+            # integrity evidence. The path is also recorded in data-dir.txt.
+            print(f"kept data directory: {data_dir}", file=out)
+        else:
+            shutil.rmtree(data_dir, ignore_errors=True)
 
     if inspection is None:
         raise SetupError("data directory inspection did not run", code="inspection_failed")
@@ -1959,6 +1989,9 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--startup-timeout-s", type=_positive_float, default=60.0)
     parser.add_argument("--poll-interval-s", type=_positive_float, default=0.2)
     parser.add_argument("--force", action="store_true")
+    parser.add_argument(
+        "--keep-data-dir", action="store_true", help="keep the disposable data directory (M7.7)"
+    )
     parser.add_argument("--notes", default="")
     return parser.parse_args(argv)
 
@@ -2000,6 +2033,7 @@ def _config_from_args(args: argparse.Namespace) -> SoakConfig:
         startup_timeout_s=args.startup_timeout_s,
         poll_interval_s=args.poll_interval_s,
         force=args.force,
+        keep_data_dir=args.keep_data_dir,
         notes=args.notes,
     )
 
