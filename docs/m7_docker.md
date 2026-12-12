@@ -30,10 +30,10 @@ Variantes (`--build-arg VOXMANCER_EXTRAS=…` o `VOXMANCER_EXTRAS` en Compose):
 
 | Variante | Extras | Tamaño medido |
 |---|---|---|
-| `base` | ninguno | **676 831 375 B (≈646 MiB)** |
-| `silero` | `onnxruntime`, `numpy` | **825 247 043 B (≈787 MiB)** |
-| `diarization` | `sherpa-onnx`, `numpy` | **792 344 325 B (≈756 MiB)** |
-| `all` | ambos | **875 995 418 B (≈835 MiB)** |
+| `base` | ninguno | **676 885 611 B (≈646 MiB)** |
+| `silero` | `onnxruntime`, `numpy` | **825 301 279 B (≈787 MiB)** |
+| `diarization` | `sherpa-onnx`, `numpy` | **792 398 561 B (≈756 MiB)** |
+| `all` | ambos | **876 049 653 B (≈835 MiB)** |
 
 Ninguna variante incluye pesos de modelos: los extras solo añaden ruedas
 Python. Los cuatro manifiestos instalan dependencias con hashes

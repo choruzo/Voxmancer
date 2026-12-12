@@ -321,6 +321,13 @@ hasta la puerta del propietario.
 | M7.8 Documentación de usuario | pendiente |
 | M7.9 Puerta de release | pendiente |
 
+**Puerta de M7.4/M7.5 (2026-12-12):** 606 tests backend pasan, 10 omitidos; 63
+tests web; 10 Playwright pasan y 2 se omiten; ruff, formato, mypy, `uv lock
+--check`, Alembic `upgrade`/`check` e integridad SQLite en verde. Wheel
+`b55ff0b8…e0d3` (316 064 B) y sdist `29df4796…c817` (1 994 798 B) reproducibles;
+verificación aislada en Python 3.11/3.12; imagen base 676 885 611 B (revisión
+`19654d9`). No se ejecutó M7.6, M7.7, M7.8, M7.9 ni M4-B.
+
 **Límites de la primera release:** Linux x86_64, sin GPU validada, un único nodo
 y una única base SQLite; diarización y actas experimentales; D-09/D-10/D-13,
 Q-14/Q-15, M5-AC11 y M4-B documentadas.

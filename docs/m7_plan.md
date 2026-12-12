@@ -145,8 +145,9 @@ matriz de validación y límites en `docs/m7_docker.md`.
 - El entrypoint valida binario/modelo, imprime versión y SHA-256 de CrispASR y
   falla con un mensaje accionable si faltan.
 - Compose incluye perfiles `observability` (Prometheus + Grafana) y `litellm`.
-- Tamaño medido ≈630 MiB; ffmpeg 5.1.9; la imagen completa no es
-  bit-reproducible por los paquetes `apt` (el wheel sí).
+- Tamaño medido en M7.4/M7.5: base ≈646 MiB, `all` ≈835 MiB; ffmpeg 7.1.6
+  (Debian 13). La imagen completa no es bit-reproducible por los paquetes
+  `apt` (el wheel sí).
 
 ## 7. Gestión de modelos
 

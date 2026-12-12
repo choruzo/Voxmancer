@@ -126,7 +126,7 @@ operador los active.
 
 ## 6. Contenido de los artefactos
 
-- **Wheel:** 87 entradas; sin `.opencode`, `AGENTS.md`, `.env`, bases de datos,
+- **Wheel:** 88 entradas; sin `.opencode`, `AGENTS.md`, `.env`, bases de datos,
   audio, GGUF, tokens ni claves privadas. No contiene rutas de directorio
   personal.
 - **Sdist:** incluye el código, migraciones, SPA construida y los ficheros de
