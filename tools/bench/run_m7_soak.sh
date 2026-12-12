@@ -31,7 +31,7 @@ if [ -z "$RUN_ID" ]; then
 fi
 
 RUN_DIR="$OUT/$RUN_ID"
-LOGS="$RUN_DIR/logs"
+LOGS="$OUT/logs/$RUN_ID"
 mkdir -p "$LOGS" "$VAL/work"
 chmod 700 "$RUN_DIR" "$LOGS" "$VAL/work"
 export VOXMANCER_BENCH_TMP="$VAL/work"
