@@ -13,6 +13,7 @@ from alembic import command
 
 from voxmancer.backup import (
     BackupError,
+    _confine_stored_path,
     create_backup,
     restore_backup,
     verify_backup,
@@ -210,3 +211,242 @@ def test_verify_rejects_an_unlisted_file(tmp_path: Path) -> None:
     _write_archive(staging, archive)
     with pytest.raises(BackupError, match="not listed"):
         verify_backup(archive)
+
+
+# --------------------------------------------------------------------------- #
+# M7-R15: path confinement
+# --------------------------------------------------------------------------- #
+
+
+def test_confine_rejects_a_shared_prefix(tmp_path: Path) -> None:
+    source = tmp_path / "data"
+    target = tmp_path / "restored"
+    with pytest.raises(BackupError, match="outside the data directory"):
+        _confine_stored_path(str(tmp_path / "data-evil" / "audio" / "x.wav"), str(source), target)
+
+
+def test_confine_rejects_parent_components(tmp_path: Path) -> None:
+    target = tmp_path / "restored"
+    with pytest.raises(BackupError, match="escapes"):
+        _confine_stored_path("../../etc/passwd", str(tmp_path / "data"), target)
+    with pytest.raises(BackupError, match="escapes"):
+        _confine_stored_path(
+            str(tmp_path / "data" / ".." / "etc" / "passwd"), str(tmp_path / "data"), target
+        )
+
+
+def test_confine_rejects_an_absolute_path_outside_every_base(tmp_path: Path) -> None:
+    with pytest.raises(BackupError, match="outside the data directory"):
+        _confine_stored_path("/etc/passwd", str(tmp_path / "data"), tmp_path / "restored")
+
+
+def test_confine_maps_sources_and_relatives(tmp_path: Path) -> None:
+    source = tmp_path / "data"
+    target = tmp_path / "restored"
+    assert _confine_stored_path(str(source / "audio" / "a.wav"), str(source), target) == (
+        target / "audio" / "a.wav"
+    )
+    assert _confine_stored_path("audio/a.wav", str(source), target) == target / "audio" / "a.wav"
+    assert _confine_stored_path(str(target / "audio" / "a.wav"), str(source), target) == (
+        target / "audio" / "a.wav"
+    )
+
+
+def test_restore_rejects_an_external_absolute_path(tmp_path: Path, monkeypatch) -> None:
+    settings = _settings(tmp_path, monkeypatch)
+    _seed(settings)
+    archive = tmp_path / "backup.tar.gz"
+    create_backup(settings.data_dir, archive)
+
+    def mutate(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            "UPDATE audio_assets SET path = ? WHERE id = ?",
+            ("/etc/passwd", "a" * 32),
+        )
+
+    _repack(archive, tmp_path / "evil.tar.gz", mutate_db=mutate)
+    target = tmp_path / "restored"
+    with pytest.raises(BackupError, match="outside the data directory"):
+        restore_backup(tmp_path / "evil.tar.gz", target)
+    assert not target.exists()
+
+
+# --------------------------------------------------------------------------- #
+# M7-R16: archive integrity
+# --------------------------------------------------------------------------- #
+
+
+def _write_tar(
+    path: Path, entries: list[tuple[str, bytes | None]], *, symlink: str | None = None
+) -> None:
+    with tarfile.open(path, "w:gz", format=tarfile.PAX_FORMAT) as archive:
+        for name, data in entries:
+            info = tarfile.TarInfo(name)
+            if data is None:
+                info.type = tarfile.DIRTYPE
+                info.mode = 0o700
+                archive.addfile(info)
+            else:
+                info.size = len(data)
+                info.mode = 0o600
+                import io
+
+                archive.addfile(info, io.BytesIO(data))
+        if symlink is not None:
+            info = tarfile.TarInfo("link")
+            info.type = tarfile.SYMTYPE
+            info.linkname = symlink
+            archive.addfile(info)
+
+
+def _manifest_for(paths: dict[str, bytes]) -> bytes:
+    files = [
+        {"path": name, "size_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        for name, data in paths.items()
+    ]
+    return json.dumps(
+        {
+            "schema": 1,
+            "files": files,
+            "total_bytes": sum(len(data) for data in paths.values()),
+        }
+    ).encode()
+
+
+def test_verify_rejects_a_duplicate_archive_member(tmp_path: Path) -> None:
+    payload = b"database"
+    manifest = _manifest_for({"voxmancer.db": payload})
+    archive = tmp_path / "duplicate.tar.gz"
+    _write_tar(
+        archive,
+        [
+            ("manifest.json", manifest),
+            ("voxmancer.db", payload),
+            ("voxmancer.db", payload),
+        ],
+    )
+    with pytest.raises(BackupError, match="duplicate member"):
+        verify_backup(archive)
+
+
+def test_verify_rejects_a_duplicate_manifest_entry(tmp_path: Path) -> None:
+    payload = b"database"
+    manifest = json.loads(_manifest_for({"voxmancer.db": payload}))
+    manifest["files"].append(dict(manifest["files"][0]))
+    archive = tmp_path / "duplicate-entry.tar.gz"
+    _write_tar(
+        archive,
+        [("manifest.json", json.dumps(manifest).encode()), ("voxmancer.db", payload)],
+    )
+    with pytest.raises(BackupError, match="duplicate file entry"):
+        verify_backup(archive)
+
+
+def test_verify_rejects_a_non_canonical_manifest_path(tmp_path: Path) -> None:
+    payload = b"database"
+    manifest = _manifest_for({"voxmancer.db": payload})
+    data = json.loads(manifest)
+    data["files"][0]["path"] = "./voxmancer.db"
+    archive = tmp_path / "non-canonical.tar.gz"
+    _write_tar(
+        archive,
+        [("manifest.json", json.dumps(data).encode()), ("voxmancer.db", payload)],
+    )
+    with pytest.raises(BackupError, match="non-canonical"):
+        verify_backup(archive)
+
+
+def test_verify_rejects_an_unexpected_member_type(tmp_path: Path) -> None:
+    payload = b"database"
+    archive = tmp_path / "symlink.tar.gz"
+    _write_tar(
+        archive,
+        [("manifest.json", _manifest_for({"voxmancer.db": payload})), ("voxmancer.db", payload)],
+        symlink="/etc/passwd",
+    )
+    with pytest.raises(BackupError, match="unsupported member type"):
+        verify_backup(archive)
+
+
+# --------------------------------------------------------------------------- #
+# M7-R17: atomic restore
+# --------------------------------------------------------------------------- #
+
+
+def _repack(archive: Path, output: Path, mutate_db=None) -> None:
+    """Rewrite an archive from its members so tests can tamper with the DB."""
+    from voxmancer.backup import _write_archive
+
+    staging = output.parent / f"repack-{output.stem}"
+    staging.mkdir()
+    with tarfile.open(archive, "r:gz") as source:
+        source.extractall(staging)
+        manifest = json.loads((staging / "manifest.json").read_text(encoding="utf-8"))
+    if mutate_db is not None:
+        with sqlite3.connect(staging / "voxmancer.db") as connection:
+            mutate_db(connection)
+            connection.commit()
+    for entry in manifest["files"]:
+        path = staging / entry["path"]
+        entry["size_bytes"] = path.stat().st_size
+        entry["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest["total_bytes"] = sum(entry["size_bytes"] for entry in manifest["files"])
+    (staging / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    _write_archive(staging, output)
+
+
+def test_restore_into_an_existing_empty_directory_is_atomic(tmp_path: Path, monkeypatch) -> None:
+    settings = _settings(tmp_path, monkeypatch)
+    _seed(settings)
+    archive = tmp_path / "backup.tar.gz"
+    create_backup(settings.data_dir, archive)
+    target = tmp_path / "restored"
+    target.mkdir()
+    restore_backup(archive, target)
+    assert (target / "voxmancer.db").is_file()
+    assert (target / "audio" / "source.bin").is_file()
+
+
+def test_restore_failure_leaves_no_partial_destination(tmp_path: Path, monkeypatch) -> None:
+    import voxmancer.backup as backup_module
+
+    settings = _settings(tmp_path, monkeypatch)
+    _seed(settings)
+    archive = tmp_path / "backup.tar.gz"
+    create_backup(settings.data_dir, archive)
+    target = tmp_path / "restored"
+    target.mkdir()
+
+    def fail(db: Path, manifest: dict) -> None:
+        raise BackupError("injected failure after extraction")
+
+    monkeypatch.setattr(backup_module, "_verify_database", fail)
+    with pytest.raises(BackupError, match="injected failure"):
+        restore_backup(archive, target)
+    assert target.is_dir() and not any(target.iterdir())
+    assert not list(tmp_path.glob("voxmancer-restore-*"))
+
+
+def test_restore_rejects_a_hash_mismatch_without_extracting(tmp_path: Path, monkeypatch) -> None:
+    settings = _settings(tmp_path, monkeypatch)
+    _seed(settings)
+    archive = tmp_path / "backup.tar.gz"
+    create_backup(settings.data_dir, archive)
+    # Corrupt the database member while keeping the manifest hash.
+    tampered = tmp_path / "tampered.tar.gz"
+    with (
+        tarfile.open(archive, "r:gz") as source,
+        tarfile.open(tampered, "w:gz", format=tarfile.PAX_FORMAT) as destination,
+    ):
+        for member in source.getmembers():
+            data = source.extractfile(member).read() if member.isfile() else None
+            if member.name == "voxmancer.db" and data is not None:
+                data = data + b"tampered"
+                member.size = len(data)
+            destination.addfile(member, None if data is None else __import__("io").BytesIO(data))
+    target = tmp_path / "restored"
+    with pytest.raises(BackupError, match="size mismatch"):
+        restore_backup(tampered, target)
+    assert not target.exists()

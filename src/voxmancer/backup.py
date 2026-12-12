@@ -38,6 +38,7 @@ MANIFEST = "manifest.json"
 DB_NAME = "voxmancer.db"
 DATA_DIRS = ("audio", "artifacts", "work")
 EXCLUDED = ("tmp", ".scheduler.lock", "voxmancer.db-wal", "voxmancer.db-shm")
+MAX_MANIFEST_BYTES = 8 * 1024 * 1024
 
 
 class BackupError(RuntimeError):
@@ -151,37 +152,125 @@ def _write_archive(staging: Path, output: Path) -> None:
                             archive.addfile(info, handle)
 
 
-def _safe_member(name: str) -> PurePosixPath:
-    path = PurePosixPath(name)
-    if path.is_absolute() or any(part in ("", "..") for part in path.parts):
+def _canonical_member(name: str, *, directory: bool = False) -> PurePosixPath:
+    """Return a canonical relative member path or reject it.
+
+    Paths are compared by parts, never by string prefix, so ``audio`` and
+    ``audio-evil`` are different components. Non-canonical spellings (``./x``,
+    ``a//b``, ``a/./b``) are rejected instead of being silently normalized,
+    because two spellings of the same path could otherwise bypass the
+    duplicate checks.
+    """
+    if not name or "\x00" in name:
         raise BackupError(f"unsafe path in the backup archive: {name!r}")
+    stripped = name[:-1] if directory and name.endswith("/") else name
+    path = PurePosixPath(stripped)
+    if path.is_absolute() or not path.parts:
+        raise BackupError(f"unsafe path in the backup archive: {name!r}")
+    if any(part in ("", ".", "..") for part in path.parts):
+        raise BackupError(f"unsafe path in the backup archive: {name!r}")
+    if str(path) != stripped:
+        raise BackupError(f"non-canonical path in the backup archive: {name!r}")
     return path
 
 
-def _read_manifest(archive_path: Path) -> tuple[dict[str, Any], tarfile.TarFile]:
+def _open_archive(archive_path: Path) -> tarfile.TarFile:
     if not archive_path.is_file():
         raise BackupError(f"the backup does not exist: {archive_path}")
     try:
-        archive = tarfile.open(archive_path, "r:gz")
+        return tarfile.open(archive_path, "r:gz")
     except (OSError, tarfile.TarError) as exc:
         raise BackupError(f"cannot open the backup: {exc}") from exc
-    try:
-        member = archive.getmember(MANIFEST)
-    except KeyError as exc:
-        archive.close()
-        raise BackupError("the backup has no manifest.json") from exc
+
+
+def _inspect_members(archive: tarfile.TarFile) -> dict[str, tarfile.TarInfo]:
+    """Validate member names/types and return one member per canonical path."""
+    members: dict[str, tarfile.TarInfo] = {}
+    for member in archive.getmembers():
+        name = member.name
+        if member.isdir():
+            _canonical_member(name, directory=True)
+            canonical = str(PurePosixPath(name.rstrip("/")))
+        elif member.isfile():
+            canonical = str(_canonical_member(name))
+        else:
+            raise BackupError(f"unsupported member type in the backup: {name!r}")
+        if canonical in members:
+            raise BackupError(f"duplicate member in the backup archive: {canonical}")
+        members[canonical] = member
+    if MANIFEST not in members:
+        raise BackupError("the backup has no manifest.json")
+    if not members[MANIFEST].isfile():
+        raise BackupError("the manifest is not a regular file")
+    if members[MANIFEST].size > MAX_MANIFEST_BYTES:
+        raise BackupError("the backup manifest is too large")
+    return members
+
+
+def _read_manifest(archive: tarfile.TarFile, members: dict[str, tarfile.TarInfo]) -> dict[str, Any]:
+    member = members[MANIFEST]
     try:
         handle = archive.extractfile(member)
         if handle is None:
             raise BackupError("the manifest is not a regular file")
         manifest = json.loads(handle.read().decode("utf-8"))
     except (OSError, ValueError, UnicodeDecodeError) as exc:
-        archive.close()
         raise BackupError(f"cannot read the manifest: {exc}") from exc
     if not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA:
-        archive.close()
         raise BackupError("unsupported backup manifest schema")
-    return manifest, archive
+    return manifest
+
+
+def _manifest_entries(manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Validate the manifest file list and return it keyed by canonical path."""
+    raw_entries = manifest.get("files")
+    if not isinstance(raw_entries, list) or not raw_entries:
+        raise BackupError("the manifest has no file list")
+    entries: dict[str, dict[str, Any]] = {}
+    total = 0
+    for entry in raw_entries:
+        if not isinstance(entry, dict):
+            raise BackupError("invalid file entry in the manifest")
+        path = entry.get("path")
+        if not isinstance(path, str):
+            raise BackupError("invalid file path in the manifest")
+        canonical = str(_canonical_member(path))
+        if canonical == MANIFEST:
+            raise BackupError("the manifest cannot list itself")
+        if canonical in entries:
+            raise BackupError(f"duplicate file entry in the manifest: {canonical}")
+        size = entry.get("size_bytes")
+        digest = entry.get("sha256")
+        if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+            raise BackupError(f"invalid size for {canonical}")
+        if (
+            not isinstance(digest, str)
+            or len(digest) != 64
+            or any(char not in "0123456789abcdef" for char in digest)
+        ):
+            raise BackupError(f"invalid hash for {canonical}")
+        entries[canonical] = entry
+        total += size
+    declared_total = manifest.get("total_bytes")
+    if isinstance(declared_total, int) and declared_total != total:
+        raise BackupError("the manifest total size does not match its file list")
+    return entries
+
+
+def _check_archive_layout(
+    members: dict[str, tarfile.TarInfo], entries: dict[str, dict[str, Any]]
+) -> None:
+    """Require a one-to-one match between manifest entries and archive files."""
+    regular = {name for name, member in members.items() if member.isfile() and name != MANIFEST}
+    missing = sorted(set(entries) - regular)
+    extra = sorted(regular - set(entries))
+    if missing:
+        raise BackupError(f"missing file in the archive: {missing[0]}")
+    if extra:
+        raise BackupError(f"file is present but not listed in the manifest: {extra[0]}")
+    for name, entry in entries.items():
+        if members[name].size != entry["size_bytes"]:
+            raise BackupError(f"size mismatch for {name}")
 
 
 def create_backup(
@@ -255,24 +344,19 @@ def create_backup(
 
 def verify_backup(archive_path: Path, *, strict: bool = True) -> dict[str, Any]:
     """Verify the manifest and every member hash without extracting files."""
-    manifest, archive = _read_manifest(archive_path)
+    archive = _open_archive(archive_path)
     try:
-        entries = manifest.get("files")
-        if not isinstance(entries, list) or not entries:
-            raise BackupError("the manifest has no file list")
-        seen: set[str] = set()
-        for entry in entries:
-            if not isinstance(entry, dict):
-                raise BackupError("invalid file entry in the manifest")
-            name = str(entry.get("path"))
-            _safe_member(name)
-            seen.add(name)
-            try:
-                member = archive.getmember(name)
-            except KeyError as exc:
-                raise BackupError(f"missing file in the archive: {name}") from exc
-            if not member.isfile():
-                raise BackupError(f"not a regular file in the archive: {name}")
+        members = _inspect_members(archive)
+        manifest = _read_manifest(archive, members)
+        entries = _manifest_entries(manifest)
+        if strict:
+            _check_archive_layout(members, entries)
+        for name, entry in entries.items():
+            member = members.get(name)
+            if member is None or not member.isfile():
+                raise BackupError(f"missing file in the archive: {name}")
+            if member.size != entry["size_bytes"]:
+                raise BackupError(f"size mismatch for {name}")
             handle = archive.extractfile(member)
             if handle is None:
                 raise BackupError(f"cannot read {name} from the archive")
@@ -284,19 +368,10 @@ def verify_backup(archive_path: Path, *, strict: bool = True) -> dict[str, Any]:
                     break
                 digest.update(chunk)
                 size += len(chunk)
-            if size != int(entry.get("size_bytes", -1)):
+            if size != entry["size_bytes"]:
                 raise BackupError(f"size mismatch for {name}")
-            if digest.hexdigest() != entry.get("sha256"):
+            if digest.hexdigest() != entry["sha256"]:
                 raise BackupError(f"hash mismatch for {name}")
-        if strict:
-            for member in archive.getmembers():
-                _safe_member(member.name)
-                if member.name == MANIFEST or member.isdir():
-                    continue
-                if member.name not in seen:
-                    raise BackupError(
-                        f"file is present but not listed in the manifest: {member.name}"
-                    )
     finally:
         archive.close()
     return {
@@ -308,27 +383,60 @@ def verify_backup(archive_path: Path, *, strict: bool = True) -> dict[str, Any]:
     }
 
 
-def _extract(archive_path: Path, destination: Path) -> None:
-    _, archive = _read_manifest(archive_path)
+def _extract_verified(archive_path: Path, destination: Path) -> dict[str, Any]:
+    """Extract from a single open archive and hash the bytes as they are written.
+
+    Verification and extraction share the same file descriptor and the hash is
+    computed from the copied bytes, so replacing the archive between a separate
+    verification pass and this one cannot change what is restored.
+    """
+    archive = _open_archive(archive_path)
     try:
-        for member in archive.getmembers():
-            relative = _safe_member(member.name)
+        members = _inspect_members(archive)
+        manifest = _read_manifest(archive, members)
+        entries = _manifest_entries(manifest)
+        _check_archive_layout(members, entries)
+        for name, member in members.items():
+            relative = _canonical_member(name, directory=member.isdir())
             target = destination.joinpath(*relative.parts)
             if member.isdir():
                 target.mkdir(parents=True, exist_ok=True)
                 target.chmod(0o700)
                 continue
-            if not member.isfile():
-                raise BackupError(f"unsupported member type in the backup: {member.name}")
+            if name == MANIFEST:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open("wb") as output:
+                    handle = archive.extractfile(member)
+                    if handle is None:
+                        raise BackupError("cannot read manifest.json from the archive")
+                    shutil.copyfileobj(handle, output)
+                target.chmod(0o600)
+                continue
+            entry = entries.get(name)
+            if entry is None:
+                raise BackupError(f"file is present but not listed in the manifest: {name}")
             target.parent.mkdir(parents=True, exist_ok=True)
             handle = archive.extractfile(member)
             if handle is None:
-                raise BackupError(f"cannot read {member.name} from the archive")
+                raise BackupError(f"cannot read {name} from the archive")
+            digest = hashlib.sha256()
+            size = 0
             with target.open("wb") as output:
-                shutil.copyfileobj(handle, output)
+                while True:
+                    chunk = handle.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+                    size += len(chunk)
+                    output.write(chunk)
+            if size != entry["size_bytes"]:
+                raise BackupError(f"size mismatch for {name}")
+            if digest.hexdigest() != entry["sha256"]:
+                raise BackupError(f"hash mismatch for {name}")
             target.chmod(0o600)
     finally:
         archive.close()
+    return manifest
 
 
 def _verify_database(db: Path, manifest: dict[str, Any]) -> None:
@@ -361,32 +469,61 @@ def _verify_database(db: Path, manifest: dict[str, Any]) -> None:
                 raise BackupError(f"the FTS5 index failed its integrity check: {exc}") from exc
 
 
+def _confine_stored_path(value: str, source: str, target: Path) -> Path | None:
+    """Map a stored path into ``target`` using component-wise comparisons.
+
+    Absolute paths must live under the recorded source data directory (or
+    already under the restore target). Relative paths are resolved below the
+    target. Anything else is rejected: a shared string prefix, ``..`` or an
+    absolute path outside the data directory must never reach the host.
+    """
+    if not value:
+        return None
+    raw = Path(value)
+    if raw.is_absolute():
+        for base in (Path(source) if source else None, target):
+            if base is None:
+                continue
+            try:
+                relative = raw.relative_to(base)
+            except ValueError:
+                continue
+            if any(part in ("", ".", "..") for part in relative.parts):
+                raise BackupError(f"stored path escapes the restore target: {value}")
+            return target.joinpath(*relative.parts)
+        raise BackupError(f"stored path is outside the data directory: {value}")
+    relative_posix = PurePosixPath(value)
+    if any(part in ("", ".", "..") for part in relative_posix.parts):
+        raise BackupError(f"stored path escapes the restore target: {value}")
+    return target.joinpath(*relative_posix.parts)
+
+
 def _rewrite_paths(db: Path, source: str, target: Path) -> int:
-    """Point stored absolute paths at the restored data directory."""
-    new_prefix = str(target)
-    changed = 0
+    """Point stored absolute paths at the restored data directory.
+
+    Every path is confined before a single row is updated, so a rejected path
+    cannot leave the staged database partially rewritten.
+    """
+    updates: list[tuple[str, str, str, int]] = []
     with sqlite3.connect(db) as connection:
         for table, column in (("audio_assets", "path"), ("artifacts", "path")):
             rows = connection.execute(
                 f"SELECT rowid, {column} FROM {table} WHERE {column} != ''"
             ).fetchall()
             for rowid, value in rows:
-                text = str(value)
-                if source and text.startswith(source):
-                    replacement = new_prefix + text[len(source) :]
-                else:
-                    replacement = text
-                    candidate = Path(text)
-                    if not candidate.is_absolute():
-                        replacement = str(target / candidate)
-                if replacement != text:
-                    connection.execute(
-                        f"UPDATE {table} SET {column} = ? WHERE rowid = ?",
-                        (replacement, rowid),
-                    )
-                    changed += 1
+                replacement = _confine_stored_path(str(value), source, target)
+                if replacement is None:
+                    continue
+                text = str(replacement)
+                if text != str(value):
+                    updates.append((table, column, text, int(rowid)))
+        for table, column, stored_path, rowid in updates:
+            connection.execute(
+                f"UPDATE {table} SET {column} = ? WHERE rowid = ?",
+                (stored_path, rowid),
+            )
         connection.commit()
-    return changed
+    return len(updates)
 
 
 def _check_referenced_files(db: Path, staging: Path, target: Path) -> None:
@@ -396,12 +533,15 @@ def _check_referenced_files(db: Path, staging: Path, target: Path) -> None:
             for (value,) in connection.execute(
                 f"SELECT {column} FROM {table} WHERE {column} != ''"
             ).fetchall():
-                path = Path(str(value))
-                if not path.is_absolute():
-                    path = staging / path
-                elif path.is_relative_to(target):
-                    path = staging / path.relative_to(target)
-                if not path.is_file():
+                path = _confine_stored_path(str(value), "", target)
+                if path is None:
+                    continue
+                try:
+                    relative = path.relative_to(target)
+                except ValueError:
+                    missing.append(f"{table}: {value}")
+                    continue
+                if not (staging / relative).is_file():
                     missing.append(f"{table}: {value}")
     if missing:
         sample = "\n".join(missing[:10])
@@ -409,31 +549,26 @@ def _check_referenced_files(db: Path, staging: Path, target: Path) -> None:
 
 
 def restore_backup(archive_path: Path, target: Path) -> dict[str, Any]:
-    """Restore into a missing or empty directory after full verification."""
+    """Restore into a missing or empty directory with an atomic publish."""
     target = target.resolve()
     if target.exists():
         if not target.is_dir() or any(target.iterdir()):
             raise BackupError(f"the restore target is not empty: {target}")
-    verify_backup(archive_path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    manifest, _ = _read_manifest(archive_path)
     staging = Path(tempfile.mkdtemp(prefix="voxmancer-restore-", dir=str(target.parent)))
     try:
         staging.chmod(0o700)
-        _extract(archive_path, staging)
+        manifest = _extract_verified(archive_path, staging)
         db = staging / DB_NAME
         if not db.is_file():
             raise BackupError("the backup has no database")
         _verify_database(db, manifest)
         changed = _rewrite_paths(db, str(manifest.get("source_data_dir") or ""), target)
         _check_referenced_files(db, staging, target)
-        if target.exists():
-            for entry in staging.iterdir():
-                shutil.move(str(entry), str(target / entry.name))
-            staging.rmdir()
-        else:
-            os.replace(staging, target)
-        target.chmod(0o700)
+        staging.chmod(0o700)
+        # rename(2) atomically replaces a missing or empty target directory, so
+        # a failure above never leaves a half-restored data directory behind.
+        os.replace(staging, target)
     finally:
         if staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
