@@ -5,7 +5,7 @@ propietario**. No se ha abierto PR, no se ha fusionado en `main`, no se ha
 creado tag ni release y no se ha publicado en PyPI ni en GHCR.
 
 **Rama:** `feat/m7-distribution`  
-**Commit de origen de los artefactos:** `579caf6a7703d28b7d7f6b0656068a30fefec885`  
+**Commit de origen de los artefactos:** `9f41cae1a0ae499ffc4888d69dff407dce5d96e5`
 **Versión:** `0.1.0-alpha` (PEP 440 `0.1.0a0`)  
 **Inventario y hashes:** [docs/releases/artifacts.md](releases/artifacts.md)  
 **Notas de release:** [docs/releases/0.1.0-alpha.md](releases/0.1.0-alpha.md)  
@@ -36,12 +36,12 @@ HEAD final.
 | Campo | Valor |
 |---|---|
 | Rama | `feat/m7-distribution` |
-| Commit de artefactos | `579caf6a7703d28b7d7f6b0656068a30fefec885` |
-| Wheel | `a6955ee14a301102ddd26dcbf73e083714e8bf788bc0cfff01c2f8721d36f7a5` (319 442 B) |
-| Sdist | `beb1bc8e4fbdfd0bb2a80b80b3be8a3d58cdc42fa9dfe4927e2adaabe90fee82` (2 212 938 B) |
-| Imagen local | `sha256:97d69da2aaaf96d083694c4f2ce7fa749440d7648ae2021383d22d1836dd9d3` (676 910 148 B) |
-| Revisión de imagen | `579caf6` |
-| `SOURCE_DATE_EPOCH` | `1797190889` |
+| Commit de artefactos | `9f41cae1a0ae499ffc4888d69dff407dce5d96e5` |
+| Wheel | `4d255e376fb74053f1b11b5ea9665ca5c064384b2e42f153d941d4aa41ee0d36` (319 581 B) |
+| Sdist | `d5fbade304f8db06650675c33c1e88073c63fd28ca5df6602d04fb25d47583b0` (2 267 956 B) |
+| Imagen local | `sha256:5556d249cdf0c9d6b1c025a47b4fb021ca4d6d2f934bd0b4f38c0a70c8912e7b` (676 910 552 B) |
+| Revisión de imagen | `9f41cae` |
+| `SOURCE_DATE_EPOCH` | `1797191257` |
 | Python build/runtime | 3.11.15 / 3.12.16 (imagen) |
 | Node/npm | 22.23.2 / 10.9.8 (solo build) |
 | CrispASR | 0.8.57, SHA-256 `4d29d4c2…d05f3b` |
@@ -107,6 +107,7 @@ Se revisó el diff completo. Clasificación:
 | **Pruebas** | `tests/api/test_m4_aggregates.py`: espera del agregado idempotente; `tests/api/test_m6_7_hardening.py`: espera de la primera ejecución del análisis | CI de Python 3.11/3.12 en verde; no cambian producto |
 | **Harness** | `tools/bench/m7_soak_report.py`, `tools/bench/run_m7_soak.sh`: generación del informe y orquestación | Solo afectan a la evidencia del soak; no al runtime |
 | **Documentación** | `docs/benchmarks/m7_soak.md`, `m7_soak_evidence.md`, `m7_soak_protocol.md`, `m7_security.md`, `m7_recovery.md`, `project_status.md`, `README.md`, `quickstart.md`, `releases/*`, `CHANGELOG.md` | Revisión editorial y enlaces |
+| **Contrato documentado** | `docs/openapi.json`: `limit`/`offset`, `num_speakers`, `stale` y `source_revision` | Campos ya implementados; regenerado con `tools/export_openapi.py`; no cambia el runtime |
 | **Chore** | `.nvmrc` con `22.23.2` | Fija la versión de Node ya documentada; no entra en el wheel |
 
 No hay cambios de producto en el backend después de `6914e59`. La ventana de
@@ -137,7 +138,7 @@ candidata.
   migraciones dentro del wheel; sin rutas personales del desarrollador, tests, `.opencode`,
   `AGENTS.md` ni artefactos de desarrollo.
 - `tools/repro_build.py`: dos árboles limpios y wheel desde sdist offline
-  producen **los mismos bytes** (`a6955ee1…`, `beb1bc8e…`).
+  producen **los mismos bytes** (`4d255e37…`, `d5fbade3…`).
 - `tools/verify_wheel.py --python 3.12 --python 3.11`: procedencia, rechazo de
   esquema no migrado/desconocido, arranque de producción, auth 401/200, SPA y
   assets; extras `silero` y `diarization` instalados e importados.
@@ -157,7 +158,7 @@ candidata.
 | Modelos/engine dentro de la imagen | `/models` y `/opt/crispasr` vacíos; no hay socket Docker |
 | `db current` | `c4d8f1a2b3e5 (head)` |
 
-Evidencia: `<validation-dir>/results/m7-release-candidate/`.
+Evidencia: `<validation-dir>/results/m7-release-candidate-9f41cae/`.
 
 ### 6.4. Seguridad
 
@@ -258,8 +259,8 @@ presentar la imagen local como si tuviera un digest de registro.
 | Protocolo y preflight | `docs/m7_soak_protocol.md`, `<validation-dir>/results/m7-soak/preflight-*/` |
 | CI | `docs/m7_ci.md`, run `49152035462` |
 | Empaquetado | `docs/m7_packaging.md`, `docs/releases/artifacts.md`, `m79-*.log` |
-| Docker | `docs/m7_docker.md`, `<validation-dir>/results/m7-release-candidate/` |
-| Seguridad | `docs/m7_security.md`, `deploy/sbom/`, `<validation-dir>/results/m7-release-candidate/trivy-*.json` |
+| Docker | `docs/m7_docker.md`, `<validation-dir>/results/m7-release-candidate-9f41cae/` |
+| Seguridad | `docs/m7_security.md`, `deploy/sbom/`, `<validation-dir>/results/m7-release-candidate-9f41cae/trivy-*.json` |
 | Recovery | `docs/m7_recovery.md`, `src/voxmancer/backup.py` |
 | Instalación | `docs/m7_install.md`, `docs/quickstart.md` |
 | Estado | `docs/project_status.md` |

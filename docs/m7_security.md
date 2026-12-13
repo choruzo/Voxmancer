@@ -115,7 +115,7 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
 ### 4.1. Auditoría final de los artefactos candidatos (2026-12-13)
 
 Se repitió la auditoría sobre el wheel, el sdist y la imagen candidata
-`sha256:97d69da2…d9d3` (revisión `579caf6`, 676 910 148 B):
+`sha256:5556d249…2e7b` (revisión `9f41cae`, 676 910 552 B):
 
 | Comprobación | Herramienta | Resultado |
 |---|---|---|
@@ -134,7 +134,7 @@ transitivas de la base. No se aplicó una actualización masiva.
 
 Los SBOM regenerados son `python-runtime.cdx.json` (56), `web.cdx.json` (138) e
 `image-0.1.0-alpha.cdx.json` (332). Evidencia:
-`<validation-dir>/results/m7-release-candidate/` (`pip-audit.txt`,
+`<validation-dir>/results/m7-release-candidate-9f41cae/` (`pip-audit.txt`,
 `npm-audit.json`, `trivy-image-final.json`, `trivy-fs-secret.json`).
 
 ## 5. Componentes opcionales de Compose
@@ -295,7 +295,7 @@ Exposición y límites:
 | M7-R18 | Documentación separa metadatos normalizados, integridad verificable y reproducibilidad byte a byte; no se afirma determinismo entre ejecuciones | `docs/m7_recovery.md` §1–2 |
 | M7-R19 | Hash del binario verificado antes de `--version` y de cualquier transcripción; el binario no se ejecuta si no coincide | `src/voxmancer/engines/crispasr.py`, `tests/unit/test_crispasr_hash.py` |
 | M7-R20 | Auditoría Trivy 0.77.0 de Prometheus, Grafana y LiteLLM con digest, SBOM, recuentos, críticas y exposición | `docs/m7_security.md` §10, `deploy/sbom/image-*.cdx.json` |
-| M7-R21 | CrispASR y embedding recuperados con hashes idénticos; nueve manifiestos `--strict`; imagen del soak `sha256:5ac74080…6433` (`6914e59`), imagen posterior `sha256:0b70d058…0df4` (`5f4470f`) e imagen candidata `sha256:97d69da2…d9d3` (676 910 148 B, revisión `579caf6`) con UID 10001, health/ready 200, auth 401/200, SPA, transcripción real, Live, backup/restore y verificación | `docs/benchmarks/m7_soak.md`, `<validation-dir>/PROVENANCE.md`, `<validation-dir>/results/m7-image/`, `…/m7-image-final/` y `…/m7-release-candidate/` |
+| M7-R21 | CrispASR y embedding recuperados con hashes idénticos; nueve manifiestos `--strict`; imagen del soak `sha256:5ac74080…6433` (`6914e59`), imagen posterior `sha256:0b70d058…0df4` (`5f4470f`) e imagen candidata `sha256:5556d249…2e7b` (676 910 552 B, revisión `9f41cae`) con UID 10001, health/ready 200, auth 401/200, SPA, transcripción real, Live, backup/restore y verificación | `docs/benchmarks/m7_soak.md`, `<validation-dir>/PROVENANCE.md`, `<validation-dir>/results/m7-image/`, `…/m7-image-final/` y `…/m7-release-candidate-9f41cae/` |
 
 ## 12. Límites
 
