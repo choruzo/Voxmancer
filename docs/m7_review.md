@@ -1,8 +1,10 @@
 # M7.9 — Revisión de la candidata `0.1.0-alpha`
 
-**Estado:** candidata construida y validada; **pendiente de la decisión del
-propietario**. No se ha abierto PR, no se ha fusionado en `main`, no se ha
-creado tag ni release y no se ha publicado en PyPI ni en GHCR.
+**Estado:** candidata construida y validada; **M7 aprobado por el propietario**
+el 2026-12-13 sobre `c9158a3` (CI `49156273664`). Se autoriza PR, merge
+conservando historia, tag `v0.1.0-alpha` y GitHub Release prerelease; PyPI/GHCR
+no se autorizan. Las dos excepciones del soak están aceptadas
+([`docs/m7_closure.md`](m7_closure.md)).
 
 **Rama:** `feat/m7-distribution`  
 **Commit de origen de los artefactos:** `9f41cae1a0ae499ffc4888d69dff407dce5d96e5`
@@ -221,7 +223,7 @@ programados + 2 en vuelo al cierre), 0 fallidos; 24/24 Live; 1/1 diarización
 real; 32/32 LLM simulado; SQLite `ok`, WAL 0 B; 0 residuos; backup/restauración
 y transcripción nueva correctos.
 
-Excepciones que requieren aceptación explícita del propietario:
+Excepciones **aceptadas por el propietario** el 2026-12-13:
 
 1. **Preflight:** el de 900 s existe (`preflight-20261212T160242Z`, 900,403 s),
    pero es anterior a dos correcciones; el último preflight sobre el código

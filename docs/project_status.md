@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-13
-**Hito actual:** M7 — Distribución (autorizado; M7.0–M7.9 completados; candidata pendiente de la decisión de publicación del propietario). M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
+**Hito actual:** M7 — Distribución **cerrado y aprobado** (2026-12-13); M7.0–M7.9 completados. Candidata `v0.1.0-alpha` aprobada para PR, merge, tag y GitHub Release; PyPI/GHCR no autorizados. M4-B queda como fase independiente. M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
@@ -352,6 +352,15 @@ accesible del panel (solo frontend); la imagen final `sha256:0b70d058…0df4`
 (676 906 925 B, revisión `5f4470f`) se reconstruyó y se validó con transcripción
 real, health/ready, auth y backup. Gates finales: 625 tests backend, 63 web y
 10 Playwright (2 omitidos); ruff, formato y mypy limpios.
+
+**Cierre de M7 (2026-12-13):** el propietario aprobó M7.0–M7.9 sobre
+`c9158a3` (CI `49156273664`) y aceptó las dos excepciones del soak: preflight
+final de 300 s frente a los 900 s exigidos, y ausencia de medición exacta del
+espacio libre al cierre (83,46 GiB post-hoc; criterio no evaluable en la
+ventana). No se repite el soak ni se reescriben criterios o resultados;
+`stable=False` de M4 se conserva. Ver `docs/m7_closure.md`. Se autoriza PR,
+merge conservando historia, tag `v0.1.0-alpha` y GitHub Release prerelease; no
+PyPI/GHCR.
 
 **Puerta de M7.9 (2026-12-13):** candidata `0.1.0-alpha` (`0.1.0a0`)
 construida desde el commit `9f41cae` y validada. Wheel
