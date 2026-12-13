@@ -1,0 +1,21 @@
+# Example LiteLLM gateway for Voxmancer (optional profile).
+# Copy/edit the model name and point VOXMANCER_LLM_UPSTREAM_* at the real
+# OpenAI-compatible backend. Secrets only come from the environment.
+#
+# Then enable LLM features in Voxmancer with:
+#   VOXMANCER_LLM_BASE_URL=http://litellm:4000/v1
+#   VOXMANCER_LLM_MODEL=voxmancer-chat
+#   VOXMANCER_LLM_API_KEY=<gateway key, if configured>
+#
+# This profile is not a deployment requirement and is not validated as part of
+# the release gates; D-10 (human review of minutes) remains open.
+
+model_list:
+  - model_name: voxmancer-chat
+    litellm_params:
+      model: openai/change-me
+      api_base: os.environ/VOXMANCER_LLM_UPSTREAM_BASE_URL
+      api_key: os.environ/VOXMANCER_LLM_UPSTREAM_API_KEY
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "component": "model",
+  "id": "silero-vad-v5",
+  "kind": "vad",
+  "runtime": "onnxruntime >= 1.18 (voxmancer[silero])",
+  "architecture": "Silero VAD v5 (ONNX, 16 kHz)",
+  "revision": null,
+  "source_url": "https://github.com/snakers4/silero-vad",
+  "license": {
+    "code": "MIT",
+    "weights": "MIT",
+    "derivative": "not applicable"
+  },
+  "file": "silero_vad.onnx",
+  "size_bytes": 2204103,
+  "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+  "requirements": [
+    "onnxruntime and numpy (extra 'silero')",
+    "mono 16 kHz float input"
+  ],
+  "verified": "2026-12-12",
+  "notes": "Local copy used for M5 validation. The upstream repository does not publish this exact file under a pinned revision in the M5 notes, so revision is null: operators must obtain it from the upstream repository and compare the full SHA-256 before use. Not distributed by Voxmancer."
+}

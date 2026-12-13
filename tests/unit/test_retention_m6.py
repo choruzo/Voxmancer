@@ -138,6 +138,23 @@ async def test_expiry_purges_derived_rows_files_and_instructions(tmp_path) -> No
 
 
 @pytest.mark.asyncio
+async def test_startup_cleanup_removes_abandoned_diarization_dirs(tmp_path) -> None:
+    settings = _settings(tmp_path)
+    engine = create_engine(settings)
+    try:
+        await init_db(engine)
+        sessionmaker = create_sessionmaker(engine)
+        settings.ensure_dirs()
+        scratch = settings.work_dir / "voxmancer-diar-abandoned"
+        (scratch / "nested").mkdir(parents=True)
+        (scratch / "request.json").write_text("{}", encoding="utf-8")
+        await cleanup_orphans(sessionmaker, settings)
+        assert not scratch.exists()
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
 async def test_startup_cleanup_removes_unreferenced_analysis_artifacts(tmp_path) -> None:
     settings = _settings(tmp_path)
     engine = create_engine(settings)

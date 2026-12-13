@@ -18,6 +18,7 @@ import asyncio
 import json
 import logging
 import re
+import shutil
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -196,6 +197,13 @@ async def cleanup_orphans(
     # source audio and never registered as artifacts.
     for path in settings.work_dir.glob("analysis-*.wav"):
         _unlink(str(path))
+    # SubprocessDiarizer uses a TemporaryDirectory per run. A crash can leave
+    # one behind; it is derived state and never referenced by the database.
+    for path in settings.work_dir.glob("voxmancer-diar-*"):
+        if path.is_symlink():
+            _unlink(str(path))
+        elif path.is_dir():
+            shutil.rmtree(path, ignore_errors=True)
     # Live segment WAVs are never persisted; anything left at startup belongs
     # to a session that did not clean up.
     live_dir = settings.work_dir / "live"

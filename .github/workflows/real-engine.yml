@@ -1,0 +1,60 @@
+name: Real engine (manual, self-hosted)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-engine-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  transcription:
+    # This runner must already hold the external engine and model artifacts.
+    # The workflow never downloads weights and never runs on hosted runners.
+    runs-on: [self-hosted, linux, x64, voxmancer-real-engine]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.14"
+          python-version: "3.12"
+      - name: Require pre-provisioned artifacts
+        run: |
+          set -euo pipefail
+          : "${VOXMANCER_CRISPASR_BIN:?provision the real engine on the runner}"
+          : "${VOXMANCER_CRISPASR_MODEL:?provision the real model on the runner}"
+          : "${VOXMANCER_REAL_AUDIO:?provision a local audio fixture on the runner}"
+          test -x "$VOXMANCER_CRISPASR_BIN"
+          test -f "$VOXMANCER_CRISPASR_MODEL"
+          test -f "$VOXMANCER_REAL_AUDIO"
+      - name: Transcription with the real engine
+        run: |
+          set -euo pipefail
+          uv sync --frozen --all-extras
+          uv run voxmancer transcribe \
+            --binary "$VOXMANCER_CRISPASR_BIN" \
+            --binary-sha256 "${VOXMANCER_CRISPASR_SHA256:-}" \
+            --model "$VOXMANCER_CRISPASR_MODEL" \
+            --audio "$VOXMANCER_REAL_AUDIO" \
+            --language "${VOXMANCER_REAL_LANGUAGE:-es}" \
+            --format json > real-transcription.json
+          uv run python - <<'PY'
+          import json
+          from pathlib import Path
+          payload = json.loads(Path("real-transcription.json").read_text(encoding="utf-8"))
+          if not payload.get("text", "").strip():
+              raise SystemExit("real engine returned an empty transcription")
+          if payload.get("engine", {}).get("id") != "crispasr-cli":
+              raise SystemExit("unexpected engine in the transcription")
+          print("real transcription ok")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-transcription
+          path: real-transcription.json
+          if-no-files-found: error
+          retention-days: 7

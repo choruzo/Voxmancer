@@ -1,7 +1,7 @@
-"""M1 command line interface.
+"""Command line interface.
 
-Only the PoC commands exist: ``transcribe`` and ``engines``. The HTTP API
-arrives in M2.
+``transcribe`` and ``engines`` cover the M1 PoC; ``keys``, ``serve`` and ``db``
+cover the API lifecycle, including migrations from a clean wheel install.
 """
 
 from __future__ import annotations
@@ -27,14 +27,27 @@ FORMATS = {
 }
 
 
+def _package_version() -> str:
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version("voxmancer")
+    except PackageNotFoundError:  # running from a source checkout
+        return "0.0.0+source"
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="voxmancer", description="Voxmancer M1 PoC")
+    parser = argparse.ArgumentParser(prog="voxmancer", description="Voxmancer speech-to-text")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {_package_version()}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     transcribe = sub.add_parser("transcribe", help="transcribe one local file")
     transcribe.add_argument("--engine", default="crispasr", choices=["crispasr"])
     transcribe.add_argument("--binary", type=Path, help="path to the crispasr binary")
     transcribe.add_argument("--model", type=Path, help="path to the GGUF model")
+    transcribe.add_argument(
+        "--binary-sha256", default=None, help="expected SHA-256 of the crispasr binary"
+    )
     transcribe.add_argument("--model-id", default=None, help="logical model id")
     transcribe.add_argument("--audio", type=Path, required=True)
     transcribe.add_argument("--language", default="es", help="ISO-639-1 code or 'auto'")
@@ -56,6 +69,26 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument("--host", default=None)
     serve.add_argument("--port", type=int, default=None)
+
+    db = sub.add_parser("db", help="database migration commands")
+    db_sub = db.add_subparsers(dest="db_command", required=True)
+    upgrade = db_sub.add_parser("upgrade", help="apply migrations (default: head)")
+    upgrade.add_argument("revision", nargs="?", default="head")
+    db_sub.add_parser("current", help="print the current schema revision")
+
+    backup = sub.add_parser("backup", help="consistent backup and restore")
+    backup_sub = backup.add_subparsers(dest="backup_command", required=True)
+    backup_create = backup_sub.add_parser("create", help="create a stopped-service backup")
+    backup_create.add_argument("--output", type=Path, required=True)
+    backup_create.add_argument("--data-dir", type=Path, default=None)
+    backup_create.add_argument(
+        "--config", type=Path, default=None, help="optional env/config file to include"
+    )
+    backup_verify = backup_sub.add_parser("verify", help="verify an archive and its hashes")
+    backup_verify.add_argument("archive", type=Path)
+    backup_restore = backup_sub.add_parser("restore", help="restore into an empty directory")
+    backup_restore.add_argument("archive", type=Path)
+    backup_restore.add_argument("--target", type=Path, required=True)
     return parser
 
 
@@ -67,6 +100,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "serve":
         return _serve(args.host, args.port)
+
+    if args.command == "db":
+        return _db_command(args)
+
+    if args.command == "backup":
+        return _backup_command(args)
 
     if args.command == "engines":
         try:
@@ -100,6 +139,7 @@ def main(argv: list[str] | None = None) -> int:
         model,
         args.model_id,
         args.threads if args.threads is not None else (env_settings.threads if env_settings else 4),
+        args.binary_sha256,
     )
     request = TranscriptionRequest(
         audio_path=args.audio,
@@ -144,10 +184,12 @@ def _engine(
     model: Path,
     model_id: str | None,
     threads: int,
+    binary_sha256: str | None = None,
 ) -> CrispAsrEngine:
     return CrispAsrEngine(
         binary=binary,
         model_path=model,
+        binary_sha256=binary_sha256 or (settings.binary_sha256 if settings else None),
         model_id=model_id or (settings.model_id if settings else "cohere-transcribe-2.0-nano"),
         threads=threads,
         timeout_s=settings.timeout_s if settings else 3600.0,
@@ -217,6 +259,61 @@ def _keys_create(name: str, scopes_raw: str) -> int:
         return 2
     print(full_key)
     print("Store this key now; it will not be shown again.", file=sys.stderr)
+    return 0
+
+
+def _db_command(args: argparse.Namespace) -> int:
+    from alembic import command
+
+    from voxmancer.db import alembic_config
+    from voxmancer.settings import Settings
+
+    settings = Settings()
+    settings.ensure_dirs()
+    config = alembic_config(settings)
+    try:
+        if args.db_command == "upgrade":
+            command.upgrade(config, args.revision)
+        elif args.db_command == "current":
+            command.current(config)
+        else:  # pragma: no cover - argparse enforces the choices
+            raise ValueError(f"unknown db command '{args.db_command}'")
+    except Exception as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _backup_command(args: argparse.Namespace) -> int:
+    from voxmancer.backup import (
+        BackupError,
+        create_backup,
+        restore_backup,
+        verify_backup,
+    )
+    from voxmancer.settings import Settings
+
+    try:
+        if args.backup_command == "create":
+            data_dir = args.data_dir or Settings().data_dir
+            report = create_backup(data_dir, args.output, config=args.config)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            print(
+                "warning: the backup contains transcripts, audio and API key hashes; "
+                "keep it private (mode 0600).",
+                file=sys.stderr,
+            )
+        elif args.backup_command == "verify":
+            report = verify_backup(args.archive)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        elif args.backup_command == "restore":
+            report = restore_backup(args.archive, args.target)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:  # pragma: no cover - argparse enforces the choices
+            raise ValueError(f"unknown backup command '{args.backup_command}'")
+    except (BackupError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     return 0
 
 

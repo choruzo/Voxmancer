@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "component": "model",
+  "id": "3dspeaker-eres2net-base-16k",
+  "kind": "diarization-embedding",
+  "runtime": "sherpa-onnx >= 2.0.4 (voxmancer[diarization])",
+  "architecture": "3D-Speaker ERes2Net base speaker embedding, 16 kHz",
+  "revision": null,
+  "source_url": "https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models",
+  "license": {
+    "code": "Apache-2.0 (sherpa-onnx)",
+    "weights": "Apache-2.0 (3D-Speaker)",
+    "derivative": "Apache-2.0 (ONNX export by k2-fsa)"
+  },
+  "file": "3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx",
+  "size_bytes": 39593762,
+  "sha256": "f1ee61be04000b50392a63442e5dd9feaea7e81dddd494d3647cf1c3d88a1498",
+  "requirements": [
+    "sherpa-onnx and numpy (extra 'diarization')",
+    "16 kHz mono PCM input"
+  ],
+  "verified": "2026-12-12",
+  "notes": "Re-downloaded from the pinned k2-fsa release on 2026-12-12; the full SHA-256 matches the truncated value recorded during M6 validation (f1ee61be...a1498). Provenance is now complete and tools/verify_manifests.py --strict accepts it."
+}

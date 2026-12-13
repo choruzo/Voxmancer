@@ -1,0 +1,15 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+scrape_configs:
+  - job_name: voxmancer
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      # The token only needs the "metrics" scope. It is a Compose bind mount,
+      # not an encrypted store.
+      credentials_file: /run/secrets/metrics_token
+    static_configs:
+      # Container DNS name; Prometheus runs on the same Compose network.
+      - targets: ["voxmancer:8080"]

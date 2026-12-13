@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -26,6 +27,40 @@ def _wait_gone(pid: int, timeout_s: float = 5.0) -> bool:
             return True
         time.sleep(0.05)
     return False
+
+
+def test_run_controlled_escalates_to_sigkill_when_a_child_ignores_sigterm(
+    tmp_path: Path,
+) -> None:
+    pid_file = tmp_path / "pid"
+    cancel = threading.Event()
+    script = (
+        "import os, signal, sys, time\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "open(sys.argv[1], 'w').write(str(os.getpid()))\n"
+        "time.sleep(60)\n"
+    )
+
+    def cancel_later() -> None:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if pid_file.exists() and pid_file.read_text():
+                cancel.set()
+                return
+            time.sleep(0.02)
+
+    worker = threading.Thread(target=cancel_later)
+    worker.start()
+    with pytest.raises(ProcessCancelled):
+        run_controlled(
+            [sys.executable, "-c", script, str(pid_file)],
+            cancel_event=cancel,
+            timeout_s=60,
+            terminate_grace_s=0.2,
+        )
+    worker.join(5)
+    pid = int(pid_file.read_text())
+    assert _wait_gone(pid), "the SIGTERM-ignoring child was not killed"
 
 
 def test_run_controlled_returns_exit_code() -> None:

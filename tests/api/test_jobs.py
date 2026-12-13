@@ -128,6 +128,15 @@ def test_cancel_running_job(tmp_path: Path) -> None:
         assert final["status"] == "cancelled"
         assert client.get(f"/api/v1/jobs/{job_id}/result").status_code == 409
 
+    import sqlite3
+
+    with sqlite3.connect(settings.data_dir / "voxmancer.db") as connection:
+        artifacts = connection.execute(
+            "SELECT path FROM artifacts WHERE job_id = ?", (job_id,)
+        ).fetchall()
+    assert artifacts == []
+    assert not (settings.work_dir / f"{job_id}.wav").exists()
+
 
 def test_auth_required_and_scopes(tmp_path: Path) -> None:
     from tests.helpers import seed_key
@@ -141,15 +150,27 @@ def test_auth_required_and_scopes(tmp_path: Path) -> None:
         auth_required=True,
     )
     read_key = seed_key(settings, scopes="read")
+    metrics_key = seed_key(settings, scopes="metrics", name="prometheus")
 
     with TestClient(create_app(settings)) as client:
         assert client.get("/api/v1/engines").status_code == 401
         assert client.get("/metrics").status_code == 401
         authorized = client.get("/api/v1/engines", headers={"Authorization": f"Bearer {read_key}"})
         assert authorized.status_code == 200
+        # A read key cannot scrape metrics and a metrics key cannot read jobs.
         assert (
             client.get("/metrics", headers={"Authorization": f"Bearer {read_key}"}).status_code
+            == 403
+        )
+        assert (
+            client.get("/metrics", headers={"Authorization": f"Bearer {metrics_key}"}).status_code
             == 200
+        )
+        assert (
+            client.get(
+                "/api/v1/engines", headers={"Authorization": f"Bearer {metrics_key}"}
+            ).status_code
+            == 403
         )
         denied = client.post(
             "/api/v1/jobs",

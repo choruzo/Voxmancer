@@ -15,7 +15,7 @@ _hasher = PasswordHasher(
     salt_len=16,
 )
 
-SCOPES = frozenset({"read", "write", "admin"})
+SCOPES = frozenset({"read", "write", "admin", "metrics"})
 
 
 def generate_key() -> tuple[str, str]:

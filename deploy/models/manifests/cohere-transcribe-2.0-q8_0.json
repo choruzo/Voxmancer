@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "component": "model",
+  "id": "cohere-transcribe-2.0-q8_0",
+  "kind": "asr",
+  "runtime": "crispasr-cli >= 0.8.57",
+  "architecture": "cohere-transcribe-2.0 (2.15B), GGUF Q8_0",
+  "revision": "22225efed010d41d55c7b6e188111088fab07be4",
+  "source_url": "https://huggingface.co/cstr/cohere-transcribe-2.0-GGUF/resolve/22225efed010d41d55c7b6e188111088fab07be4/cohere-transcribe-2-q8_0.gguf",
+  "license": {
+    "code": "Apache-2.0",
+    "weights": "Apache-2.0",
+    "derivative": "Apache-2.0 (GGUF Q8_0 quantization by cstr)"
+  },
+  "file": "cohere-transcribe-2-q8_0.gguf",
+  "size_bytes": 2313732064,
+  "sha256": "4f9e7fa9b5af1f4f993d6984f2218ffa38502a8578dc821f99aecefbea561820",
+  "requirements": [
+    "CPU x86_64 with AVX2",
+    "approx. 2.6 GiB RSS for one inference"
+  ],
+  "verified": "2026-12-12",
+  "notes": "Highest-quality 2B variant on this host; memory and latency make Nano the alpha default."
+}

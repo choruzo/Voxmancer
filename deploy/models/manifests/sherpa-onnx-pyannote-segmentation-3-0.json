@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "component": "model",
+  "id": "sherpa-onnx-pyannote-segmentation-3-0",
+  "kind": "diarization-segmentation",
+  "runtime": "sherpa-onnx >= 2.0.4 (voxmancer[diarization])",
+  "architecture": "pyannote segmentation 3.0 exported to ONNX",
+  "revision": "sherpa-onnx model bundle 2024-10-08",
+  "source_url": "https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models",
+  "license": {
+    "code": "Apache-2.0 (sherpa-onnx)",
+    "weights": "MIT (pyannote/segmentation-3.0)",
+    "derivative": "MIT (ONNX export by k2-fsa)"
+  },
+  "file": "model.onnx",
+  "size_bytes": 5992913,
+  "sha256": "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
+  "requirements": [
+    "sherpa-onnx and numpy (extra 'diarization')",
+    "16 kHz mono PCM input"
+  ],
+  "verified": "2026-12-12",
+  "notes": "Segmentation model from the sherpa-onnx speaker-segmentation bundle. The int8 file (SHA-256 d582f4b4c6b48205de7e0643c57df0df5615a3c176189be3fc461e9d18827b5d) was not used for validation."
+}

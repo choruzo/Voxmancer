@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-**Última actualización:** 2026-12-12
-**Hito actual:** M6 cerrado en ingeniería el 2026-12-12 (M6-AC13 parcial); M7 — Distribución autorizado. M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
+**Última actualización:** 2026-12-13
+**Hito actual:** M7 — Distribución **cerrado y aprobado** (2026-12-13); M7.0–M7.9 completados. Candidata `v0.1.0-alpha` aprobada para PR, merge, tag y GitHub Release; PyPI/GHCR no autorizados. M4-B queda como fase independiente. M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
@@ -10,8 +10,10 @@
 **M5:** cerrado con la excepción explícita de M5-AC11 el 2026-12-11; PR #4 y #5
 integrados en `main` (`1d33c2c`)
 **M6:** cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; ver
-`docs/m6_closure.md`. Limitaciones D-09/D-10/D-13 y diarización de una hora
-siguen abiertas
+`docs/m6_closure.md`. PR #6 integrado en `main` (`a4f2b27`). Limitaciones
+D-09/D-10/D-13 y diarización de una hora siguen abiertas
+**M7:** autorizado el 2026-12-12; plan en `docs/m7_plan.md`; objetivo
+`0.1.0-alpha`, sin publicar
 
 ## 1. Resumen
 
@@ -290,13 +292,96 @@ evidencias: [m6_review.md](m6_review.md); decisiones: ADR 0020–0026.
 **Decisiones implementadas:** diarización post-proceso sin GPU obligatoria; LLM
 independiente del ASR y desactivado por defecto; persistencia Live solo opt-in;
 datos derivados con la misma retención y borrado que el resto; admisión acotada,
-aging y pools separados; proxy implícito prohibido. **No hay merge**: la rama
-espera decisión del propietario.
+aging y pools separados; proxy implícito prohibido. **Integrada en `main`** con
+el PR #6 (merge `a4f2b27`).
 
 **Límites declarados:** D-09 (diarización con reuniones reales consentidas),
-D-10 (revisión humana de actas), D-12 (cancelación efectiva de diarización
-bloqueante), D-13 (falsos positivos de la heurística de inyección). La
-cancelación de `sherpa-onnx` no se declara efectiva.
+D-10 (revisión humana de actas) y D-13 (falsos positivos de la heurística de
+inyección). D-12 queda resuelta en ingeniería mediante terminación del proceso
+hijo. La diarización de una hora no se declara validada.
+
+## 7.5. M7 — Distribución (autorizado, en curso)
+
+**Estado:** autorizado el 2026-12-12 desde `main` (`a4f2b27`); rama
+`feat/m7-distribution`. Plan y criterios: [m7_plan.md](m7_plan.md). Objetivo
+`0.1.0-alpha` (PEP 440 `0.1.0a0`), sin publicar en PyPI/GHCR ni crear releases
+hasta la puerta del propietario.
+
+| Tarea | Estado |
+|---|---|
+| M7.0 Diseño y contratos | ✅ | `docs/m7_plan.md` |
+| M7.1 Empaquetado reproducible | ✅ | wheel/sdist deterministas, SPA y migraciones dentro del wheel, `voxmancer db`, instalación limpia; ver `docs/m7_packaging.md` |
+| M7-R01…R06 Observaciones del empaquetado | ✅ | verificación aislada con procedencia y assets JS/CSS, arranque de producción con rechazo de esquema, locks de despliegue, extras reales, builds limpios y Python 3.11/3.12; ver `docs/m7_packaging.md` §7 |
+| M7.2 Docker y Compose | ✅ | imagen multietapa por digest, no root, solo lectura, healthcheck, Compose con perfiles, transcripción real, persistencia y apagado ordenado; ver `docs/m7_docker.md` |
+| M7.3 Instalación nativa | ✅ | `uv` + lock con hashes + wheel, systemd usuario/sistema como plantilla, proxy HTTPS y transcripción real desde el paquete instalado; ver `docs/m7_install.md` |
+| M7.4 Seguridad y modelos | ✅ | auditoría Python/JS/imagen, base movida a Debian 13, SBOM, manifiestos con SHA-256, token `metrics`, Grafana con contraseña obligatoria y WebSocket proxy validado; ver `docs/m7_security.md` |
+| M7.5 Backup y recuperación | ✅ | backup/verify/restore, rollback M6→alpha→M6 con datos, slot retenido hasta que el worker sale, temporales de diarización y `systemd-run --user`; ver `docs/m7_recovery.md` |
+| M7.6 CI/CD | ✅ | workflows de validación, empaquetado y Docker con permisos mínimos y acciones fijadas por SHA; run `48995834486` y `49000130754` en verde; ver `docs/m7_ci.md` |
+| M7.7 Soak de 8 h | ✅ | 28 800,4 s, 6 716 completados, 1 121 cancelados y 0 fallidos; 24 Live, 32 LLM y 1 diarización real; integridad `ok`, sin residuos; backup/restauración y transcripción nueva; ver `docs/benchmarks/m7_soak.md` y `docs/benchmarks/m7_soak_evidence.md` |
+| M7.8 Documentación de usuario | ✅ | guía de inicio rápido autocontenida, README en inglés con capturas reales, Docker/nativo, CrispASR y modelos verificados, Live, diarización, LiteLLM/actas, API OpenAI, observabilidad, backup, actualización y resolución de problemas; experimentales marcadas; ver `docs/quickstart.md` |
+| M7.9 Puerta de release | ✅ (candidata) | CHANGELOG, release notes, inventario, `SHA256SUMS`, SBOM actualizados, matriz de compatibilidad, informe de validación, riesgos y límites; artefactos desde `95026f2`; sin publicar; ver `docs/m7_review.md` y `docs/releases/artifacts.md` |
+
+**Puerta de M7.4/M7.5 (2026-12-12):** 606 tests backend pasan, 10 omitidos; 63
+tests web; 10 Playwright pasan y 2 se omiten; ruff, formato, mypy, `uv lock
+--check`, Alembic `upgrade`/`check` e integridad SQLite en verde. Wheel y sdist
+reproducibles; verificación aislada en Python 3.11/3.12; imagen base 676 885 611
+B (revisión del commit de código de M7.5). Los hashes de los artefactos se
+congelaron en M7.9. En esa fecha aún no se había ejecutado M7.6–M7.9 ni M4-B;
+el estado posterior está en las puertas siguientes.
+
+**Puerta de M7.7 (2026-12-13):** ventana continua de 28 800,4 s sobre el
+commit de código `6914e59` (el HEAD del run, `4c5d0da`, solo añadía
+documentación). 6 716 trabajos completados, 1 121 cancelados y 0 fallidos;
+health p95 26,1 ms / p99 132,1 ms; RTF de pared p95 0,143 para audio ≥ 30 s;
+RSS del API tras la primera hora −4,0 %; pico del árbol 1,74 GiB RSS / 1,68 GiB
+PSS; RAM disponible mínima 1,55 GiB (peor de dos muestreadores; observador
+1,72 GiB); crecimiento de datos 1,26 GiB; SQLite `ok`, WAL 0 B; 0 procesos
+residuales y 0 temporales. Se cumplen los 18 criterios de éxito; la
+trazabilidad criterio → evidencia está en `docs/benchmarks/m7_soak_evidence.md`.
+Quedan dos excepciones documentadas que requieren aceptación explícita: el
+último preflight sobre el código corregido duró 300 s, no 900 s (el de 900 s
+existe pero es anterior a dos correcciones), y el espacio libre exacto al
+cierre no se instrumentó (comprobación post-hoc: 83,46 GiB libres, muy por
+encima de los umbrales). No se repite el soak. El veredicto `stable=False` de
+M4 se conserva como referencia legacy (RSS desde el arranque +21,54 % y
+crecimiento SQLite de 25 742 B/trabajo; M7.7 usa RSS tras la primera hora y
+crecimiento total de disco). La primera ventana se interrumpió a las 5 h 22 min
+al detener systemd el scope de la sesión del agente; su evidencia parcial queda
+marcada y no se usa para el veredicto. Después del soak se corrigió un nombre
+accesible del panel (solo frontend); la imagen final `sha256:0b70d058…0df4`
+(676 906 925 B, revisión `5f4470f`) se reconstruyó y se validó con transcripción
+real, health/ready, auth y backup. Gates finales: 628 tests backend, 63 web y
+10 Playwright (2 omitidos); ruff, formato y mypy limpios.
+
+**Cierre de M7 (2026-12-13):** el propietario aprobó M7.0–M7.9 sobre
+`c9158a3` (CI `49156273664`) y aceptó las dos excepciones del soak: preflight
+final de 300 s frente a los 900 s exigidos, y ausencia de medición exacta del
+espacio libre al cierre (83,46 GiB post-hoc; criterio no evaluable en la
+ventana). No se repite el soak ni se reescriben criterios o resultados;
+`stable=False` de M4 se conserva. Ver `docs/m7_closure.md`. Se autoriza PR,
+merge conservando historia, tag `v0.1.0-alpha` y GitHub Release prerelease; no
+PyPI/GHCR.
+
+**Puerta de M7.9 (2026-12-13):** candidata `0.1.0-alpha` (`0.1.0a0`)
+construida desde el commit `95026f2` y validada. Wheel
+`6664d8d8…cb822` (319 853 B) y sdist `f058f660…da6d7` (2 272 094 B)
+reproducibles desde dos árboles limpios y wheel desde sdist; instalación
+aislada en Python 3.11/3.12. Imagen local
+`sha256:22c734c1…c7630` (676 912 219 B, revisión `95026f2`) con UID 10001,
+health/ready 200, auth 401/200, SPA, transcripción real, Live, backup y
+restauración. Gates: 628 tests backend (10 omitidos), 63 web, 10 Playwright (2
+omitidos), ruff/formato/mypy limpios. Auditoría final: `pip-audit` sin
+vulnerabilidades conocidas, `npm audit` 0, Trivy 3 críticas / 71 altas / 345
+medias / 223 bajas / 47 desconocidas, 0 secretos en `dist/`. SBOM Python 56,
+web 138 e imagen 332 componentes. `docs/m7_review.md` recoge el diff de
+congelación `6914e59..HEAD` (solo frontend a11y, pruebas, harness, docs y
+`.nvmrc`; sin cambios de backend) y las dos excepciones del soak que requieren
+aceptación explícita. No se abrió PR, no se fusionó, no se creó tag/release y
+no se publicó en PyPI/GHCR.
+
+**Límites de la primera release:** Linux x86_64, sin GPU validada, un único nodo
+y una única base SQLite; diarización y actas experimentales; D-09/D-10/D-13,
+Q-14/Q-15, M5-AC11 y M4-B documentadas.
 
 ## 8. Bloqueos
 
@@ -384,3 +469,16 @@ cancelación de `sherpa-onnx` no se declara efectiva.
 | 2026-12-12 | **M6.8 / M6-R25:** la limpieza de huérfanos elimina temporales `.{32 hex}.{32 hex}.tmp` de la escritura atómica de derivados. El patrón es exacto (no borra archivos arbitrarios), el barrido respeta la gracia de mtime y el arranque recupera la interrupción entre escritura y `os.replace`. |
 | 2026-12-12 | **Validación final M6.8:** 587 backend passed / 10 skipped, 63 web, Playwright 10+2, `ruff check`, `ruff format --check` (169 archivos), `mypy` (69 archivos), `uv lock --check`, `alembic check` y `PRAGMA integrity_check` correctos. D-12 resuelta en ingeniería; D-09/D-10/D-13 abiertas; sin merge. |
 | 2026-12-12 | **Cierre de M6 aprobado** con M6-AC13 parcial. Se aceptan M6-R23/R24/R25 y D-12 (terminación del proceso hijo). Se autoriza un único PR `feat/m6-7-hardening-review` → `main` con merge conservando historia. Limitaciones D-09/D-10/D-13, diarización de una hora, Qwen3-1.7B negativo, Q-14/Q-15, M5-AC11 y M4-B permanecen documentadas. |
+| 2026-12-12 | **M6 integrado en `main`:** PR #6 fusionado con merge commit `a4f2b27` (nuevo HEAD de `main`), historia conservada y sin force push. `feat/m6-7-hardening-review` (`953eb3d`) y `feat/m6-advanced-features` (`f460762`) se conservan. |
+| 2026-12-12 | **M7.0:** `docs/m7_plan.md` con plataformas (Linux x86_64), Python 3.11/3.12, Node 22, dependencias, distribución nativa/Docker, modelos externos, configuración, migraciones, backup, seguridad, CI, soak y aceptación de `0.1.0-alpha`. |
+| 2026-12-12 | **M7.1:** versión `0.1.0a0`; `tools/build_release.py` construye wheel y sdist deterministas con SPA y migraciones empaquetadas; `voxmancer db upgrade/current`; `THIRD_PARTY_NOTICES.md`; `tools/verify_wheel.py` valida CLI, migraciones, `/health`, SPA y extras en un venv limpio. PyPI devuelve 404 para `voxmancer`; no se publica. |
+| 2026-12-12 | **M7-R01…R06:** verificación del wheel desde directorio ajeno al repo, sin `PYTHONPATH`/`VOXMANCER_*`, con procedencia de migraciones/SPA, assets JS/CSS hasheados, rechazo de esquema vacío/desconocido, arranque con auth, extras instalados e importados, `hatchling==1.33.0` fijado, dos árboles limpios + wheel offline desde sdist, locks con hashes y Python 3.11/3.12 separados. |
+| 2026-12-12 | **M7.2:** imagen multietapa CPU-first por digest (630 MiB), usuario 10001, root fs de solo lectura, `cap_drop: ALL`, tini con señales y salida 0, healthcheck, SPA/migraciones dentro, CrispASR/modelos por montaje ro y validación en entrypoint. Compose con perfiles Prometheus/Grafana y LiteLLM. Verificado: migración explícita y rechazo de esquema vacío, auth 401/200, transcripción real CrispASR + Nano Q4_K, persistencia tras reinicio, cancelación sin residuos, parada ordenada con trabajo activo (585 ms) y observabilidad (`up`, Grafana 12.4.0). |
+| 2026-12-12 | **M7.4:** env file explícito para Docker, variantes base/silero/diarización/all (646–835 MiB), Grafana sin contraseña por defecto, token `metrics`, WebSocket con `Host`/`X-Forwarded-*` en el upgrade, manifiestos de CrispASR/Cohere/Silero/Sherpa y auditoría (pip-audit, npm audit, Trivy, SBOM CycloneDX). Base Debian 13/ffmpeg 7.1 tras reducir 19→3 críticas y 546→71 altas; residuales documentadas. |
+| 2026-12-12 | **M7.5:** `voxmancer backup create/verify/restore` (servicio detenido, SQLite por API, hashes, rutas reescritas, FTS5), rollback M6→alpha→M6 con historial y transcripción posterior, slot de análisis retenido si el worker excede la gracia, limpieza de `voxmancer-diar-*`, prueba de hijo que ignora SIGTERM y unidad de usuario transitoria (inicio, reinicio, SIGTERM, sin residuos). Sandbox de montaje no verificable sin privilegios. |
+| 2026-12-13 | **M7.7:** soak continuo de 8 h con Nano Q4_K real, Live, diarización, LLM simulado, cancelaciones, retención y concurrencia; 0 fallos, integridad correcta, sin residuos, backup/restauración y transcripción nueva. Ventana previa interrumpida documentada. |
+| 2026-12-13 | **M7.8/M7.9:** guía de inicio rápido, README con capturas reales, CHANGELOG, release notes, inventario de artefactos, `SHA256SUMS`, SBOM actualizados, matriz de compatibilidad y `docs/m7_review.md`; artefactos desde `95026f2`; imagen candidata validada con CrispASR real, Live y backup/restore; auditoría final sin vulnerabilidades Python/JS conocidas y CVEs de imagen documentadas. Sin publicar. |
+| 2026-12-12 | **M7.6:** GitHub Actions con `contents: read`, acciones por SHA, Python 3.11/3.12, ruff/formato/mypy/pytest, Alembic e integridad, vitest/typecheck/build, wheel/sdist con verificación de contenido e instalación externa, y smoke Docker con motor fake. Workflow real separado, manual y self-hosted. Runs `48995834486` y `49000130754` en verde. |
+| 2026-12-12 | **M7-R15…R21:** rutas restauradas confinadas por componentes, TAR sin duplicados/no canónicos/tipos no permitidos, extracción con hash en el mismo descriptor, publicación atómica, documentación de reproducibilidad, hash del motor antes de ejecutarlo, auditoría de imágenes opcionales y procedencia completa del embedding. Se corrigió además una fila huérfana de `normalized_wav` al cancelar y los sidecars SQLite del backup. |
+| 2026-12-12 | **Reinicio del anfitrión y evidencias persistentes:** el reinicio programado vació `/tmp/opencode`; no se atribuye a OpenCode ni a otro proceso sin evidencias. Se creó `<validation-dir>` (0700, ficheros 0600) fuera del repositorio con motores, los cinco GGUF, segmentación, embedding, Silero, manifiestos, fixtures sintéticos, resultados y logs. CrispASR 0.8.57 se recuperó de la release fijada con el mismo SHA-256 (`4d29d4c2…5f3b`); el embedding de diarización recuperó el hash completo (`f1ee61be…a1498`), que coincide con el valor truncado de M6. Los nueve manifiestos pasan `--strict`. No se reconstruye la copia de recuperación perdida. |
+| 2026-12-12 | **M7.3:** instalación nativa aislada con `uv` + `release.lock` con hashes + wheel `--no-deps`; enlace `venv -> venv-0.1.0a0`; venv 77 MiB. Verificado `--version`, migración a `c4d8f1a2b3e5`, clave, transcripción real desde el paquete instalado (CrispASR 0.8.57 + Nano Q4_K), arranque con `EnvironmentFile`, `/health`/`/ready`, auth 401/200, SPA y SIGTERM sin residuos. Plantillas systemd de usuario y sistema verificadas con `systemd-analyze` (RC 0) y proxy nginx con TLS/WebSocket validado con `nginx -t`; sin `sudo`, sin instalar unidades. |

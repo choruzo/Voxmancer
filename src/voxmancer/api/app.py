@@ -42,6 +42,7 @@ from voxmancer.api.batches import register_batch_routes
 from voxmancer.api.body_limit import BodyLimitMiddleware
 from voxmancer.api.deps import (
     ADMIN,
+    METRICS,
     READ,
     WRITE,
     Principal,
@@ -248,8 +249,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_batch_routes(app)
     register_search_routes(app)
     register_template_routes(app)
-    _mount_frontend(app, app.state.settings.web_dir)
+    _mount_frontend(app, app.state.settings.web_dir or packaged_web_dir())
     return app
+
+
+def packaged_web_dir() -> Path | None:
+    """Return the frontend bundled in the installed wheel, if present.
+
+    Source checkouts serve ``VOXMANCER_WEB_DIR`` (``web/dist``) explicitly; an
+    installed wheel carries the built SPA under ``voxmancer/webdist`` so the UI
+    works without the repository.
+    """
+    try:
+        from importlib.resources import files
+
+        candidate = Path(str(files("voxmancer") / "webdist"))
+    except Exception:  # pragma: no cover - importlib/package edge cases
+        return None
+    return candidate if (candidate / "index.html").is_file() else None
 
 
 def _mount_frontend(app: FastAPI, web_dir: Path | None) -> None:
@@ -305,7 +322,7 @@ def _register_routes(app: FastAPI) -> None:
         )
 
     @app.get("/metrics")
-    async def metrics(request: Request, _: Principal = Depends(READ)) -> Response:
+    async def metrics(request: Request, _: Principal = Depends(METRICS)) -> Response:
         sampler = _sampler(request)
         if sampler is None:
             mark_system_metrics_unavailable("sampler_not_initialised")

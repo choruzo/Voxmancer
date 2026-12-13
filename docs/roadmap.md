@@ -231,9 +231,9 @@ la diferencia entre "parcial" y "definitivo".
 ## M6 — Funcionalidades avanzadas
 
 **Estado:** cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial. Rama de
-revisión `feat/m6-7-hardening-review` integrada en `main`. Cierre y límites:
-[m6_closure.md](m6_closure.md); plan y contratos: [m6_plan.md](m6_plan.md);
-ADR 0020–0026.
+revisión `feat/m6-7-hardening-review` integrada en `main` mediante el PR #6
+(merge `a4f2b27`). Cierre y límites: [m6_closure.md](m6_closure.md); plan y
+contratos: [m6_plan.md](m6_plan.md); ADR 0020–0026.
 
 **Objetivo:** diarización local, análisis LLM opcional, lotes con prioridad,
 persistencia explícita de sesiones Live, búsqueda y exportaciones avanzadas, con

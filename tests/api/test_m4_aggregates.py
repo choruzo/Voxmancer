@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -37,8 +38,17 @@ def _submit(client: TestClient) -> str:
 
 
 def _completed(client: TestClient) -> str:
+    before = _historical(client)["total_jobs"]
     job_id = _submit(client)
     wait_for_status(client, job_id, {"completed"})
+    # The terminal transition is committed before the historical aggregate;
+    # the aggregate is idempotent and reconciled later if it fails. Wait for
+    # the observable counter instead of assuming the same instant.
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        if _historical(client)["total_jobs"] > before:
+            break
+        time.sleep(0.02)
     return job_id
 
 
@@ -46,6 +56,17 @@ def _historical(client: TestClient) -> dict[str, object]:
     response = client.get("/api/v1/stats")
     assert response.status_code == 200, response.text
     return response.json()["historical"]  # type: ignore[no-any-return]
+
+
+def _wait_historical(client: TestClient, field: str, value: object) -> dict[str, object]:
+    deadline = time.monotonic() + 2.0
+    historical: dict[str, object] = {}
+    while time.monotonic() < deadline:
+        historical = _historical(client)
+        if historical.get(field) == value:
+            return historical
+        time.sleep(0.02)
+    return historical
 
 
 def _run_async(coro_factory):
@@ -166,7 +187,7 @@ def test_failed_and_cancelled_counters(tmp_path: Path) -> None:
     with TestClient(create_app(failing)) as client:
         job_id = _submit(client)
         wait_for_status(client, job_id, {"failed"})
-        failed = _historical(client)
+        failed = _wait_historical(client, "failed_jobs", 1)
     assert failed["failed_jobs"] == 1
     assert failed["completed_jobs"] == 0
     assert failed["audio_seconds"] == 0.0
@@ -177,7 +198,7 @@ def test_failed_and_cancelled_counters(tmp_path: Path) -> None:
         wait_for_status(client, job_id, {"running"})
         assert client.post(f"/api/v1/jobs/{job_id}/cancel").status_code == 202
         wait_for_status(client, job_id, {"cancelled"})
-        cancelled = _historical(client)
+        cancelled = _wait_historical(client, "cancelled_jobs", 1)
     assert cancelled["failed_jobs"] == 1
     assert cancelled["cancelled_jobs"] == 1
 

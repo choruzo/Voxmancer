@@ -57,6 +57,7 @@ def build_registry(settings: Settings) -> EngineRegistry:
         engine = CrispAsrEngine(
             binary=settings.crispasr_bin,
             model_path=settings.crispasr_model,
+            binary_sha256=settings.crispasr_sha256,
             threads=settings.crispasr_threads,
             timeout_s=settings.inference_timeout_s,
             max_concurrency=settings.crispasr_max_concurrency,

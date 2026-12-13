@@ -163,6 +163,10 @@ class AnalysisManager:
         self._running: set[str] = set()
         self._cancel_events: dict[str, asyncio.Event] = {}
         self._thread_events: dict[str, ThreadEvent] = {}
+        # Blocking workers that outlived their grace period. Their permit is
+        # released by a done callback, never when the grace timer expires.
+        self._lingering: dict[str, asyncio.Task[Any]] = {}
+        self._lingering_release: set[asyncio.Task[Any]] = set()
         self._admission_lock = asyncio.Lock()
         self._active_limit = max(
             1,
@@ -416,15 +420,16 @@ class AnalysisManager:
             analysis_id = await queue.get()
             if analysis_id is None:
                 return
-            async with self._active_sem:
-                try:
-                    await self._process(analysis_id)
-                except asyncio.CancelledError:
-                    raise
-                except Exception:
-                    log.exception("analysis worker %s/%d failed", kind, index)
-                finally:
-                    queue.task_done()
+            await self._active_sem.acquire()
+            try:
+                await self._process(analysis_id)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("analysis worker %s/%d failed", kind, index)
+            finally:
+                queue.task_done()
+                self._release_slot_when_done(analysis_id)
 
     # -- execution ----------------------------------------------------
 
@@ -471,7 +476,7 @@ class AnalysisManager:
                     job_id, config, analysis_id, cancel_event, thread_event
                 )
             elif kind == "llm":
-                payload = await self._run_llm(job_id, config, cancel_event)
+                payload = await self._run_llm(job_id, config, cancel_event, analysis_id)
             else:
                 raise AnalysisUnsupported(f"unknown analysis kind '{kind}'")
             await self._persist_success(analysis_id, job_id, payload, cancel_event)
@@ -572,7 +577,9 @@ class AnalysisManager:
 
         result = cast(
             DiarizationResult,
-            await self._run_cancellable(call, cancel_event, thread_event=thread_event),
+            await self._run_cancellable(
+                call, cancel_event, analysis_id=analysis_id, thread_event=thread_event
+            ),
         )
         DIARIZATION_SPEAKERS.observe(max(1, result.speaker_count))
         payload = result.to_dict()
@@ -584,6 +591,7 @@ class AnalysisManager:
         job_id: str,
         config: dict[str, Any],
         cancel_event: asyncio.Event,
+        analysis_id: str,
     ) -> dict[str, Any]:
         client = self._llm_client
         if client is None:
@@ -595,6 +603,7 @@ class AnalysisManager:
         outcome = await self._run_cancellable(
             lambda: run_analysis(client, source, profile=profile, instructions=instructions),
             cancel_event,
+            analysis_id=analysis_id,
         )
         if outcome.usage.input_tokens or outcome.usage.output_tokens:
             LLM_TOKENS_TOTAL.labels(direction="input").inc(outcome.usage.input_tokens)
@@ -866,10 +875,12 @@ class AnalysisManager:
         factory: Callable[[], Coroutine[Any, Any, T]],
         cancel_event: asyncio.Event,
         *,
+        analysis_id: str,
         thread_event: ThreadEvent | None = None,
     ) -> T:
         inner: asyncio.Task[T] = asyncio.create_task(factory())
         waiter = asyncio.create_task(cancel_event.wait())
+        lingering = False
         try:
             done, _ = await asyncio.wait(
                 {inner, waiter},
@@ -877,39 +888,79 @@ class AnalysisManager:
                 return_when=asyncio.FIRST_COMPLETED,
             )
             if not done:
-                await self._await_worker_exit(inner, thread_event)
+                lingering = await self._await_worker_exit(analysis_id, inner, thread_event)
                 raise AnalysisTimeout("the analysis exceeded its timeout")
             if inner in done:
                 return inner.result()
-            await self._await_worker_exit(inner, thread_event)
+            lingering = await self._await_worker_exit(analysis_id, inner, thread_event)
             raise AnalysisCancelled("the analysis was cancelled")
         finally:
             waiter.cancel()
-            if not inner.done():
-                inner.cancel()
-            await asyncio.gather(inner, waiter, return_exceptions=True)
+            if lingering:
+                # The blocking thread is still alive. Do not cancel the task or
+                # wait for it here: the worker holds its execution slot until
+                # the task finishes, and the done callback consumes its result.
+                await asyncio.gather(waiter, return_exceptions=True)
+            else:
+                if not inner.done():
+                    inner.cancel()
+                await asyncio.gather(inner, waiter, return_exceptions=True)
 
     async def _await_worker_exit(
         self,
+        analysis_id: str,
         inner: asyncio.Task[T],
         thread_event: ThreadEvent | None,
-    ) -> None:
-        """Signal the blocking worker and wait for it before freeing its slot.
+    ) -> bool:
+        """Signal the blocking worker and report whether it still runs.
 
         Cancelling the asyncio task does not stop the thread or the child
         process it waits on. When a thread event is supplied the worker is
         asked to terminate (which kills and reaps its process group) and the
-        slot is only released after the thread actually returns.
+        caller waits up to a grace period. On timeout the task is recorded as
+        lingering: the worker slot is *not* released until the task actually
+        finishes, so a stuck child cannot be double-counted.
         """
         if thread_event is None or inner.done():
-            return
+            return False
         thread_event.set()
         try:
             await asyncio.wait_for(asyncio.shield(inner), timeout=_WORKER_EXIT_GRACE_S)
         except TimeoutError:
-            log.warning("a blocking analysis worker did not stop within its grace period")
+            log.warning(
+                "analysis worker %s did not stop within its grace period; "
+                "keeping its execution slot until the thread returns",
+                analysis_id,
+            )
+            self._lingering[analysis_id] = inner
+            return True
         except asyncio.CancelledError:
             raise
+        return False
+
+    def _release_slot_when_done(self, analysis_id: str) -> None:
+        lingering = self._lingering.pop(analysis_id, None)
+        if lingering is None or lingering.done():
+            if lingering is not None:
+                self._consume_lingering(lingering)
+            self._active_sem.release()
+            return
+        self._lingering_release.add(lingering)
+        lingering.add_done_callback(self._release_lingering)
+
+    def _release_lingering(self, task: asyncio.Task[Any]) -> None:
+        self._lingering_release.discard(task)
+        self._consume_lingering(task)
+        self._active_sem.release()
+
+    @staticmethod
+    def _consume_lingering(task: asyncio.Task[Any]) -> None:
+        if task.cancelled():
+            return
+        try:
+            task.exception()
+        except (asyncio.CancelledError, Exception):
+            pass
 
 
 def _new_id() -> str:

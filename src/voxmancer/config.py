@@ -37,6 +37,7 @@ class CrispAsrSettings:
     binary: Path
     model_path: Path
     model_id: str = "cohere-transcribe-2.0-nano"
+    binary_sha256: str | None = None
     threads: int = 4
     timeout_s: float = 3600.0
 
@@ -54,6 +55,7 @@ class CrispAsrSettings:
             model_path=Path(model),
             model_id=_env("VOXMANCER_CRISPASR_MODEL_ID", "cohere-transcribe-2.0-nano")
             or "cohere-transcribe-2.0-nano",
+            binary_sha256=_env("VOXMANCER_CRISPASR_SHA256") or None,
             threads=int(_env("VOXMANCER_CRISPASR_THREADS", "4") or "4"),
             timeout_s=float(_env("VOXMANCER_CRISPASR_TIMEOUT_S", "3600") or "3600"),
         )
