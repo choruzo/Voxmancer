@@ -1,0 +1,614 @@
+/* Voxmancer — asistente de instalación.
+ * Se carga después de /theme.css (app.css real de Voxmancer) y solo añade lo
+ * específico del asistente reutilizando sus tokens y componentes. */
+
+[hidden] {
+  display: none !important;
+}
+
+.icon-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-lg {
+  width: 24px;
+  height: 24px;
+}
+
+/* Layout */
+
+.installer {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  padding: 0 clamp(1rem, 4vw, 2rem);
+}
+
+.installer-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 1.25rem 0 1rem;
+}
+
+.installer-header .brand {
+  padding-left: 0;
+}
+
+.installer-main {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 0.5rem 0 3rem;
+  flex: 1;
+}
+
+.installer-main:focus {
+  outline: none;
+}
+
+.installer-footer {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 1rem 0 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.view {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1.1rem, 3vw, 1.75rem);
+  box-shadow: var(--shadow);
+}
+
+.view .page-title:focus {
+  outline: none;
+}
+
+.view .grid-2 {
+  align-items: start;
+}
+
+.facts {
+  margin: 0.3rem 0;
+}
+
+.view .page-subtitle {
+  margin-top: -0.5rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding-top: 0.25rem;
+}
+
+.view-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--accent);
+}
+
+.view-icon-success {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border));
+  background: color-mix(in srgb, var(--success) 10%, var(--surface));
+}
+
+.view-icon-danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+}
+
+/* Etapas del asistente */
+
+.wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.wizard-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.wizard-step-num {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.wizard-steps li[aria-current="step"] {
+  color: var(--text);
+}
+
+.wizard-steps li[aria-current="step"] .wizard-step-num {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.wizard-steps li.is-complete .wizard-step-num {
+  border-color: color-mix(in srgb, var(--success) 55%, var(--border));
+  color: var(--success);
+}
+
+/* Datos y formulario */
+
+.facts {
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.8rem;
+}
+
+.field .field-hint {
+  margin: 0;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.input[aria-invalid="true"]:focus {
+  outline-color: var(--danger);
+}
+
+.model-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.model-fieldset legend {
+  padding: 0;
+  margin-bottom: 0.35rem;
+}
+
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.choice:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+.choice:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.choice:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.choice input {
+  width: 18px;
+  height: 18px;
+  margin: 0.15rem 0 0;
+  accent-color: var(--accent);
+  flex: none;
+}
+
+.choice input:focus-visible {
+  outline: none;
+}
+
+.choice-body {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.choice-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 650;
+}
+
+.choice-title .badge::before {
+  display: none;
+}
+
+.choice-hint {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+/* Lista de descargas */
+
+.download-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.download-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.download-list li:last-child {
+  border-bottom: 0;
+}
+
+.download-list .icon {
+  color: var(--accent);
+}
+
+/* Progreso */
+
+.progress-summary {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.progress {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--accent);
+}
+
+.progress::-webkit-progress-bar {
+  background: var(--surface-3);
+  border-radius: 999px;
+}
+
+.progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 240ms ease;
+}
+
+.progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.progress:indeterminate {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--accent) 70%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: installer-indeterminate 1.4s ease-in-out infinite;
+}
+
+.progress:indeterminate::-webkit-progress-bar {
+  background: transparent;
+}
+
+.progress:indeterminate::-moz-progress-bar {
+  background: transparent;
+}
+
+.progress.is-error::-webkit-progress-value {
+  background: var(--danger);
+}
+
+.progress.is-error::-moz-progress-bar {
+  background: var(--danger);
+}
+
+.progress.is-done::-webkit-progress-value {
+  background: var(--success);
+}
+
+.progress.is-done::-moz-progress-bar {
+  background: var(--success);
+}
+
+@keyframes installer-indeterminate {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+
+.phase-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phase {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0;
+}
+
+.phase:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: calc(0.55rem + 28px);
+  bottom: -0.55rem;
+  width: 2px;
+  background: var(--border);
+}
+
+.phase.is-done:not(:last-child)::after {
+  background: color-mix(in srgb, var(--success) 55%, var(--border));
+}
+
+.phase-marker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.phase-marker .icon {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.4;
+}
+
+.phase-marker .spinner {
+  width: 14px;
+  height: 14px;
+}
+
+.phase-body {
+  display: grid;
+  min-width: 0;
+}
+
+.phase-title {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.phase-detail {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.phase-state {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.phase.is-active .phase-marker {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.phase.is-active .phase-title,
+.phase.is-done .phase-title,
+.phase.is-error .phase-title {
+  color: var(--text);
+}
+
+.phase.is-active .phase-state {
+  color: var(--accent);
+}
+
+.phase.is-done .phase-marker {
+  border-color: color-mix(in srgb, var(--success) 55%, var(--border));
+  background: color-mix(in srgb, var(--success) 14%, var(--surface));
+  color: var(--success);
+}
+
+.phase.is-done .phase-state {
+  color: var(--success);
+}
+
+.phase.is-error .phase-marker {
+  border-color: color-mix(in srgb, var(--danger) 60%, var(--border));
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  color: var(--danger);
+}
+
+.phase.is-error .phase-state {
+  color: var(--danger);
+}
+
+/* Banners con icono */
+
+.banner-icon {
+  margin-top: 0.15rem;
+}
+
+.banner-error .banner-icon {
+  color: var(--danger);
+}
+
+.banner-warning .banner-icon {
+  color: var(--warning);
+}
+
+.banner-info .banner-icon {
+  color: var(--info);
+}
+
+.banner .small {
+  overflow-wrap: anywhere;
+}
+
+/* Clave */
+
+.key-panel {
+  padding: 1rem 1.05rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.key-panel .card-title,
+.key-panel .card-hint {
+  margin: 0;
+}
+
+.key-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.key-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  letter-spacing: 0.02em;
+}
+
+.key-panel .checkbox {
+  margin-top: 0.25rem;
+}
+
+#key-copy-status:empty {
+  display: none;
+}
+
+#key-copy-status.is-error {
+  color: var(--danger);
+}
+
+#key-copy-status.is-ok {
+  color: var(--success);
+}
+
+@media (max-width: 600px) {
+  .choice-grid {
+    grid-template-columns: 1fr;
+  }
+  .actions .btn {
+    flex: 1 1 100%;
+  }
+  .key-row .btn {
+    flex: 1 1 0;
+  }
+  .phase {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .phase-state {
+    grid-column: 2;
+  }
+  .phase:not(:last-child)::after {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .installer-header .brand-tag {
+    display: none;
+  }
+
+  .wizard-steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.25rem;
+    font-size: 0.77rem;
+    text-align: center;
+  }
+
+  .wizard-steps li {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .facts {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.35rem 0.7rem;
+  }
+}

@@ -36,9 +36,9 @@ El job `python` ejecuta en matriz 3.11 y 3.12:
 ```text
 uv sync --frozen --all-extras
 uv lock --check
-uv run ruff check src tests tools migrations
-uv run ruff format --check src tests tools migrations
-uv run mypy
+uv run ruff check src tests tools migrations installer
+uv run ruff format --check src tests tools migrations installer
+uv run mypy src/voxmancer installer
 uv run pytest -o addopts="" -q
 uv run alembic upgrade head
 uv run alembic check
@@ -60,6 +60,17 @@ comprueba que el wheel contiene `voxmancer/alembic.ini`,
 repositorio con `tools/verify_wheel.py` (CLI, migraciones, SPA, `/health` y
 extras) y publica los artefactos y `SHA256SUMS` como artefacto de CI con
 retención de 7 días. No se sube nada a PyPI.
+
+### Instaladores posteriores a M7
+
+El trabajo de empaquetado genera los dos archivos y sus sumas en
+`dist/installers`. Extrae el de Linux y abre el asistente sin navegador.
+`windows-installer` extrae el ZIP en una ruta con espacios y prueba el
+lanzador en Windows. Ambos comprueban el estado inicial y el cierre mediante
+`tools/verify_installer.py`. No inician Docker ni descargan modelos. El
+análisis estricto de JavaScript del asistente forma parte de `web`. La prueba
+con Playwright se puede repetir desde `web` con
+`npm run e2e -- e2e/installer.spec.ts`.
 
 ## 4. Docker
 

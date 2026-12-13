@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Instalar Voxmancer</title>
+    <link rel="stylesheet" href="/theme.css" />
+    <link rel="stylesheet" href="/installer.css" />
+    <script type="module" src="/installer.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Saltar al contenido</a>
+
+    <!-- Iconos locales; se usan con <use href="#i-…">. -->
+    <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z" /><path d="M12 10v4.5M12 17.5h.01" /></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.5h.01" /></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></symbol>
+      <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 2.8 8.5 4.6v9.2L12 21.2l-8.5-4.6V7.4L12 2.8Z" /><path d="m3.6 7.4 8.4 4.6 8.4-4.6M12 12v9.2" /></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.9 5.2A9.9 9.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" /></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.34 5.66" /><path d="M20 4v7h-7" /></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" /><path d="m10.8 12.2 9.2-9.2M16 7l3 3M18.5 4.5l2 2" /></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" /></symbol>
+      <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6" /></symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" /><rect x="9.5" y="9.5" width="5" height="5" rx="0.8" /><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5" /></symbol>
+    </svg>
+
+    <div class="installer">
+      <header class="installer-header">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">V</span>
+          <span>
+            <span class="brand-name">Voxmancer</span>
+            <span class="brand-tag">Summon words from sound.</span>
+          </span>
+        </div>
+        <div class="row">
+          <span class="badge" id="version-badge" hidden></span>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            id="theme-toggle"
+            aria-label="Activar tema claro"
+            title="Tema claro"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#i-sun" id="theme-icon" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="installer-main" id="main" tabindex="-1">
+        <ol class="wizard-steps" aria-label="Etapas del asistente" id="wizard-steps">
+          <li data-stage="config"><span class="wizard-step-num" aria-hidden="true">1</span>Configuración</li>
+          <li data-stage="install"><span class="wizard-step-num" aria-hidden="true">2</span>Instalación</li>
+          <li data-stage="finish"><span class="wizard-step-num" aria-hidden="true">3</span>Clave y acceso</li>
+        </ol>
+
+        <!-- Cargando estado inicial -->
+        <section class="card view" id="view-loading" aria-labelledby="loading-title">
+          <h1 class="visually-hidden" id="loading-title">Conectando con el instalador</h1>
+          <div class="row" role="status" aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="muted">Conectando con el instalador…</span>
+          </div>
+        </section>
+
+        <!-- Sin token o sesión no válida -->
+        <section class="card view" id="view-auth" aria-labelledby="auth-title" hidden>
+          <div class="view-icon view-icon-danger" aria-hidden="true">
+            <svg class="icon icon-lg"><use href="#i-key" /></svg>
+          </div>
+          <h1 class="page-title" id="auth-title" tabindex="-1">Enlace no válido</h1>
+          <p class="page-subtitle">
+            Esta página solo funciona con el enlace que muestra el instalador al arrancar. Vuelve
+            a abrir ese enlace en este navegador. Si ha caducado, ejecuta el instalador de nuevo.
+          </p>
+        </section>
+
+        <!-- Conexión perdida al cargar -->
+        <section class="card view" id="view-offline" aria-labelledby="offline-title" hidden>
+          <div class="view-icon view-icon-danger" aria-hidden="true">
+            <svg class="icon icon-lg"><use href="#i-alert" /></svg>
+          </div>
+          <h1 class="page-title" id="offline-title" tabindex="-1">No se puede contactar con el instalador</h1>
+          <p class="page-subtitle" id="offline-detail">
+            El proceso del instalador no responde. Comprueba que sigue abierto y vuelve a intentarlo.
+          </p>
+          <div class="actions">
+            <button type="button" class="btn btn-primary" id="offline-retry">
+              <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
+              Reintentar
+            </button>
+          </div>
+        </section>
+
+        <!-- Paso 1: configuración -->
+        <section class="card view" id="view-config" aria-labelledby="config-title" hidden>
+          <h1 class="page-title" id="config-title" tabindex="-1">Configurar la instalación</h1>
+          <p class="page-subtitle">
+            Elige cómo se ejecutará Voxmancer en este equipo. Podrás revisar las descargas antes de instalar.
+          </p>
+
+          <dl class="kv facts" id="config-facts">
+            <dt>Sistema</dt>
+            <dd id="fact-platform">—</dd>
+            <dt>Ejecución</dt>
+            <dd>Contenedor Linux x64 · CPU</dd>
+            <dt>Acceso</dt>
+            <dd>Solo desde este equipo (127.0.0.1)</dd>
+          </dl>
+
+          <form class="stack" id="config-form" novalidate>
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label" for="port">Puerto</label>
+                <input
+                  class="input mono"
+                  id="port"
+                  name="port"
+                  type="number"
+                  inputmode="numeric"
+                  min="1024"
+                  max="65535"
+                  step="1"
+                  required
+                  aria-describedby="port-hint port-error"
+                />
+                <p class="field-hint" id="port-hint">Acceso local en http://127.0.0.1:<span id="port-preview">—</span>/</p>
+                <p class="field-error" id="port-error" hidden></p>
+              </div>
+              <div class="field">
+                <label class="field-label" for="threads">Hilos de CPU</label>
+                <input
+                  class="input mono"
+                  id="threads"
+                  name="threads"
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max="8"
+                  step="1"
+                  required
+                  aria-describedby="threads-hint threads-error"
+                />
+                <p class="field-hint" id="threads-hint">De 1 a 8 hilos para transcribir.</p>
+                <p class="field-error" id="threads-error" hidden></p>
+              </div>
+            </div>
+
+            <fieldset class="field model-fieldset">
+              <legend class="field-label">Modelo Cohere Transcribe 2 Nano</legend>
+              <div class="choice-grid">
+                <label class="choice">
+                  <input type="radio" name="model" value="q4_k" />
+                  <span class="choice-body">
+                    <span class="choice-title">Q4_K <span class="badge">284 MB</span></span>
+                    <span class="choice-hint">4 bits · Menor consumo de memoria.</span>
+                  </span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="model" value="q8_0" />
+                  <span class="choice-body">
+                    <span class="choice-title">Q8_0 <span class="badge">504 MB</span></span>
+                    <span class="choice-hint">8 bits · Mayor precisión de los pesos.</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="actions">
+              <button type="submit" class="btn btn-primary">Continuar</button>
+              <button type="button" class="btn btn-ghost" data-action="close">Salir sin instalar</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Paso 1b: confirmar descargas -->
+        <section class="card view" id="view-confirm" aria-labelledby="confirm-title" hidden>
+          <h1 class="page-title" id="confirm-title" tabindex="-1">Confirmar descargas</h1>
+          <p class="page-subtitle">
+            Al confirmar, el instalador descarga estos componentes y construye la imagen Docker.
+            No podrás cancelar a mitad del proceso.
+          </p>
+
+          <ul class="download-list">
+            <li>
+              <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>
+              <span class="grow">Motor CrispASR 0.8.57</span>
+              <span class="mono muted">46 MB</span>
+            </li>
+            <li>
+              <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>
+              <span class="grow">Modelo Cohere Transcribe 2 Nano <span id="confirm-model">—</span></span>
+              <span class="mono muted" id="confirm-model-size">—</span>
+            </li>
+            <li>
+              <svg class="icon" aria-hidden="true"><use href="#i-box" /></svg>
+              <span class="grow">Construcción de la imagen Docker</span>
+              <span class="muted small">Capas base y dependencias</span>
+            </li>
+          </ul>
+
+          <dl class="kv facts">
+            <dt>Dirección</dt>
+            <dd class="mono" id="confirm-url">—</dd>
+            <dt>Hilos de CPU</dt>
+            <dd class="mono" id="confirm-threads">—</dd>
+          </dl>
+
+          <div class="banner banner-error" role="alert" id="confirm-error" hidden>
+            <svg class="icon banner-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+            <div class="grow">
+              <div class="banner-title" id="confirm-error-title"></div>
+              <div class="small" id="confirm-error-detail"></div>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="btn btn-primary" id="confirm-install">
+              <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>
+              Descargar e instalar
+            </button>
+            <button type="button" class="btn" id="confirm-back">
+              <svg class="icon" aria-hidden="true"><use href="#i-arrow-left" /></svg>
+              Volver
+            </button>
+          </div>
+        </section>
+
+        <!-- Paso 2: progreso -->
+        <section class="card view" id="view-progress" aria-labelledby="progress-title" hidden>
+          <h1 class="page-title" id="progress-title" tabindex="-1">Instalando Voxmancer</h1>
+          <p class="page-subtitle" id="progress-subtitle">
+            Deja esta pestaña abierta para ver el progreso.
+          </p>
+
+          <div class="progress-summary">
+            <div class="row-between">
+              <span class="field-label" id="step-current-label">Preparando…</span>
+              <span class="muted small mono" id="step-counter"></span>
+            </div>
+            <progress class="progress" id="step-progress" max="100" aria-labelledby="step-current-label"></progress>
+            <p class="visually-hidden" role="status" aria-live="polite" id="progress-live"></p>
+          </div>
+
+          <ol class="phase-list" id="phase-list"></ol>
+
+          <div class="banner banner-warning" role="status" id="poll-warning" hidden>
+            <svg class="icon banner-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+            <div class="grow">
+              <div class="banner-title">Conexión intermitente</div>
+              <div class="small">No se pudo leer el estado del instalador. Reintentando…</div>
+            </div>
+          </div>
+
+          <div class="banner banner-error" role="alert" id="install-error" hidden>
+            <svg class="icon banner-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+            <div class="grow">
+              <div class="banner-title" id="install-error-title"></div>
+              <div class="small" id="install-error-detail"></div>
+              <div class="small muted mono" id="install-error-code"></div>
+            </div>
+          </div>
+
+          <div class="actions" id="error-actions" hidden>
+            <button type="button" class="btn btn-primary" id="error-retry">
+              <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
+              Reintentar
+            </button>
+            <button type="button" class="btn" id="error-edit">Cambiar ajustes</button>
+            <button type="button" class="btn btn-ghost" data-action="close">Cerrar asistente</button>
+          </div>
+        </section>
+
+        <!-- Paso 3: final -->
+        <section class="card view" id="view-done" aria-labelledby="done-title" hidden>
+          <div class="view-icon view-icon-success" aria-hidden="true">
+            <svg class="icon icon-lg"><use href="#i-check" /></svg>
+          </div>
+          <h1 class="page-title" id="done-title" tabindex="-1">Voxmancer está instalado</h1>
+          <p class="page-subtitle">
+            El servicio ya funciona en
+            <span class="mono" id="done-url-text">—</span>. Guarda la clave de administración
+            antes de terminar.
+          </p>
+
+          <div class="key-panel stack-sm" id="key-request" hidden>
+            <h2 class="card-title">Clave de administración</h2>
+            <p class="card-hint">
+              Se muestra una sola vez. Si recargas o cierras la página sin guardarla, no se podrá
+              recuperar.
+            </p>
+            <div class="actions">
+              <button type="button" class="btn btn-primary" id="key-reveal">
+                <svg class="icon" aria-hidden="true"><use href="#i-key" /></svg>
+                Obtener la clave
+              </button>
+            </div>
+          </div>
+
+          <div class="key-panel stack-sm" id="key-shown" hidden>
+            <h2 class="card-title"><label for="key-value">Clave de administración</label></h2>
+            <p class="card-hint" id="key-hint">
+              Cópiala y guárdala en un gestor de contraseñas. Esta página no la almacena.
+            </p>
+            <div class="key-row">
+              <input
+                class="input mono key-input"
+                id="key-value"
+                type="password"
+                readonly
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="key-hint"
+              />
+              <button type="button" class="btn" id="key-toggle" aria-pressed="false" aria-label="Mostrar clave">
+                <svg class="icon" aria-hidden="true"><use href="#i-eye" id="key-toggle-icon" /></svg>
+                <span id="key-toggle-text">Mostrar</span>
+              </button>
+              <button type="button" class="btn" id="key-copy">
+                <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>
+                Copiar
+              </button>
+            </div>
+            <p class="field-hint" role="status" aria-live="polite" id="key-copy-status"></p>
+            <label class="checkbox">
+              <input type="checkbox" id="key-saved" />
+              He guardado la clave en un lugar seguro.
+            </label>
+          </div>
+
+          <div class="banner banner-info" id="key-none" hidden>
+            <svg class="icon banner-icon" aria-hidden="true"><use href="#i-info" /></svg>
+            <div class="grow">
+              <div class="banner-title">La clave no está disponible</div>
+              <div class="small">
+                Ya se entregó antes o la instalación ya existía. Si la perdiste, crea otra desde la
+                línea de comandos con <span class="mono">voxmancer keys create</span>, como indica
+                la guía de inicio rápido.
+              </div>
+            </div>
+          </div>
+
+          <div class="banner banner-error" role="alert" id="key-error" hidden>
+            <svg class="icon banner-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+            <div class="grow">
+              <div class="banner-title" id="key-error-title"></div>
+              <div class="small" id="key-error-detail"></div>
+            </div>
+          </div>
+
+          <div class="actions">
+            <a class="btn btn-primary" id="open-app" href="#" target="_blank" rel="noopener noreferrer">
+              <svg class="icon" aria-hidden="true"><use href="#i-external" /></svg>
+              Abrir Voxmancer
+              <span class="visually-hidden">(se abre en una pestaña nueva)</span>
+            </a>
+            <button type="button" class="btn" data-action="close" id="finish">Terminar asistente</button>
+          </div>
+          <p class="field-hint" id="finish-hint" hidden>Marca que has guardado la clave para terminar.</p>
+        </section>
+
+        <!-- Asistente cerrado -->
+        <section class="card view" id="view-closed" aria-labelledby="closed-title" hidden>
+          <div class="view-icon" aria-hidden="true">
+            <svg class="icon icon-lg"><use href="#i-check" /></svg>
+          </div>
+          <h1 class="page-title" id="closed-title" tabindex="-1">Asistente cerrado</h1>
+          <p class="page-subtitle" id="closed-detail">Ya puedes cerrar esta pestaña.</p>
+          <div class="actions" id="closed-actions" hidden>
+            <a class="btn btn-primary" id="closed-open-app" href="#" target="_blank" rel="noopener noreferrer">
+              <svg class="icon" aria-hidden="true"><use href="#i-external" /></svg>
+              Abrir Voxmancer
+              <span class="visually-hidden">(se abre en una pestaña nueva)</span>
+            </a>
+          </div>
+        </section>
+
+        <!-- Error general de cierre -->
+        <div class="banner banner-error" role="alert" id="global-error" hidden>
+          <svg class="icon banner-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+          <div class="grow">
+            <div class="banner-title" id="global-error-title"></div>
+            <div class="small" id="global-error-detail"></div>
+          </div>
+        </div>
+      </main>
+
+      <footer class="installer-footer small muted">
+        El asistente se cierra tras 15 minutos de espera. La instalación puede durar más.
+      </footer>
+    </div>
+  </body>
+</html>

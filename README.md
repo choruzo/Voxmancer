@@ -36,6 +36,15 @@ the machine.
 
 ## Quickstart
 
+**New Docker installation on Linux x86_64 or Windows x64.** With a local
+Docker engine running Linux containers and Compose 2.24+, extract the whole
+installer archive or use this checkout. Run [install.sh](install.sh) on
+Linux or double-click [install.cmd](install.cmd) on Windows. The local wizard
+checks your settings, downloads and verifies CrispASR and the selected Nano
+model after confirmation, builds the image and shows the initial key once.
+Use `--cli` to install directly. See the [installation guide](docs/installers.md)
+for requirements, recovery and the pending Windows validation.
+
 The complete, self-contained guide is [`docs/quickstart.md`](docs/quickstart.md).
 It covers Docker and native installs, CrispASR/model verification, configuration,
 migrations, keys, first transcription, Live, diarization, LiteLLM, minutes, the
