@@ -25,7 +25,7 @@ flowchart LR
     U -->|API key| CLIENT[Clientes / LiteLLM]
     WEB --> API[Voxmancer API]
     CLIENT --> API
-    API -->|HTTP local| ASR1[CrispASR<br/>CPU / GGUF]
+    API -->|CLI o HTTP local| ASR1[CrispASR<br/>CPU / GGUF]
     API -->|HTTP local| ASR2[vLLM<br/>GPU]
     API -->|HTTP local| REF[Servidor de referencia<br/>transformers]
     API --> FS[(SQLite +<br/>almacenamiento local)]
@@ -38,8 +38,9 @@ nunca importa `torch`, `vllm` ni `transformers`.
 
 ## 3. Decisión clave: motores fuera de proceso
 
-La aplicación se comunica con cada motor por HTTP hablando el subconjunto de la API
-de transcripción de OpenAI, más extensiones documentadas por motor.
+El adaptador predeterminado ejecuta CrispASR por CLI y lee su JSON. El
+modo residente opcional usa HTTP local y el subconjunto de la API de
+transcripción de OpenAI descrito en la sección 13.1.
 
 Motivos:
 
@@ -83,7 +84,7 @@ flowchart TB
     JOBS --> STORE
     API --> EXPORT
     EXPORT --> STORE
-    ENG -->|HTTP| CRISP[CrispASR]
+    ENG -->|CLI o HTTP local| CRISP[CrispASR]
     ENG -->|HTTP| VLLM[vLLM]
     ENG -->|HTTP| REFS[reference server]
 ```
@@ -349,6 +350,7 @@ Decisiones:
 | `GET` | `/api/v1/engines` | Motores y capacidades |
 | `GET` | `/api/v1/models` | Modelos disponibles |
 | `GET` | `/api/v1/system` | Versión, recursos, estado |
+| `PUT` | `/api/v1/settings/resident` | Administración del plazo de descarga por inactividad (§13.1) |
 | `GET` | `/health` | Liveness |
 | `GET` | `/ready` | Readiness (motores) |
 | `GET` | `/metrics` | Prometheus |
@@ -416,8 +418,19 @@ Limitaciones conocidas y documentadas:
 - Cohere no tiene streaming nativo: el VAD cierra segmentos y cada segmento se
   transcribe con el mismo motor fuera de proceso que un job. La sesión comparte el
   semáforo de motor de `jobs` (ADR 0018).
-- Una desconexión cierra la sesión y libera recursos; no hay reanudación transparente
-  en v1. No se persiste audio ni texto en el servidor.
+- Live entrega solo definitivos por defecto. Con parciales, espera un segundo de
+  audio y respeta el intervalo y la capacidad de la cola antes de copiar el PCM.
+  Calcula la espera desde la copia. Comprueba el cierre del segmento antes y
+  después de adquirir el semáforo para omitir parciales pendientes obsoletos.
+  Un parcial ya en ejecución puede terminar mientras espera el definitivo.
+- En parciales de hasta 5 s, `VOXMANCER_CRISPASR_FAST_PARTIALS=true` (por defecto)
+  permite omitir la reorganización de pesos mediante `CRISPASR_GGUF_REPACK=0`
+  solo en el proceso hijo. Se respeta un valor explícito del operador.
+  El texto o los tiempos provisionales pueden variar. Los definitivos y archivos
+  mantienen la configuración habitual. [Medición local](benchmarks/short_latency.md).
+- Al desconectar, una única tarea cancela y recoge el envío y la recepción,
+  cierra la sesión y libera la conexión incluso si se cancela el manejador WebSocket.
+  La persistencia del resultado sigue siendo opcional (ADR 0024).
 
 ### 10.5. Funcionalidades avanzadas (M6)
 
@@ -485,13 +498,68 @@ implementa TLS en proceso. `/metrics` requiere scope `read` cuando la auth está
 ### 13.1. Topología A — solo CPU (servicio permanente)
 
 ```text
-voxmancer-api  ──HTTP──▶  crispasr --server -m nano-q8_0.gguf
-(127.0.0.1:8080)          (127.0.0.1:8081)
+voxmancer-api  ──CLI local──▶  crispasr -m modelo.gguf -f audio.wav -ojf …
+(127.0.0.1:8080)               (un proceso por inferencia)
 ```
 
-- Modelo residente en RAM (~0,7–1,1 GB de RSS según cuantización publicada).
-- Sin GPU; apto para un servicio 24/7.
-- Adecuado para dictado, notas y transcripción de baja latencia.
+- La API permanece activa. Con el adaptador predeterminado `crispasr-cli`
+  cada llamada carga el GGUF y libera su proceso al terminar.
+- Las subidas y las entradas directas de la CLI pasan por `ffprobe`. Solo para
+  los WAV generados por FFmpeg tras la ingesta o por el escritor de Live se usa
+  `wave` para comprobar 16 kHz, mono, 16 bits, presencia de la última muestra y
+  duración. La marca interna `normalized_pcm` nunca procede del cliente.
+- En Linux se espera la salida de FFmpeg o del motor mediante `pidfd` y `poll`.
+  Si el sistema impide abrir el descriptor se mantiene el sondeo periódico.
+  En ambos casos se comprueba la cancelación cada 50 ms como máximo durante la espera.
+
+#### Opción residente en Linux
+
+Para activarla se selecciona `VOXMANCER_ENGINE=crispasr-server` antes de
+arrancar la API. Conviene vaciar la cola antes de cambiar de motor. Los
+trabajos conservan el identificador de motor con el que se crearon. El
+comando de transcripción de un fichero desde la terminal sigue usando el CLI.
+
+El [ADR 0028](adr/0028-resident-workers.md) describe la supervisión y las
+garantías. Se carga una copia por proceso bajo demanda. Live y archivos
+comparten el menor de `VOXMANCER_CRISPASR_MAX_CONCURRENCY` y el presupuesto
+global de inferencia. Este último usa `VOXMANCER_MAX_CONCURRENT_INFERENCE`
+o, si vale cero, `VOXMANCER_MAX_CONCURRENT_JOBS`. Los valores de despliegue
+permiten una inferencia. Para dos copias en paralelo se pueden fijar ambos
+límites a 2. Para que dos archivos puedan procesarse a la vez también se
+requieren al menos dos trabajadores de archivos.
+
+Cada proceso HTTP usa una clave efímera en su entorno y solo escucha en
+`127.0.0.1`. No se publica un puerto adicional. El servidor recibe el mismo
+`--threads` y hereda `OMP_NUM_THREADS` igual que el CLI. Cambiar solo el
+entorno de uno puede modificar los tiempos de palabra. Las peticiones `clean`
+se ejecutan por CLI tras liberar la copia asignada. La optimización
+`VOXMANCER_CRISPASR_FAST_PARTIALS` del CLI no se aplica a los pesos residentes.
+El límite de RSS por proceso es `VOXMANCER_CRISPASR_WORKER_MEMORY_MIB`
+(1536 MiB). El mínimo de RAM libre es `VOXMANCER_CRISPASR_MIN_AVAILABLE_MIB`
+(1024 MiB). Ambos son límites supervisados por muestreo. El operador debe
+dimensionarlos para su GGUF y el número de copias.
+
+**Tiempo de inactividad.** `VOXMANCER_CRISPASR_IDLE_TIMEOUT_S` admite
+enteros de 1 a 86400 y vale 300 por defecto. El reloj comienza al terminar
+la última inferencia de cada copia. El supervisor comprueba las copias libres
+cada 500 ms y antes de reutilizarlas. También libera copias si falta RAM.
+Una petición posterior vuelve a cargar el modelo. El vencimiento por
+inactividad nunca cancela una inferencia activa.
+
+`GET /api/v1/system` devuelve `resident: null` en los demás modos. En el
+modo residente devuelve el plazo efectivo, el del entorno, el indicador de
+personalización, el número de copias cargadas y permitidas y si el usuario
+puede editar. `PUT /api/v1/settings/resident` requiere `admin`. El cuerpo
+`{"idle_timeout_s":90}` modifica el plazo de toda la instalación en vivo,
+incluidas copias ya inactivas. Con `{"idle_timeout_s":null}` se restaura el
+valor del entorno. El fichero privado `preferences/resident.json` del
+directorio de datos se reemplaza de forma atómica y se incluye en el backup.
+El valor personalizado prevalece al reiniciar hasta que se restaure.
+
+La API devuelve 422 por formato o rango incorrectos, 401/403 por credenciales
+o alcance insuficientes, 409 `resident_unavailable` si el modo está inactivo
+y 503 `settings_write_failed` si no puede guardar el cambio. Ante fallo de
+escritura se mantiene el plazo anterior.
 
 ### 13.2. Topología B — GPU para alta calidad (hardware futuro)
 

@@ -6,7 +6,8 @@
 # that cannot transcribe. tini stays PID 1 and reaps ffmpeg/crispasr children.
 set -eu
 
-if [ "${VOXMANCER_ENGINE:-fake}" = "crispasr-cli" ]; then
+engine=${VOXMANCER_ENGINE:-fake}
+if [ "$engine" = "crispasr-cli" ] || [ "$engine" = "crispasr-server" ]; then
     bin=${VOXMANCER_CRISPASR_BIN:-}
     model=${VOXMANCER_CRISPASR_MODEL:-}
     if [ -z "$bin" ] || [ ! -x "$bin" ]; then

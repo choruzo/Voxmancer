@@ -631,6 +631,44 @@
         }
       }
     },
+    "/api/v1/settings/resident": {
+      "put": {
+        "summary": "Set Resident Timeout",
+        "operationId": "set_resident_timeout_api_v1_settings_resident_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResidentPreference"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResidentSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system": {
       "get": {
         "summary": "System",
@@ -2702,6 +2740,68 @@
           "url"
         ],
         "title": "PlaybackTokenOut"
+      },
+      "ResidentPreference": {
+        "properties": {
+          "idle_timeout_s": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 86400.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idle Timeout S"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "idle_timeout_s"
+        ],
+        "title": "ResidentPreference",
+        "description": "Null clears the override and restores the operator's configured value."
+      },
+      "ResidentSettingsOut": {
+        "properties": {
+          "idle_timeout_s": {
+            "type": "integer",
+            "title": "Idle Timeout S"
+          },
+          "default_idle_timeout_s": {
+            "type": "integer",
+            "title": "Default Idle Timeout S"
+          },
+          "overridden": {
+            "type": "boolean",
+            "title": "Overridden"
+          },
+          "loaded_workers": {
+            "type": "integer",
+            "title": "Loaded Workers"
+          },
+          "max_workers": {
+            "type": "integer",
+            "title": "Max Workers"
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "idle_timeout_s",
+          "default_idle_timeout_s",
+          "overridden",
+          "loaded_workers",
+          "max_workers",
+          "editable"
+        ],
+        "title": "ResidentSettingsOut"
       },
       "ResultEdit": {
         "properties": {

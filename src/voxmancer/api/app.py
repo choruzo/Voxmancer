@@ -69,6 +69,7 @@ from voxmancer.api.schemas import (
     LiveLimitsOut,
     LiveTicketOut,
     PlaybackTokenOut,
+    ResidentSettingsOut,
     ResultEdit,
     ResultOut,
     RetainedStats,
@@ -128,7 +129,7 @@ from voxmancer.observability import (
 from voxmancer.retention import cleanup_orphans, run_sweeper
 from voxmancer.search import ensure_index
 from voxmancer.security import generate_key, hash_key, parse_scopes
-from voxmancer.settings import Settings
+from voxmancer.settings import ResidentPreference, Settings
 from voxmancer.storage import PayloadTooLarge, StoredUpload, store_upload
 
 log = logging.getLogger(__name__)
@@ -229,6 +230,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             sweeper.cancel()
             await asyncio.gather(sweeper, return_exceptions=True)
             await manager.stop()
+            await asyncio.to_thread(registry.close)
             await engine.dispose()
             if manager.active_processes:
                 log.error(
@@ -720,13 +722,30 @@ def _register_routes(app: FastAPI) -> None:
             headers={"Content-Disposition": f'attachment; filename="{job.id}.{extension}"'},
         )
 
+    @app.put("/api/v1/settings/resident", response_model=ResidentSettingsOut)
+    async def set_resident_timeout(
+        preference: ResidentPreference,
+        registry: EngineRegistry = Depends(get_registry),
+        _: Principal = Depends(ADMIN),
+    ) -> ResidentSettingsOut:
+        resident = registry.resident
+        if resident is None:
+            raise APIError(409, "resident_unavailable", "resident mode is not active")
+        try:
+            await asyncio.to_thread(resident.idle_timeout.save, preference)
+        except OSError as exc:
+            raise APIError(503, "settings_write_failed", "cannot persist settings") from exc
+        result = _resident_settings(registry, editable=True)
+        assert result is not None
+        return result
+
     @app.get("/api/v1/system")
     async def system(
         request: Request,
         settings: Settings = Depends(get_settings),
         registry: EngineRegistry = Depends(get_registry),
         manager: JobManager = Depends(get_manager),
-        _: Principal = Depends(READ),
+        principal: Principal = Depends(READ),
     ) -> dict[str, Any]:
         sampler = _sampler(request)
         snapshot = _safe_sample(sampler)
@@ -735,6 +754,7 @@ def _register_routes(app: FastAPI) -> None:
             "host": settings.host,
             "auth_required": settings.auth_is_required,
             "engines": registry.ids(),
+            "resident": _resident_settings(registry, editable="admin" in principal.scopes),
             "queue_depth": manager.queue.qsize(),
             "live": request.app.state.live_manager.summary(),
             "analysis": await request.app.state.analysis_manager.summary(),
@@ -1203,6 +1223,22 @@ def _job_out(job: Job) -> JobOut:
         queued_at=_utc(job.queued_at),
         started_at=_utc_opt(job.started_at),
         finished_at=_utc_opt(job.finished_at),
+    )
+
+
+def _resident_settings(registry: EngineRegistry, *, editable: bool) -> ResidentSettingsOut | None:
+    resident = registry.resident
+    if resident is None:
+        return None
+    timeout = resident.idle_timeout
+    override = timeout.override
+    return ResidentSettingsOut(
+        idle_timeout_s=override or timeout.default,
+        default_idle_timeout_s=timeout.default,
+        overridden=override is not None,
+        max_workers=resident.capabilities.max_concurrency,
+        loaded_workers=resident.loaded_workers,
+        editable=editable,
     )
 
 

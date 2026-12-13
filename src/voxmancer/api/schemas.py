@@ -8,6 +8,15 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 
+class ResidentSettingsOut(BaseModel):
+    idle_timeout_s: int
+    default_idle_timeout_s: int
+    overridden: bool
+    loaded_workers: int
+    max_workers: int
+    editable: bool
+
+
 class CapabilitiesOut(BaseModel):
     id: str
     models: list[str]
