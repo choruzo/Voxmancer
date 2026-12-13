@@ -127,7 +127,7 @@ candidata.
 | `ruff check` (src, tests, tools, migrations) | limpio | `m79-*` |
 | `ruff format --check` (183 ficheros) | limpio | ídem |
 | `mypy` (70 ficheros) | limpio | `m79-mypy.log` |
-| `pytest` | **625 pasan, 10 omitidos** (635 recogidos) | `m79-pytest.log` |
+| `pytest` | **628 pasan, 10 omitidos** (638 recogidos) | `m79-pytest.log` |
 | Vitest | **63 pasan** (13 ficheros) | `m79-web-test.log` |
 | Playwright | **10 pasan, 2 omitidos** | `m79-playwright.log` |
 | TypeScript | `tsc --noEmit` limpio | `m79-web-typecheck.log` |
@@ -178,6 +178,17 @@ Las tres críticas son las mismas de M7.4: dos en `libmbedcrypto16` y una en
 `libxml2`, sin parche de Debian 13 en la fecha. No se aplicó una actualización
 masiva. Detalle y exposición en [`docs/m7_security.md`](m7_security.md) §4.1 y
 §10.
+
+### 6.5. Hallazgos de la revisión del PR #7
+
+Dos hallazgos de la revisión automática se corrigieron antes del merge:
+
+| Hallazgo | Corrección | Prueba |
+|---|---|---|
+| El entrypoint de Docker ejecutaba `--version` antes de comparar el hash del binario | El SHA-256 se calcula y compara **antes** de ejecutar cualquier comando; un binario no verificado sale con código 65 y no se ejecuta | `tests/unit/test_entrypoint.py` (binario falso que no debe dejar marcador) |
+| La restauración trataba `data/audio/x.wav` como relativo al destino, no al `data_dir` relativo del proceso | Las rutas relativas al directorio de trabajo se rebasan al directorio de datos comparando por componentes, sin aceptar prefijos ni `..` | `tests/unit/test_backup.py::test_restore_rebases_relative_data_dir_paths` |
+
+La suite final queda en **628 tests backend** (10 omitidos).
 
 ## 7. Riesgos conocidos
 

@@ -479,9 +479,11 @@ def _confine_stored_path(value: str, source: str, target: Path) -> Path | None:
     """Map a stored path into ``target`` using component-wise comparisons.
 
     Absolute paths must live under the recorded source data directory (or
-    already under the restore target). Relative paths are resolved below the
-    target. Anything else is rejected: a shared string prefix, ``..`` or an
-    absolute path outside the data directory must never reach the host.
+    already under the restore target). Relative paths may be relative to the
+    working directory (``data/audio/...``) and are rebased to the target;
+    relative paths already relative to the data dir are kept. Anything else is
+    rejected: a shared string prefix, ``..`` or an absolute path outside the
+    data directory must never reach the host.
     """
     if not value:
         return None
@@ -499,9 +501,22 @@ def _confine_stored_path(value: str, source: str, target: Path) -> Path | None:
             return target.joinpath(*relative.parts)
         raise BackupError(f"stored path is outside the data directory: {value}")
     relative_posix = PurePosixPath(value)
-    if any(part in ("", ".", "..") for part in relative_posix.parts):
+    parts = list(relative_posix.parts)
+    if any(part in ("", ".", "..") for part in parts):
         raise BackupError(f"stored path escapes the restore target: {value}")
-    return target.joinpath(*relative_posix.parts)
+    # With the default Settings.data_dir = Path("data"), the application stores
+    # paths such as "data/audio/x.wav" relative to its working directory. The
+    # archive stores files as "audio/x.wav", so strip the recorded data-dir
+    # suffix before joining. Compare by components, never by string prefix.
+    if source:
+        source_parts = Path(source).parts
+        for count in range(min(len(source_parts), len(parts) - 1), 0, -1):
+            if tuple(parts[:count]) == tuple(source_parts[-count:]):
+                parts = parts[count:]
+                break
+    if not parts:
+        raise BackupError(f"stored path does not name a file: {value}")
+    return target.joinpath(*parts)
 
 
 def _rewrite_paths(db: Path, source: str, target: Path) -> int:

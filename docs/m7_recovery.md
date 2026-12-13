@@ -80,8 +80,11 @@ voxmancer backup verify /backups/voxmancer-....tar.gz
    componentes**, no por prefijo de cadena: una ruta absoluta debe estar bajo el
    origen registrado o bajo el destino, y una ruta relativa no puede contener
    `..`. Una ruta externa aborta la restauración antes de modificar la base.
-5. Comprueba que **todos** los ficheros referenciados existen.
-6. Publica el resultado con `rename(2)` atómico, también cuando el destino era
+5. Rebase las rutas relativas al directorio de trabajo (por ejemplo
+   `data/audio/x.wav` con el `data_dir` por defecto) al nuevo directorio de
+   datos, comparando por componentes.
+6. Comprueba que **todos** los ficheros referenciados existen.
+7. Publica el resultado con `rename(2)` atómico, también cuando el destino era
    un directorio vacío preexistente. Un fallo antes del renombrado deja el
    destino como estaba y elimina el temporal; nunca queda una restauración
    parcial.

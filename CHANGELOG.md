@@ -73,6 +73,10 @@ publish.
   the observable state instead of assuming an instant).
 - Flaky CI ordering by waiting for the idempotent aggregate and the first
   analysis run.
+- Docker entrypoint verifies the CrispASR SHA-256 **before** running
+  `--version`; an unverified binary is never executed.
+- Restore rebases working-directory-relative paths such as
+  `data/audio/x.wav` into the restored data directory.
 
 ### Security
 

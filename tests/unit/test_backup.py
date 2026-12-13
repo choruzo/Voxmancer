@@ -252,6 +252,40 @@ def test_confine_maps_sources_and_relatives(tmp_path: Path) -> None:
     )
 
 
+def test_confine_rebases_working_directory_relative_paths(tmp_path: Path) -> None:
+    source = tmp_path / "data"
+    target = tmp_path / "restored"
+    assert _confine_stored_path("data/audio/a.wav", str(source), target) == (
+        target / "audio" / "a.wav"
+    )
+    nested = tmp_path / "foo" / "data"
+    assert _confine_stored_path("foo/data/audio/a.wav", str(nested), target) == (
+        target / "audio" / "a.wav"
+    )
+
+
+def test_restore_rebases_relative_data_dir_paths(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    settings = Settings(data_dir=Path("data"), engine="fake", allow_fake_engine=True)
+    settings.ensure_dirs()
+    _seed(settings)
+    archive = tmp_path / "backup.tar.gz"
+    create_backup(settings.data_dir, archive)
+
+    target = tmp_path / "restored"
+    restored = restore_backup(archive, target)
+    assert restored["rewritten_paths"] >= 1
+    with sqlite3.connect(target / "voxmancer.db") as connection:
+        audio_path = connection.execute("SELECT path FROM audio_assets").fetchone()[0]
+        artifact_paths = {
+            row[0] for row in connection.execute("SELECT path FROM artifacts").fetchall()
+        }
+    assert Path(audio_path) == target / "audio" / "source.bin"
+    assert Path(audio_path).is_file()
+    assert all(Path(path).is_file() for path in artifact_paths)
+    assert all(Path(path).is_relative_to(target) for path in artifact_paths)
+
+
 def test_restore_rejects_an_external_absolute_path(tmp_path: Path, monkeypatch) -> None:
     settings = _settings(tmp_path, monkeypatch)
     _seed(settings)

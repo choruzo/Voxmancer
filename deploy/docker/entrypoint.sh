@@ -19,11 +19,8 @@ if [ "${VOXMANCER_ENGINE:-fake}" = "crispasr-cli" ]; then
         echo "voxmancer: mount the model directory at /models (read-only)" >&2
         exit 64
     fi
-    version=$("$bin" --version 2>&1 | sed -n 's/.*version *: *\([^ ]*\).*/\1/p' | head -n 1)
-    if [ -z "$version" ]; then
-        echo "voxmancer: ${bin} failed to run; wrong architecture or missing shared libraries" >&2
-        exit 64
-    fi
+    # Verify provenance before executing anything, including --version. A
+    # wrong or unverified binary must never run.
     sum=$(sha256sum "$bin" | cut -d' ' -f1)
     expected=${VOXMANCER_CRISPASR_SHA256:-}
     if [ -n "$expected" ] && [ "$sum" != "$expected" ]; then
@@ -31,6 +28,11 @@ if [ "${VOXMANCER_ENGINE:-fake}" = "crispasr-cli" ]; then
         echo "voxmancer: expected $expected" >&2
         echo "voxmancer: actual   $sum" >&2
         exit 65
+    fi
+    version=$("$bin" --version 2>&1 | sed -n 's/.*version *: *\([^ ]*\).*/\1/p' | head -n 1)
+    if [ -z "$version" ]; then
+        echo "voxmancer: ${bin} failed to run; wrong architecture or missing shared libraries" >&2
+        exit 64
     fi
     echo "voxmancer: crispasr ${version} sha256 ${sum}" >&2
     # The model can be several GiB. Hash it only when the operator pins an

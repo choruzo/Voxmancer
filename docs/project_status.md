@@ -350,7 +350,7 @@ al detener systemd el scope de la sesión del agente; su evidencia parcial queda
 marcada y no se usa para el veredicto. Después del soak se corrigió un nombre
 accesible del panel (solo frontend); la imagen final `sha256:0b70d058…0df4`
 (676 906 925 B, revisión `5f4470f`) se reconstruyó y se validó con transcripción
-real, health/ready, auth y backup. Gates finales: 625 tests backend, 63 web y
+real, health/ready, auth y backup. Gates finales: 628 tests backend, 63 web y
 10 Playwright (2 omitidos); ruff, formato y mypy limpios.
 
 **Cierre de M7 (2026-12-13):** el propietario aprobó M7.0–M7.9 sobre
@@ -369,7 +369,7 @@ reproducibles desde dos árboles limpios y wheel desde sdist; instalación
 aislada en Python 3.11/3.12. Imagen local
 `sha256:2f57a4e0…f0496c` (676 910 552 B, revisión `390030f`) con UID 10001,
 health/ready 200, auth 401/200, SPA, transcripción real, Live, backup y
-restauración. Gates: 625 tests backend (10 omitidos), 63 web, 10 Playwright (2
+restauración. Gates: 628 tests backend (10 omitidos), 63 web, 10 Playwright (2
 omitidos), ruff/formato/mypy limpios. Auditoría final: `pip-audit` sin
 vulnerabilidades conocidas, `npm audit` 0, Trivy 3 críticas / 71 altas / 345
 medias / 223 bajas / 47 desconocidas, 0 secretos en `dist/`. SBOM Python 56,
