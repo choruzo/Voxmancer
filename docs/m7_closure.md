@@ -106,4 +106,4 @@ resultados negativos de Qwen3-1.7B.
 - Estado: [`docs/project_status.md`](project_status.md)
 
 La evidencia persistente del soak y de la validación de la candidata vive en
-`/home/ai/voxmancer-validation/results/`, fuera del repositorio y de `/tmp`.
+`<validation-dir>/results/`, fuera del repositorio y de `/tmp`.
