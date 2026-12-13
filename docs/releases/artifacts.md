@@ -1,7 +1,7 @@
 # Artifact inventory — 0.1.0-alpha
 
 **Version:** `0.1.0-alpha` / PEP 440 `0.1.0a0`  
-**Source commit:** `18c02087dd09bb62c651c5a3cab7fa764b08e8fe`
+**Source commit:** `390030fb6748da6182fb15a05fecd79019034bf8`
 **Branch:** `feat/m7-distribution`  
 **Build date:** 2026-12-13  
 **Status:** candidate, **not published**. No PyPI/GHCR upload, tag or release.
@@ -18,8 +18,8 @@ are excluded from the wheel/sdist and were not read as secrets.
 
 | File | Size (B) | SHA-256 |
 |---|---:|---|
-| `voxmancer-0.1.0a0-py3-none-any.whl` | 319 581 | `7fec0aedd5147b1f29d3b14a83b723b99e9250db420b965c5d8af9ff72cc9402` |
-| `voxmancer-0.1.0a0.tar.gz` | 2 270 606 | `c042425e111d39e78d07a83c31fb14d340323ea4e70b8c224086be32f5ddc144` |
+| `voxmancer-0.1.0a0-py3-none-any.whl` | 319 581 | `c384fa50ad6793fc383e77047ba9b69ceac157395375a20ff7292e8641fd2355` |
+| `voxmancer-0.1.0a0.tar.gz` | 2 270 729 | `d255e513245f1ebc1eb793749a2276ba267d642edd00032a011e106c1b1bd006` |
 
 Checksums: [`SHA256SUMS`](SHA256SUMS) (same content in the local `dist/`).
 Build command:
@@ -30,7 +30,7 @@ TMPDIR=<validation-dir>/tmp \
 ```
 
 Recorded build tools: `uv 0.13.14`, Node `v22.23.2`, npm `10.9.8`, Python
-`3.11.15`, ffmpeg `8.0.1`. `SOURCE_DATE_EPOCH=1797194814` (commit timestamp).
+`3.11.15`, ffmpeg `8.0.1`. `SOURCE_DATE_EPOCH=1797195037` (commit timestamp).
 
 ### Reproducibility
 
@@ -38,11 +38,11 @@ Recorded build tools: `uv 0.13.14`, Node `v22.23.2`, npm `10.9.8`, Python
 rebuilt the wheel from the sdist offline with no Node. All hashes matched:
 
 ```text
-wheel-a           7fec0aedd5147b1f29d3b14a83b723b99e9250db420b965c5d8af9ff72cc9402
-wheel-b           7fec0aedd5147b1f29d3b14a83b723b99e9250db420b965c5d8af9ff72cc9402
-sdist-a           c042425e111d39e78d07a83c31fb14d340323ea4e70b8c224086be32f5ddc144
-sdist-b           c042425e111d39e78d07a83c31fb14d340323ea4e70b8c224086be32f5ddc144
-wheel-from-sdist 7fec0aedd5147b1f29d3b14a83b723b99e9250db420b965c5d8af9ff72cc9402
+wheel-a           c384fa50ad6793fc383e77047ba9b69ceac157395375a20ff7292e8641fd2355
+wheel-b           c384fa50ad6793fc383e77047ba9b69ceac157395375a20ff7292e8641fd2355
+sdist-a           d255e513245f1ebc1eb793749a2276ba267d642edd00032a011e106c1b1bd006
+sdist-b           d255e513245f1ebc1eb793749a2276ba267d642edd00032a011e106c1b1bd006
+wheel-from-sdist c384fa50ad6793fc383e77047ba9b69ceac157395375a20ff7292e8641fd2355
 ```
 
 This proves byte reproducibility of the **wheel/sdist** for this tree. It does
@@ -68,9 +68,9 @@ pushed. The immutable local ID is the identity for this candidate:
 
 | Field | Value |
 |---|---|
-| Image ID | `sha256:1e12dcffc0bc1494ac32d81664a196fedd616209e8a674603f00e65851a98760` |
+| Image ID | `sha256:2f57a4e03910df3601ea060181ece99a2870763718127a8a619b003ad7f0496c` |
 | Size | 676 910 552 B |
-| Revision label | `18c0208` |
+| Revision label | `390030f` |
 | Base | `python:3.12-slim-trixie` (Debian 13.8), Python 3.12.16 |
 | User | UID/GID 10001 |
 | Variant | `base` (no optional Python extras) |
@@ -79,8 +79,8 @@ Build:
 
 ```bash
 docker build -f deploy/docker/Dockerfile \
-  --build-arg SOURCE_DATE_EPOCH=1797194814 \
-  --build-arg SOURCE_REVISION=18c0208 \
+  --build-arg SOURCE_DATE_EPOCH=1797195037 \
+  --build-arg SOURCE_REVISION=390030f \
   -t voxmancer:0.1.0-alpha .
 ```
 
@@ -97,7 +97,7 @@ Validated in the candidate run:
   47 unknown (Trivy 0.77.0, 2026-12-13). See
   [`docs/m7_security.md`](../m7_security.md).
 
-Evidence: `<validation-dir>/results/m7-release-final/`.
+Evidence: `<validation-dir>/results/m7-release-final2/`.
 
 ## 3. SBOMs
 
@@ -105,7 +105,7 @@ Evidence: `<validation-dir>/results/m7-release-final/`.
 |---|---|---:|---|
 | `deploy/sbom/python-runtime.cdx.json` | CycloneDX 1.6 | 56 | `18ea36fc98483e718d064c209d2a945752f4831e7354f17c4eb44cb5789d9b15` |
 | `deploy/sbom/web.cdx.json` | CycloneDX 1.5 | 138 | `ecf9eb77cabe032e4def5a3964aa7a16a168ca554a37653b7cb4c9c8f8bb9216` |
-| `deploy/sbom/image-0.1.0-alpha.cdx.json` | CycloneDX 1.7 | 332 | `da3904beb120788a24072fef99dfac2ce8b8ecfc51c741d597fb696209866906` |
+| `deploy/sbom/image-0.1.0-alpha.cdx.json` | CycloneDX 1.7 | 332 | `7ca5fda9484502bd26d0db041f78eda6c8b050c3ffee4b802d4f054086f10239` |
 | `deploy/sbom/image-prometheus.cdx.json` | CycloneDX | — | `9135ba106797829a3eabdc3cb93ef35f71ef44d4a04bac0fc8d3d5ebbda6a963` |
 | `deploy/sbom/image-grafana.cdx.json` | CycloneDX | — | `0efa42f826032f08565ed663f90e13f94efc51db609e91e988236121ad67a457` |
 | `deploy/sbom/image-litellm.cdx.json` | CycloneDX | — | `913350337f6efe1913d1857be3b6a4b1de21fb30acc959d08e5be4e06f4f5bf5` |
