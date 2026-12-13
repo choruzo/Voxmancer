@@ -123,7 +123,7 @@ Se repitió la auditoría sobre el wheel, el sdist y la imagen candidata
 | Dependencias JavaScript (138 componentes) | `npm audit` (npm 10.9.8) | 0 info, 0 low, 0 moderate, 0 high, 0 critical |
 | Imagen candidata | Trivy 0.77.0, base 2026-12-13 | **3 críticas, 71 altas, 345 medias, 223 bajas, 47 desconocidas (689)** |
 | Secretos en `dist/` | Trivy 0.77.0 `fs --scanners secret` | 0 hallazgos |
-| Contenido del wheel/sdist | `tools/build_release.py` y comprobación manual | sin `.opencode`, `AGENTS.md`, `.env` reales, bases, audio, tokens ni modelos; sin rutas `/home/ai` |
+| Contenido del wheel/sdist | `tools/build_release.py` y comprobación manual | sin `.opencode`, `AGENTS.md`, `.env` reales, bases, audio, tokens ni modelos; sin rutas personales del desarrollador |
 
 Las tres críticas son las mismas de la tabla anterior: dos en
 `libmbedcrypto16` 3.6.6 (CVE-2026-115490, CVE-2026-116375) y una en `libxml2`
