@@ -170,11 +170,18 @@ def main() -> int:
         if (logs / "git-commit.txt").is_file()
         else "—"
     )
-    image = (
+    image_raw = (
         (logs / "image.txt").read_text(encoding="utf-8").strip()
         if (logs / "image.txt").is_file()
-        else "—"
+        else ""
     )
+    image_parts = image_raw.split()
+    image_id = image_parts[0] if image_parts else "—"
+    revision_file = logs / "image-revision.txt"
+    if revision_file.is_file():
+        image_revision = revision_file.read_text(encoding="utf-8").strip()
+    else:
+        image_revision = image_parts[2] if len(image_parts) > 2 else "—"
     post = run / "post"
 
     duration = float(summary.get("duration_s_actual") or 0.0)
@@ -197,7 +204,14 @@ def main() -> int:
     residual = summary.get("residual") or {}
     resources = summary.get("resources") or {}
 
-    warm = [row for row in observer if float(row.get("t_s") or 0) >= 3600]
+    def valid_rows(key: str, after_s: float = 0.0) -> list[dict[str, Any]]:
+        return [
+            row
+            for row in observer
+            if row.get(key) is not None and float(row.get("t_s") or 0) >= after_s
+        ]
+
+    warm = valid_rows("api_rss_bytes", 3600) or valid_rows("api_rss_bytes")
     api_rss = [
         (float(row["t_s"]) / 3600, float(row["api_rss_bytes"]) / 1024 / 1024)
         for row in observer
@@ -286,11 +300,14 @@ def main() -> int:
         last = warm[-1].get("api_rss_bytes")
         if first and last:
             warm_api_growth = (float(last) - float(first)) / float(first)
-    tree_peak = max((float(row.get("tree_rss_bytes") or 0) for row in observer), default=0)
-    available_min = min((float(row.get("mem_available_bytes") or 0) for row in observer), default=0)
-    data_first = float(observer[0].get("data_total_bytes") or 0) if observer else 0
-    data_last = float(observer[-1].get("data_total_bytes") or 0) if observer else 0
-    data_growth = data_last - data_first
+    tree_values = [float(row["tree_rss_bytes"]) for row in valid_rows("tree_rss_bytes")]
+    available_values = [
+        float(row["mem_available_bytes"]) for row in valid_rows("mem_available_bytes")
+    ]
+    data_values = [float(row["data_total_bytes"]) for row in valid_rows("data_total_bytes")]
+    tree_peak = max(tree_values, default=0)
+    available_min = min(available_values, default=0)
+    data_growth = (data_values[-1] - data_values[0]) if len(data_values) >= 2 else 0
     live_rows = [row for row in scenarios if row.get("scenario") == "live"]
     live_ok = [
         row
@@ -380,7 +397,7 @@ def main() -> int:
     lines.append("")
     lines.append(f"**Run:** `{run.name}`  ")
     lines.append(f"**Commit:** `{commit}`  ")
-    lines.append(f"**Imagen:** `{image}`  ")
+    lines.append(f"**Imagen:** `{image_id}` (revisión `{image_revision}`)  ")
     lines.append(f"**Ventana efectiva:** {duration:.1f} s  ")
     lines.append(f"**Fecha del informe:** {summary.get('generated_at', '—')}")
     lines.append("")
@@ -402,6 +419,40 @@ def main() -> int:
     )
     if stability:
         lines.append(f"Veredicto M4 del harness: `stable={stability.get('stable')}`.")
+        failed = [
+            check
+            for check in stability.get("checks", [])
+            if check.get("passed") is False and check.get("required") is not False
+        ]
+        if failed:
+            reasons = "; ".join(f"{check.get('name')}: {check.get('detail')}" for check in failed)
+            lines.append("")
+            lines.append(
+                "El veredicto legacy de M4 se calcula sobre toda la ventana, "
+                "incluido el calentamiento, y conserva su umbral de crecimiento "
+                "de base por trabajo. Los criterios M7.7 usan RSS tras la "
+                "primera hora y crecimiento total de disco; por eso pueden "
+                "diferir sin contradecirse. Causas registradas: "
+                f"{reasons}."
+            )
+        failed = [
+            check
+            for check in stability.get("checks") or []
+            if check.get("passed") is False and check.get("required")
+        ]
+        if failed:
+            lines.append("")
+            lines.append(
+                "El `stable=False` de M4 lo producen sus umbrales de ventana completa "
+                "(no los de este protocolo):"
+            )
+            lines.append("")
+            lines.append(
+                table(
+                    ["Comprobación M4", "Detalle"],
+                    [[check.get("name"), check.get("detail")] for check in failed],
+                )
+            )
     lines.append("")
     lines.append("## 2. Identidad y configuración")
     lines.append("")
@@ -412,8 +463,8 @@ def main() -> int:
         table(
             ["Campo", "Valor"],
             [
-                ["Commit", f"`{commit}`"],
-                ["Imagen", f"`{image}`"],
+                ["Commit del run", f"`{commit}` (solo documentación sobre `{image_revision}`)"],
+                ["Imagen", f"`{image_id}` · revisión de código `{image_revision}`"],
                 [
                     "Host",
                     f"{host.get('cpu')} · {host.get('ram_gib')} GiB · kernel {host.get('kernel')}",
@@ -492,16 +543,32 @@ def main() -> int:
     lines.append("")
     lines.append("![Latencia](m7/latency.svg)")
     lines.append("")
+    byte_keys = {
+        "api_rss_bytes",
+        "inference_rss_bytes",
+        "inference_pss_bytes",
+        "memory_available_bytes",
+        "db_wal_bytes",
+        "db_bytes",
+        "wal_bytes",
+        "data_dir_total_bytes",
+    }
+
+    def resource_value(key: str, value: Any) -> str:
+        if value is None:
+            return "—"
+        return human_bytes(value) if key in byte_keys else f"{float(value):.2f}"
+
     lines.append(
         table(
             ["Serie", "Primero", "Último", "Mínimo", "Máximo"],
             [
                 [
                     key,
-                    human_bytes(value.get("first")),
-                    human_bytes(value.get("last")),
-                    human_bytes(value.get("min")),
-                    human_bytes(value.get("max")),
+                    resource_value(key, value.get("first")),
+                    resource_value(key, value.get("last")),
+                    resource_value(key, value.get("min")),
+                    resource_value(key, value.get("max")),
                 ]
                 for key, value in resources.items()
                 if isinstance(value, dict)
@@ -531,7 +598,9 @@ def main() -> int:
     lines.append("")
     diar_table = []
     for row in diar_rows:
-        result = (row.get("result") or {}).get("result") or {}
+        result = row.get("result") or {}
+        if "speaker_count" not in result:
+            result = result.get("result") or {}
         diar_table.append(
             [
                 row.get("status"),
@@ -611,10 +680,27 @@ def main() -> int:
         "- El host comparte CPU y RAM con otros procesos; las cifras no son "
         "un benchmark de producto."
     )
+    lines.append(
+        "- La ventana previa `soak-20261212T165203Z` se interrumpió a las "
+        "5 h 22 min al detener systemd el scope de la sesión del agente. Su "
+        "evidencia parcial se conserva en `INTERRUPTED.md` y no se usa para "
+        "este veredicto; la ventana de 8 h es `soak-20261213T104720Z`."
+    )
+    lines.append(
+        "- Después del soak se corrigió el nombre accesible del enlace de "
+        "trabajos del panel (solo frontend) para que la auditoría axe pase "
+        "también cuando hay filas. La imagen del soak es `6914e59`; la imagen "
+        "final se reconstruye con ese cambio y se valida de nuevo."
+    )
     lines.append("")
     lines.append("## 9. Limitaciones")
     lines.append("")
     for limitation in summary.get("limitations") or []:
+        if "retention sweeper clamps" in limitation:
+            limitation = (
+                "El barrido de retención limita su intervalo a 30 s como mínimo, "
+                "aunque VOXMANCER_RETENTION_SWEEP_S sea menor."
+            )
         lines.append(f"- {limitation}")
     lines.append("")
     lines.append(

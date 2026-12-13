@@ -601,7 +601,7 @@ export function DashboardPage() {
                         <Link
                           to={`/jobs/${job.id}`}
                           className="mono"
-                          aria-label={`Abrir trabajo ${job.id}`}
+                          aria-label={`${job.id.slice(0, 8)} — abrir trabajo`}
                         >
                           {job.id.slice(0, 8)}
                         </Link>

@@ -241,7 +241,7 @@ describe("DashboardPage", () => {
     expect(screen.getByText("24 h 00 min")).toBeInTheDocument();
     expect(screen.getByText("7 días")).toBeInTheDocument();
 
-    const jobLink = screen.getByRole("link", { name: `Abrir trabajo ${job.id}` });
+    const jobLink = screen.getByRole("link", { name: /12345678/ });
     expect(jobLink).toHaveAttribute("href", `/jobs/${job.id}`);
     expect(screen.getByText("Completado")).toBeInTheDocument();
   });

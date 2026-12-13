@@ -317,7 +317,7 @@ hasta la puerta del propietario.
 | M7.4 Seguridad y modelos | ✅ | auditoría Python/JS/imagen, base movida a Debian 13, SBOM, manifiestos con SHA-256, token `metrics`, Grafana con contraseña obligatoria y WebSocket proxy validado; ver `docs/m7_security.md` |
 | M7.5 Backup y recuperación | ✅ | backup/verify/restore, rollback M6→alpha→M6 con datos, slot retenido hasta que el worker sale, temporales de diarización y `systemd-run --user`; ver `docs/m7_recovery.md` |
 | M7.6 CI/CD | ✅ | workflows de validación, empaquetado y Docker con permisos mínimos y acciones fijadas por SHA; run `48995834486` y `49000130754` en verde; ver `docs/m7_ci.md` |
-| M7.7 Soak de 8 h | 🔄 | protocolo y harness persistente; ventana nominal en curso desde el commit `6914e59`; ver `docs/m7_soak_protocol.md` |
+| M7.7 Soak de 8 h | ✅ | 28 800,4 s, 6 716 completados, 1 121 cancelados y 0 fallidos; 24 Live, 32 LLM y 1 diarización real; integridad `ok`, sin residuos; backup/restauración y transcripción nueva; ver `docs/benchmarks/m7_soak.md` |
 | M7.8 Documentación de usuario | pendiente |
 | M7.9 Puerta de release | pendiente |
 
@@ -327,6 +327,20 @@ tests web; 10 Playwright pasan y 2 se omiten; ruff, formato, mypy, `uv lock
 reproducibles; verificación aislada en Python 3.11/3.12; imagen base 676 885 611
 B (revisión del commit de código de M7.5). Los hashes de los artefactos se
 congelan en M7.9. No se ejecutó M7.6, M7.7, M7.8, M7.9 ni M4-B.
+
+**Puerta de M7.7 (2026-12-13):** ventana continua de 28 800,4 s sobre el
+commit de código `6914e59` (el HEAD del run, `4c5d0da`, solo añadía
+documentación). 6 716 trabajos completados, 1 121 cancelados y 0 fallidos;
+health p95 26,1 ms / p99 132,1 ms; RTF de pared p95 0,143 para audio ≥ 30 s;
+RSS del API tras la primera hora −4,0 %; pico del árbol 1,7 GiB; RAM disponible
+mínima 1,7 GiB; crecimiento de datos 1,3 GiB; SQLite `ok`, WAL 0 B; 0 procesos
+residuales y 0 temporales. Se cumplen los 18 criterios del protocolo. El
+veredicto `stable=False` de M4 se conserva como referencia legacy (sus umbrales
+de ventana completa no son los de M7.7). La primera ventana se interrumpió a
+las 5 h 22 min al detener systemd el scope de la sesión del agente; su evidencia
+parcial queda marcada y no se usa para el veredicto. Después del soak se
+corrigió un nombre accesible del panel (solo frontend) y la imagen final se
+reconstruye y valida de nuevo.
 
 **Límites de la primera release:** Linux x86_64, sin GPU validada, un único nodo
 y una única base SQLite; diarización y actas experimentales; D-09/D-10/D-13,
@@ -425,6 +439,7 @@ Q-14/Q-15, M5-AC11 y M4-B documentadas.
 | 2026-12-12 | **M7.2:** imagen multietapa CPU-first por digest (630 MiB), usuario 10001, root fs de solo lectura, `cap_drop: ALL`, tini con señales y salida 0, healthcheck, SPA/migraciones dentro, CrispASR/modelos por montaje ro y validación en entrypoint. Compose con perfiles Prometheus/Grafana y LiteLLM. Verificado: migración explícita y rechazo de esquema vacío, auth 401/200, transcripción real CrispASR + Nano Q4_K, persistencia tras reinicio, cancelación sin residuos, parada ordenada con trabajo activo (585 ms) y observabilidad (`up`, Grafana 12.4.0). |
 | 2026-12-12 | **M7.4:** env file explícito para Docker, variantes base/silero/diarización/all (646–835 MiB), Grafana sin contraseña por defecto, token `metrics`, WebSocket con `Host`/`X-Forwarded-*` en el upgrade, manifiestos de CrispASR/Cohere/Silero/Sherpa y auditoría (pip-audit, npm audit, Trivy, SBOM CycloneDX). Base Debian 13/ffmpeg 7.1 tras reducir 19→3 críticas y 546→71 altas; residuales documentadas. |
 | 2026-12-12 | **M7.5:** `voxmancer backup create/verify/restore` (servicio detenido, SQLite por API, hashes, rutas reescritas, FTS5), rollback M6→alpha→M6 con historial y transcripción posterior, slot de análisis retenido si el worker excede la gracia, limpieza de `voxmancer-diar-*`, prueba de hijo que ignora SIGTERM y unidad de usuario transitoria (inicio, reinicio, SIGTERM, sin residuos). Sandbox de montaje no verificable sin privilegios. |
+| 2026-12-13 | **M7.7:** soak continuo de 8 h con Nano Q4_K real, Live, diarización, LLM simulado, cancelaciones, retención y concurrencia; 0 fallos, integridad correcta, sin residuos, backup/restauración y transcripción nueva. Ventana previa interrumpida documentada. |
 | 2026-12-12 | **M7.6:** GitHub Actions con `contents: read`, acciones por SHA, Python 3.11/3.12, ruff/formato/mypy/pytest, Alembic e integridad, vitest/typecheck/build, wheel/sdist con verificación de contenido e instalación externa, y smoke Docker con motor fake. Workflow real separado, manual y self-hosted. Runs `48995834486` y `49000130754` en verde. |
 | 2026-12-12 | **M7-R15…R21:** rutas restauradas confinadas por componentes, TAR sin duplicados/no canónicos/tipos no permitidos, extracción con hash en el mismo descriptor, publicación atómica, documentación de reproducibilidad, hash del motor antes de ejecutarlo, auditoría de imágenes opcionales y procedencia completa del embedding. Se corrigió además una fila huérfana de `normalized_wav` al cancelar y los sidecars SQLite del backup. |
 | 2026-12-12 | **Reinicio del anfitrión y evidencias persistentes:** el reinicio programado vació `/tmp/opencode`; no se atribuye a OpenCode ni a otro proceso sin evidencias. Se creó `<validation-dir>` (0700, ficheros 0600) fuera del repositorio con motores, los cinco GGUF, segmentación, embedding, Silero, manifiestos, fixtures sintéticos, resultados y logs. CrispASR 0.8.57 se recuperó de la release fijada con el mismo SHA-256 (`4d29d4c2…5f3b`); el embedding de diarización recuperó el hash completo (`f1ee61be…a1498`), que coincide con el valor truncado de M6. Los nueve manifiestos pasan `--strict`. No se reconstruye la copia de recuperación perdida. |

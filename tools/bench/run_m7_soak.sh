@@ -94,7 +94,8 @@ done
 DATA_DIR="$(cat "$RUN_DIR/data-dir.txt")"
 echo "data_dir=$DATA_DIR"
 git -C "$ROOT" rev-parse HEAD >"$LOGS/git-commit.txt"
-docker image inspect voxmancer:0.1.0-alpha --format '{{.Id}} {{json .RepoDigests}}' \
+docker image inspect voxmancer:0.1.0-alpha \
+  --format '{{.Id}} {{json .RepoDigests}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
   >"$LOGS/image.txt" 2>/dev/null || echo "image not found" >"$LOGS/image.txt"
 
 for _ in $(seq 1 180); do
