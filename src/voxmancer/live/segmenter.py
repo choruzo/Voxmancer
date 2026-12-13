@@ -312,7 +312,7 @@ class Segmenter:
             segment_id=self._next_segment_id,
             start_sample=self._seg[0].start_sample,
             pcm=pcm,
-            closed_at=0.0,
+            closed_at=time.monotonic(),
         )
 
     def reset(self) -> None:

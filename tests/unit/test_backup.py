@@ -101,9 +101,22 @@ def _manifest(archive: Path) -> dict:
         return json.loads(extracted.read())
 
 
+def test_backup_rejects_linked_preferences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = _settings(tmp_path, monkeypatch)
+    _seed(settings)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (settings.data_dir / "preferences").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(BackupError, match="symlink"):
+        create_backup(settings.data_dir, tmp_path / "archive.tar.gz")
+
+
 def test_backup_verify_and_restore_rewrites_paths(tmp_path: Path, monkeypatch) -> None:
     settings = _settings(tmp_path, monkeypatch)
     _seed(settings)
+    preference = Path("preferences/resident.json")
+    (settings.data_dir / preference).parent.mkdir()
+    (settings.data_dir / preference).write_text('{"idle_timeout_s":60}')
     archive = tmp_path / "backup.tar.gz"
 
     report = create_backup(settings.data_dir, archive)
@@ -118,6 +131,7 @@ def test_backup_verify_and_restore_rewrites_paths(tmp_path: Path, monkeypatch) -
 
     target = tmp_path / "restored"
     restored = restore_backup(archive, target)
+    assert (target / preference).read_text() == (settings.data_dir / preference).read_text()
     assert restored["rewritten_paths"] >= 1
     with sqlite3.connect(target / "voxmancer.db") as connection:
         audio_path = connection.execute("SELECT path FROM audio_assets").fetchone()[0]

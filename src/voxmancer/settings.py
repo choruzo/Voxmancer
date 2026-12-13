@@ -7,14 +7,57 @@ validated at startup. No secrets belong here.
 from __future__ import annotations
 
 import ipaddress
+import os
+import tempfile
+import threading
 from pathlib import Path
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from voxmancer.jobs.priority_queue import MIN_AGING_BONUS
 
 LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+MAX_IDLE_SECONDS = 86400
+
+
+class ResidentPreference(BaseModel, extra="forbid"):
+    """Null clears the override and restores the operator's configured value."""
+
+    idle_timeout_s: int | None = Field(strict=True, ge=1, le=MAX_IDLE_SECONDS)
+
+
+class IdleTimeout:
+    """One local preference per installation. Publish only after atomic replace."""
+
+    def __init__(self, data_dir: Path, default: int) -> None:
+        self.path = data_dir / "preferences" / "resident.json"
+        self.default = default
+        self._lock = threading.Lock()
+        try:
+            self.override = ResidentPreference.model_validate_json(
+                self.path.read_bytes()
+            ).idle_timeout_s
+        except FileNotFoundError:
+            self.override = None
+
+    @property
+    def seconds(self) -> int:
+        return self.override or self.default
+
+    def save(self, preference: ResidentPreference) -> None:
+        with self._lock:
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as handle:
+                temp = Path(handle.name)
+                try:
+                    handle.write(preference.model_dump_json().encode())
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                    temp.replace(self.path)
+                finally:
+                    temp.unlink(missing_ok=True)
+            self.override = preference.idle_timeout_s
 
 
 def is_loopback(host: str) -> bool:
@@ -88,6 +131,11 @@ class Settings(BaseSettings):
     crispasr_sha256: str | None = None
     crispasr_model: Path | None = None
     crispasr_threads: int = 4
+    crispasr_idle_timeout_s: int = Field(default=300, ge=1, le=MAX_IDLE_SECONDS)
+    crispasr_worker_memory_mib: int = Field(default=1536, gt=0)
+    crispasr_min_available_mib: int = Field(default=1024, gt=0)
+    # Skip GGUF repacking only for replaceable Live previews up to five seconds.
+    crispasr_fast_partials: bool = True
     # Each concurrent CrispASR job is a separate CLI process with its own copy
     # of the model weights, so RAM scales with this value. Default 1 preserves
     # the serialized behaviour; raise it only with a measured memory budget.

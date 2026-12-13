@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import statistics
 import sys
@@ -59,6 +60,8 @@ class ReplayResult:
     text: str = ""
     rtf_sustained: float | None = None
     wall_s: float = 0.0
+    complete: bool | None = None
+    segments_sha256: str | None = None
 
     def summary(self) -> dict[str, Any]:
         def percentile(values: list[float], fraction: float) -> float | None:
@@ -203,6 +206,11 @@ async def run(args: argparse.Namespace) -> ReplayResult:
                         result.frames_received = int(event.get("frames_received", 0))
                     elif kind == "completed":
                         result.text = event.get("text", "")
+                        result.complete = event.get("complete")
+                        segments = [item["segments"] for item in event.get("segments", [])]
+                        result.segments_sha256 = hashlib.sha256(
+                            json.dumps(segments, sort_keys=True).encode()
+                        ).hexdigest()
                         result.completed_s = round(now - started, 4)
                         result.frames_received = int(
                             event.get("frames_received", result.frames_received)

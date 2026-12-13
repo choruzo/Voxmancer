@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import subprocess
+import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -81,6 +82,30 @@ def probe(path: Path, *, timeout_s: float = FFPROBE_TIMEOUT_S) -> AudioInfo:
         format_name=_format_name(payload),
         size_bytes=_size_bytes(payload, path),
     )
+
+
+def transcription_duration_s(path: Path, *, normalized_pcm: bool) -> float:
+    """Inspect generated PCM locally, keeping ffprobe for all external inputs."""
+    if not normalized_pcm:
+        return probe(path).duration_s
+    try:
+        with wave.open(str(path), "rb") as wav:
+            frames = wav.getnframes()
+            if (
+                wav.getnchannels() != 1
+                or wav.getsampwidth() != 2
+                or wav.getframerate() != 16_000
+                or frames <= 0
+            ):
+                raise InvalidAudioError("invalid normalized audio format")
+            # A header alone can claim more samples than were actually written.
+            wav.setpos(frames - 1)
+            if len(wav.readframes(1)) != 2:
+                raise InvalidAudioError("truncated normalized audio")
+            # Match ffprobe's integer microseconds (nearest, ties up).
+            return ((frames * 1_000_000 + 8_000) // 16_000) / 1_000_000
+    except (OSError, EOFError, wave.Error) as exc:
+        raise InvalidAudioError("cannot read normalized audio") from exc
 
 
 def sha256_file(path: Path) -> str:

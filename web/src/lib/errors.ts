@@ -6,6 +6,8 @@ const MESSAGES: Record<string, string> = {
   invalid_content_length: "La petición tiene un tamaño no válido.",
   invalid_audio: "El fichero no es un audio válido o no se puede decodificar.",
   engine_unavailable: "El motor no está disponible. Revisa el estado del servicio.",
+  resident_unavailable: "El modo residente está desactivado en el servidor.",
+  settings_write_failed: "El servidor no pudo guardar los ajustes. Comprueba los permisos y el espacio disponible.",
   engine_timeout: "El motor superó el tiempo máximo de inferencia.",
   engine_error: "El motor devolvió un error.",
   engine_cancelled: "La inferencia se canceló.",

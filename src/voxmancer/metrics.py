@@ -20,6 +20,17 @@ from voxmancer.observability import (
     unavailable_snapshot,
 )
 
+RESIDENT_STARTUP = Histogram(
+    "voxmancer_resident_startup_seconds",
+    "Time from worker launch to authenticated readiness, including warmup",
+    ["engine", "model"],
+)
+RESIDENT_STOPS = Counter(
+    "voxmancer_resident_stops_total",
+    "Resident inference workers reaped by reason",
+    ["reason"],
+)
+
 JOBS_TOTAL = Counter(
     "voxmancer_jobs_total",
     "Jobs by final or intermediate status",

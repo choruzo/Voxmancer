@@ -22,7 +22,7 @@ etiquetas.
 |---|---|---|---|---|
 | `voxmancer_system_cpu_utilization_ratio` | gauge | — | 0..1 | Delta de `/proc/stat`; la primera muestra es `NaN` |
 | `voxmancer_process_resident_memory_bytes` | gauge | — | bytes | `VmRSS` del proceso de la API |
-| `voxmancer_inference_resident_memory_bytes` | gauge | — | bytes | Suma de hijos de inferencia registrados (solo motor) |
+| `voxmancer_inference_resident_memory_bytes` | gauge | — | bytes | Suma de hijos de inferencia registrados, incluidas las copias residentes ociosas |
 | `voxmancer_pipeline_resident_memory_bytes` | gauge | — | bytes | Suma de todos los descendientes de la API (motor + ffmpeg/ffprobe + otros) |
 | `voxmancer_ffmpeg_resident_memory_bytes` | gauge | — | bytes | Suma de `ffmpeg`/`ffprobe` hijos |
 | `voxmancer_system_memory_total_bytes` | gauge | — | bytes | `MemTotal` |
@@ -46,6 +46,8 @@ conteo).
 | `voxmancer_job_duration_seconds` | histogram | `engine,model,status` | s | Existente |
 | `voxmancer_job_phase_seconds` | histogram | `phase,engine,model` | s | `queue`, `preprocess`, `engine`, `postprocess` |
 | `voxmancer_inference_seconds` | histogram | `engine,model` | s | Llamada al motor; incluye carga del modelo en el CLI |
+| `voxmancer_resident_startup_seconds` | histogram | `engine,model` | s | Desde el lanzamiento de una copia hasta confirmar que acepta la clave |
+| `voxmancer_resident_stops_total` | counter | `reason` | procesos | Copias retiradas por inactividad (`idle`), presupuesto (`memory`), interrupción, error, salida, uso del CLI o apagado |
 | `voxmancer_engine_seconds_total` | counter | `engine,model` | s | Acumulado para PromQL |
 | `voxmancer_audio_seconds_total` | counter | `engine,model` | s | Audio procesado |
 | `voxmancer_rtf` | histogram | `engine,model` | ratio | RTF por job |

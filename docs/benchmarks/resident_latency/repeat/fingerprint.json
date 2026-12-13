@@ -1,0 +1,24 @@
+{
+  "binary_sha256": "4d29d4c23777ac9de64f2e122a1b575cb0ffb9eff224029f23d7cc3cb5d05f3b",
+  "cpu": "AMD Ryzen 7 7730U with Radeon Graphics",
+  "engine_version": "0.8.57",
+  "host_id": "current-7730u",
+  "loadavg_end": [
+    3.62548828125,
+    2.84716796875,
+    1.892578125
+  ],
+  "loadavg_start": [
+    2.1162109375,
+    2.4404296875,
+    1.69921875
+  ],
+  "model_sha256": "8371a9b6f043166d2775094de78bf070f949959abb5739be247c5300b8deb3b6",
+  "omp_threads": "4",
+  "ram_gib": 11.1,
+  "scripts": {
+    "resident_memory.py": "338610e2419e34051232e5cf1573dfb3b9a6056c6160d021e9b7806c69079f32",
+    "resident_probe.py": "5dba0984b5e899cc2aee322329f97c832e5658add32c0f637e691f5d014288f1"
+  },
+  "threads": 4
+}

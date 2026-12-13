@@ -149,3 +149,51 @@ def test_enforce_limits_rejects_long_duration(tmp_path: Path) -> None:
 
     with pytest.raises(InvalidAudioError, match="duration"):
         enforce_limits(target, info, max_bytes=100, max_duration_s=3.0)
+
+
+def _pcm(path: Path, *, frames: int = 16001, rate: int = 16000) -> Path:
+    with wave.open(str(path), "wb") as target:
+        target.setnchannels(1)
+        target.setsampwidth(2)
+        target.setframerate(rate)
+        target.writeframes(b"\x00\x00" * frames)
+    return path
+
+
+@pytest.mark.integration
+@requires_ffmpeg
+@pytest.mark.parametrize("count", [16000, 16001, 16003])
+def test_internal_pcm_matches_ffprobe_duration(tmp_path: Path, count: int) -> None:
+    """FR-03: preserve fractional durations, including half-microsecond ties."""
+    from voxmancer.audio.probe import transcription_duration_s
+
+    path = _pcm(tmp_path / "internal.wav", frames=count)
+    assert transcription_duration_s(path, normalized_pcm=True) == probe(path).duration_s
+
+
+def test_only_internal_pcm_skips_ffprobe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-03, NFR-13: a WAV extension or header alone cannot bypass ffprobe."""
+    from voxmancer.audio.probe import transcription_duration_s
+
+    path = _pcm(tmp_path / "input.wav", frames=16000)
+    monkeypatch.setenv("PATH", "")
+    with pytest.raises(InvalidAudioError, match="probe"):
+        transcription_duration_s(path, normalized_pcm=False)
+    assert transcription_duration_s(path, normalized_pcm=True) == 1.0
+
+
+@pytest.mark.parametrize("kind", ["invalid", "empty", "wrong_rate", "truncated"])
+def test_unusable_internal_wav_is_rejected(tmp_path: Path, kind: str) -> None:
+    from voxmancer.audio.probe import transcription_duration_s
+
+    path = _pcm(
+        tmp_path / "internal.wav",
+        frames=0 if kind == "empty" else 16000,
+        rate=8000 if kind == "wrong_rate" else 16000,
+    )
+    if kind == "invalid":
+        path.write_bytes(b"bad")
+    if kind == "truncated":
+        path.write_bytes(path.read_bytes()[:-1])
+    with pytest.raises(InvalidAudioError):
+        transcription_duration_s(path, normalized_pcm=True)

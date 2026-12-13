@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import threading
 import time
-from pathlib import Path
 from threading import Event
 
-from voxmancer.audio.probe import probe
+from voxmancer.audio.probe import transcription_duration_s
 from voxmancer.config import LANGUAGES
 from voxmancer.engines.base import Transcriber
 from voxmancer.models import (
@@ -99,7 +98,9 @@ class FakeEngine(Transcriber):
         if self.fail:
             raise RuntimeError("fake engine failure")
 
-        duration = probe(Path(request.audio_path)).duration_s
+        duration = transcription_duration_s(
+            request.audio_path, normalized_pcm=request.normalized_pcm
+        )
         end = min(2.0, max(0.1, duration))
         words = [
             Word("hola", 0.0, min(0.5, end / 2)),
