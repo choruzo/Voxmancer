@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-**Última actualización:** 2026-12-13
+**Última actualización:** 2026-12-14
 **Hito actual:** M7 — Distribución **cerrado y aprobado** (2026-12-13); M7.0–M7.9 completados. Candidata `v0.1.0-alpha` aprobada para PR, merge, tag y GitHub Release; PyPI/GHCR no autorizados. M4-B queda como fase independiente. M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
@@ -20,6 +20,70 @@ D-09/D-10/D-13 y diarización de una hora siguen abiertas
 comparación. [Seguridad](m7_security.md) y [mediciones](benchmarks/m7_media.md)
 actualizadas. Validación local completa, pendiente de ejecutar el workflow
 actualizado en GitHub y regenerar artefactos de distribución antes de publicar.
+
+**Latencia posterior a M7 (2026-12-13, FR-03, FR-32, FR-72, NFR-04 y NFR-10).**
+Mejora sobre `e484a14` para archivos cortos y Live. Se mantiene
+CrispASR CLI 0.8.57 con cancelación por proceso. Los WAV internos evitan un
+segundo sondeo, la espera del proceso usa `pidfd` cuando se admite y Live
+omite parciales pendientes de segmentos cerrados. Los parciales de hasta
+5 s pueden variar al omitir la reorganización de pesos. Se puede desactivar
+con `VOXMANCER_CRISPASR_FAST_PARTIALS=false`. Live sigue ofreciendo solo
+definitivos por defecto.
+
+En el [ensayo local](benchmarks/short_latency.md) con Nano Q4_K y voz sintética,
+el primer parcial llegó unos 390 ms antes y la mediana de los archivos de 1, 3 y
+5 s bajó entre 84 y 104 ms. Coincidieron los definitivos en 35 parejas. El
+ensayo no mide WER ni sesiones largas. Python 3.12 con motores y modelos de
+validación M7, Silero y prueba breve de carga activados, 664 pruebas superadas
+y dos avisos de obsolescencia. Ruff, formato y mypy en verde. Cancelación y
+timeout reales verificados con recuperación del motor. M4-B sigue pendiente.
+
+**Prueba de CrispASR residente (2026-12-13, FR-32, FR-72, NFR-04 y NFR-10).**
+El [ensayo de latencia y memoria](benchmarks/resident_latency.md) compara el
+CLI optimizado con un único servidor de prueba en CPU, sin cambios en la
+configuración de producción. En el Ryzen 7 7730U con Nano Q4_K y voz sintética
+en español, el modelo cargado ahorró 412–443 ms de mediana en archivos de
+1–5 s y 385–394 ms en Live solo con definitivos. El primer parcial ganó
+69–73 ms. La primera petición de archivo con carga tuvo medianas similares.
+Tras la serie mixta el proceso retenía 556 MiB de RSS al cabo de 2 s.
+
+Coincidieron los definitivos en 45 parejas medidas y 30 cortes adicionales.
+La cancelación y el vencimiento del plazo terminaron el proceso exclusivo y
+se verificó la recuperación en la llamada siguiente. Suite de Python 3.12
+con los recursos reales de M7, Silero y prueba breve de carga activados,
+673 pruebas superadas y dos avisos de obsolescencia. Ruff, formato y mypy
+en verde. En esta primera prueba el prototipo se limitó al arnés. La
+adopción como motor predeterminado sigue sujeta a las garantías del
+[ADR 0015](adr/0015-persistent-engine.md), en especial memoria sostenida,
+paridad de modos e idiomas, fallos y concurrencia.
+
+**Modo residente opcional (2026-12-14, FR-32, FR-72, NFR-04 y NFR-10).**
+Implementación posterior a M7 solicitada por el propietario.
+El [ADR 0028](adr/0028-resident-workers.md) permite seleccionar
+`VOXMANCER_ENGINE=crispasr-server` en la API Linux. Los despliegues conservan
+el CLI por defecto. La primera llamada carga una copia y cada copia libre
+se descarga tras `VOXMANCER_CRISPASR_IDLE_TIMEOUT_S` (300 s por defecto).
+En **Ajustes → Modelo en memoria** un administrador puede cambiarlo en vivo
+entre 1 s y 24 h o restaurar el valor del servidor. La preferencia persiste
+y se incluye en el backup. [Contrato y límites](architecture.md#opción-residente-en-linux).
+
+En el [ensayo de sesiones y concurrencia](benchmarks/resident_sessions.md),
+dos sesiones simultáneas de 606 s, una con parciales, recibieron todas las
+tramas y entregaron los mismos 101 definitivos. Se procesaron además 40
+archivos durante Live. El máximo combinado observado fue de 1103,4 MiB de RSS
+con dos copias. Tras 15 s de inactividad se descargaron ambas y la siguiente
+petición cargó una. Sin procesos supervivientes, SQLite íntegra. La memoria
+creció durante la prueba. Se mantiene pendiente el ensayo de dos horas
+tipo M4-E09 antes de considerar un cambio de motor predeterminado.
+
+Se repitió la descarga con la versión final usando el endpoint de Ajustes,
+dos directos de 42 s y 46 peticiones de archivo. La paridad de tiempos de
+palabra se verificó tras igualar el entorno OpenMP al del CLI. Pasaron las
+pruebas de cancelación aislada, memoria, caídas, reinicio y permisos.
+Python 3.12 con recursos M7, Silero y prueba breve de carga activados,
+690 pruebas superadas y dos avisos de obsolescencia. Ruff, formato y mypy
+en verde. En la web pasaron 65 pruebas, el análisis de tipos y la compilación.
+OpenAPI y los tipos generados se comprobaron contra el código final.
 
 ## 1. Resumen
 

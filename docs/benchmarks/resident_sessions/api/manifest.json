@@ -1,0 +1,90 @@
+{
+  "bootstrap": {
+    "ci": 0.95,
+    "paired_by": "clip",
+    "resamples": 1000
+  },
+  "clips": [
+    {
+      "duration_s": 5.0,
+      "license": "M7 TTS",
+      "sha256": "5048e5b35be989b4ab28c9e0f13f95406cba277ca3500f94bf73dc8d283aaedb"
+    },
+    {
+      "duration_s": 42.0,
+      "license": "M7 TTS",
+      "sha256": "e4df05cae129ccd9a613e6cb0604b075d2e3640ab7f8b910dcd55e5e8f5b2efb"
+    }
+  ],
+  "cold_probe": false,
+  "command": [
+    "resident_sessions.py",
+    "--cycles",
+    "7",
+    "--via-api"
+  ],
+  "concurrency": [
+    1,
+    2,
+    4
+  ],
+  "controls": {
+    "governor_recorded": true,
+    "loadavg_max": null,
+    "min_free_mib": 1024.0,
+    "no_other_jobs": true,
+    "page_cache_controlled": false,
+    "rss_method": "proc worker RSS sum",
+    "rss_sampling_interval_s": 0.95
+  },
+  "created_at": "2026-12-13T23:01:07.666266+00:00",
+  "dataset": {
+    "audio_seconds": 47.0,
+    "clips": 2,
+    "license": "M7 TTS",
+    "manifest_name": "manifest.json",
+    "sha256": "6d5dc43dc0b7129c3e1261e6129bfbafad37bdd076b30ae1b2a1a4ddac390110"
+  },
+  "experiment_id": "resident-sessions",
+  "frame_ms": 100,
+  "hypothesis": "Two isolated Live streams survive concurrent file bursts and idle eviction",
+  "idle_s": 15,
+  "idle_source": "api",
+  "live_repetitions": 1,
+  "live_sessions": 2,
+  "non_inferiority": {
+    "term_miss_margin_pp": 2.0,
+    "wer_margin_pp": 0.5
+  },
+  "notes": "",
+  "order": "1/2/4 x 5 then simultaneous Live and files then idle and reload",
+  "outputs": {
+    "fingerprint": "fingerprint.json",
+    "results": "results.jsonl",
+    "summary": "summary.json"
+  },
+  "realtime_factor": 1,
+  "reps": 5,
+  "run_id": "20261214-api",
+  "run_kind": [
+    "cold_uncontrolled",
+    "warm_page_cache_uncontrolled"
+  ],
+  "seed": 20261210,
+  "systems": [
+    "crispasr-server"
+  ],
+  "variables": {
+    "concurrency": 2,
+    "dtype": "GGUF Q4_K",
+    "engine": "crispasr-server",
+    "language": "es",
+    "model": "nano",
+    "profile": "benchmark",
+    "quant": "q4_k",
+    "threads": 4,
+    "transcript_mode": "verbatim"
+  },
+  "warmup": "3 bursts of 2",
+  "workers": 2
+}

@@ -1,0 +1,20 @@
+{
+  "audio_sha256": "5048e5b35be989b4ab28c9e0f13f95406cba277ca3500f94bf73dc8d283aaedb",
+  "connections": [
+    "pooled",
+    "close"
+  ],
+  "created_at": "2026-12-13T22:35:38.635466+00:00",
+  "duration_s": 5,
+  "experiment_id": "resident-memory",
+  "fixture": "M7 TTS",
+  "host_id": "current-7730u",
+  "hypothesis": "Resident memory at rest stabilizes across repeated requests",
+  "idle_s": 2,
+  "min_available_mib": 1024,
+  "page_cache_controlled": false,
+  "requests_per_window": 10,
+  "warmups_per_process": 3,
+  "windows": 5,
+  "workers": 1
+}
