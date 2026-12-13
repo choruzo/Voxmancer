@@ -7,7 +7,7 @@ no se autorizan. Las dos excepciones del soak están aceptadas
 ([`docs/m7_closure.md`](m7_closure.md)).
 
 **Rama:** `feat/m7-distribution`  
-**Commit de origen de los artefactos:** `9f41cae1a0ae499ffc4888d69dff407dce5d96e5`
+**Commit de origen de los artefactos:** `18c02087dd09bb62c651c5a3cab7fa764b08e8fe`
 **Versión:** `0.1.0-alpha` (PEP 440 `0.1.0a0`)  
 **Inventario y hashes:** [docs/releases/artifacts.md](releases/artifacts.md)  
 **Notas de release:** [docs/releases/0.1.0-alpha.md](releases/0.1.0-alpha.md)  
@@ -38,12 +38,12 @@ HEAD final.
 | Campo | Valor |
 |---|---|
 | Rama | `feat/m7-distribution` |
-| Commit de artefactos | `9f41cae1a0ae499ffc4888d69dff407dce5d96e5` |
-| Wheel | `4d255e376fb74053f1b11b5ea9665ca5c064384b2e42f153d941d4aa41ee0d36` (319 581 B) |
-| Sdist | `d5fbade304f8db06650675c33c1e88073c63fd28ca5df6602d04fb25d47583b0` (2 267 956 B) |
-| Imagen local | `sha256:5556d249cdf0c9d6b1c025a47b4fb021ca4d6d2f934bd0b4f38c0a70c8912e7b` (676 910 552 B) |
-| Revisión de imagen | `9f41cae` |
-| `SOURCE_DATE_EPOCH` | `1797191257` |
+| Commit de artefactos | `18c02087dd09bb62c651c5a3cab7fa764b08e8fe` |
+| Wheel | `7fec0aedd5147b1f29d3b14a83b723b99e9250db420b965c5d8af9ff72cc9402` (319 581 B) |
+| Sdist | `c042425e111d39e78d07a83c31fb14d340323ea4e70b8c224086be32f5ddc144` (2 270 606 B) |
+| Imagen local | `sha256:1e12dcffc0bc1494ac32d81664a196fedd616209e8a674603f00e65851a98760` (676 910 552 B) |
+| Revisión de imagen | `18c0208` |
+| `SOURCE_DATE_EPOCH` | `1797194814` |
 | Python build/runtime | 3.11.15 / 3.12.16 (imagen) |
 | Node/npm | 22.23.2 / 10.9.8 (solo build) |
 | CrispASR | 0.8.57, SHA-256 `4d29d4c2…d05f3b` |
@@ -140,7 +140,7 @@ candidata.
   migraciones dentro del wheel; sin rutas personales del desarrollador, tests, `.opencode`,
   `AGENTS.md` ni artefactos de desarrollo.
 - `tools/repro_build.py`: dos árboles limpios y wheel desde sdist offline
-  producen **los mismos bytes** (`4d255e37…`, `d5fbade3…`).
+  producen **los mismos bytes** (`7fec0aed…`, `c042425e…`).
 - `tools/verify_wheel.py --python 3.12 --python 3.11`: procedencia, rechazo de
   esquema no migrado/desconocido, arranque de producción, auth 401/200, SPA y
   assets; extras `silero` y `diarization` instalados e importados.
@@ -162,7 +162,7 @@ candidata.
 | Modelos/engine dentro de la imagen | `/models` y `/opt/crispasr` vacíos; no hay socket Docker |
 | `db current` | `c4d8f1a2b3e5 (head)` |
 
-Evidencia: `<validation-dir>/results/m7-release-candidate-9f41cae/`.
+Evidencia: `<validation-dir>/results/m7-release-final/`.
 
 ### 6.4. Seguridad
 
@@ -263,8 +263,8 @@ presentar la imagen local como si tuviera un digest de registro.
 | Protocolo y preflight | `docs/m7_soak_protocol.md`, `<validation-dir>/results/m7-soak/preflight-*/` |
 | CI | `docs/m7_ci.md`, run `49155778163` (commit `7ff1b69`) |
 | Empaquetado | `docs/m7_packaging.md`, `docs/releases/artifacts.md`, `m79-*.log` |
-| Docker | `docs/m7_docker.md`, `<validation-dir>/results/m7-release-candidate-9f41cae/` |
-| Seguridad | `docs/m7_security.md`, `deploy/sbom/`, `<validation-dir>/results/m7-release-candidate-9f41cae/trivy-*.json` |
+| Docker | `docs/m7_docker.md`, `<validation-dir>/results/m7-release-final/` |
+| Seguridad | `docs/m7_security.md`, `deploy/sbom/`, `<validation-dir>/results/m7-release-final/trivy-*.json` |
 | Recovery | `docs/m7_recovery.md`, `src/voxmancer/backup.py` |
 | Instalación | `docs/m7_install.md`, `docs/quickstart.md` |
 | Estado | `docs/project_status.md` |

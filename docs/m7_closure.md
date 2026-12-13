@@ -35,20 +35,20 @@ RSS de API desde el arranque (+21,54 %) y crecimiento SQLite por trabajo
 
 ## 3. Identidad de la release
 
-Los artefactos candidatos revisados hasta ahora procedían de `9f41cae`, mientras
-que el HEAD documental revisado es `c9158a3`. Esa diferencia se documenta y no
+Los artefactos revisados en la puerta inicial procedían de `9f41cae`. Para la
+publicación se reconstruyeron desde `18c0208`, el HEAD de la rama que incluye el
+cierre documental y las excepciones aceptadas. Esa diferencia se documenta y no
 se oculta.
 
-Para la publicación se reconstruirán los artefactos desde la revisión de código
-que se integre en `main` (o desde el HEAD de la rama que se fusiona), se
-recalcularán los hashes, se actualizará el inventario, se regenerarán los SBOM y
-se repetirán las comprobaciones de empaquetado e instalación. No se atribuirán
-hashes antiguos a artefactos reconstruidos.
+La reconstrucción recalculó los hashes, actualizó el inventario, regeneró los
+SBOM y repitió las comprobaciones de empaquetado, instalación aislada, imagen,
+Live, backup/restauración y auditoría. No se atribuyen hashes antiguos a los
+artefactos nuevos.
 
-El tag `v0.1.0-alpha` apuntará al commit de merge en `main`. Si el commit de
-merge solo añade historia y el árbol de código es idéntico al revisado, se
-dejará constancia de la comparación `git diff` entre el commit de artefactos y
-el commit del tag.
+El tag `v0.1.0-alpha` apuntará al commit de merge en `main`. Se comparará el
+árbol de código del commit de artefactos (`18c0208`) con el del merge para
+dejar constancia de que la release publicada contiene el mismo código; los
+cambios posteriores serán solo de documentación y metadatos de release.
 
 El soak de 8 h sigue atribuido a `6914e59` y a la imagen
 `sha256:5ac74080…6433`; no se atribuye al HEAD final ni a la revisión integrada.

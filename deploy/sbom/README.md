@@ -7,7 +7,7 @@ snapshots, not a publishing pipeline.
 |---|---|---|---|
 | `python-runtime.cdx.json` | `uv export` with all extras (`silero`, `diarization`) | `cyclonedx-py` 9.x | 56 components; reproducible output (no timestamp) |
 | `web.cdx.json` | `web/package-lock.json` | `npm sbom --sbom-format cyclonedx` (npm 10.9.8) | 138 components |
-| `image-0.1.0-alpha.cdx.json` | candidate runtime image, local ID `sha256:5556d249…2e7b`, revision `9f41cae` | Trivy 0.77.0 | 332 components; Debian 13.8, Python 3.12.16, bundled SPA |
+| `image-0.1.0-alpha.cdx.json` | candidate runtime image, local ID `sha256:1e12dcff…a98760`, revision `18c0208` | Trivy 0.77.0 | 332 components; Debian 13.8, Python 3.12.16, bundled SPA |
 | `image-base.cdx.json` | historical M7.4 image (`m74-base`) | Trivy 0.58.1 | kept as history, not the candidate |
 | `image-prometheus.cdx.json` | `prom/prometheus:v3.9.1@sha256:1f0f50f0…a702` | Trivy 0.77.0 | optional observability profile |
 | `image-grafana.cdx.json` | `grafana/grafana:12.4.0@sha256:b0ae311a…de20` | Trivy 0.77.0 | optional observability profile |
@@ -15,8 +15,8 @@ snapshots, not a publishing pipeline.
 
 Candidate image snapshot:
 
-- Image ID `sha256:5556d249cdf0c9d6b1c025a47b4fb021ca4d6d2f934bd0b4f38c0a70c8912e7b`.
-- Size 676 910 552 B; revision label `9f41cae`.
+- Image ID `sha256:1e12dcffc0bc1494ac32d81664a196fedd616209e8a674603f00e65851a98760`.
+- Size 676 910 552 B; revision label `18c0208`.
 - Trivy vulnerability DB updated 2026-12-13; counts in
   [docs/m7_security.md](../../docs/m7_security.md).
 - No models or engine binary are inside the image; `/models` and `/opt/crispasr`
