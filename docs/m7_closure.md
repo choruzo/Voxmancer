@@ -36,7 +36,7 @@ RSS de API desde el arranque (+21,54 %) y crecimiento SQLite por trabajo
 ## 3. Identidad de la release
 
 Los artefactos revisados en la puerta inicial procedían de `9f41cae`. Para la
-publicación se reconstruyeron desde `390030f`, el HEAD de la rama que incluye el
+publicación se reconstruyeron desde `95026f2`, el HEAD de la rama que incluye el
 cierre documental y las excepciones aceptadas. Esa diferencia se documenta y no
 se oculta.
 
@@ -46,7 +46,7 @@ Live, backup/restauración y auditoría. No se atribuyen hashes antiguos a los
 artefactos nuevos.
 
 El tag `v0.1.0-alpha` apuntará al commit de merge en `main`. Se comparará el
-árbol de código del commit de artefactos (`390030f`) con el del merge para
+árbol de código del commit de artefactos (`95026f2`) con el del merge para
 dejar constancia de que la release publicada contiene el mismo código; los
 cambios posteriores serán solo de documentación y metadatos de release.
 
