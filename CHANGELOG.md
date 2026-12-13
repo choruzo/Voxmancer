@@ -3,11 +3,19 @@
 All notable changes to Voxmancer are recorded here. The project uses PEP 440
 versions; `0.1.0-alpha` is `0.1.0a0`. Dates are UTC.
 
+## [0.1.0-alpha.1] — 2026-12-13
+
+### Security
+
+- Remove libmbedcrypto16 and libxml2 from the Docker runtime by building a
+  local-only FFmpeg 7.1.6. Addresses CVE-2026-115490, CVE-2026-116375 and
+  CVE-2026-6653. Rebuild and recreate the service to apply the update.
+- Check all seven input formats, generate a CycloneDX inventory and fail
+  Docker CI on critical Trivy findings.
+
 ## [0.1.0-alpha] — 2026-12-13
 
-First release candidate. **Not published**: no PyPI upload, no container
-registry push, no Git tag and no GitHub release. The owner decides whether to
-publish.
+First GitHub prerelease.
 
 ### Added
 

@@ -1,7 +1,7 @@
 """Verify a built wheel in clean, isolated environments.
 
 Usage:
-    python tools/verify_wheel.py dist/voxmancer-0.1.0a0-py3-none-any.whl
+    python tools/verify_wheel.py dist/voxmancer-0.1.0a1-py3-none-any.whl
     python tools/verify_wheel.py --python 3.11 --python 3.12 <wheel>
     python tools/verify_wheel.py --skip-extras <wheel>
 
@@ -289,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
                 env=env,
             )
             version_output = run([str(cli), "--version"], cwd=work, env=env).stdout.strip()
-            if "0.1.0a0" not in version_output:
+            if "0.1.0a1" not in version_output:
                 raise SystemExit(f"unexpected version: {version_output!r}")
             print(version_output)
 

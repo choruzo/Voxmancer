@@ -15,6 +15,12 @@ D-09/D-10/D-13 y diarización de una hora siguen abiertas
 **M7:** autorizado el 2026-12-12; plan en `docs/m7_plan.md`; objetivo
 `0.1.0-alpha`, sin publicar
 
+**Corrección Docker posterior a M7 (2026-12-13, FR-02).** La candidata de prueba usó
+`voxmancer:0.1.0-alpha-media` (`d85296e7`). Se conserva la imagen anterior para
+comparación. [Seguridad](m7_security.md) y [mediciones](benchmarks/m7_media.md)
+actualizadas. Validación local completa, pendiente de ejecutar el workflow
+actualizado en GitHub y regenerar artefactos de distribución antes de publicar.
+
 ## 1. Resumen
 
 M0 y M1 están cerrados. El propietario aprobó Q-01 a Q-10 y autorizó M2 con las
@@ -482,3 +488,5 @@ Q-14/Q-15, M5-AC11 y M4-B documentadas.
 | 2026-12-12 | **M7-R15…R21:** rutas restauradas confinadas por componentes, TAR sin duplicados/no canónicos/tipos no permitidos, extracción con hash en el mismo descriptor, publicación atómica, documentación de reproducibilidad, hash del motor antes de ejecutarlo, auditoría de imágenes opcionales y procedencia completa del embedding. Se corrigió además una fila huérfana de `normalized_wav` al cancelar y los sidecars SQLite del backup. |
 | 2026-12-12 | **Reinicio del anfitrión y evidencias persistentes:** el reinicio programado vació `/tmp/opencode`; no se atribuye a OpenCode ni a otro proceso sin evidencias. Se creó `<validation-dir>` (0700, ficheros 0600) fuera del repositorio con motores, los cinco GGUF, segmentación, embedding, Silero, manifiestos, fixtures sintéticos, resultados y logs. CrispASR 0.8.57 se recuperó de la release fijada con el mismo SHA-256 (`4d29d4c2…5f3b`); el embedding de diarización recuperó el hash completo (`f1ee61be…a1498`), que coincide con el valor truncado de M6. Los nueve manifiestos pasan `--strict`. No se reconstruye la copia de recuperación perdida. |
 | 2026-12-12 | **M7.3:** instalación nativa aislada con `uv` + `release.lock` con hashes + wheel `--no-deps`; enlace `venv -> venv-0.1.0a0`; venv 77 MiB. Verificado `--version`, migración a `c4d8f1a2b3e5`, clave, transcripción real desde el paquete instalado (CrispASR 0.8.57 + Nano Q4_K), arranque con `EnvironmentFile`, `/health`/`/ready`, auth 401/200, SPA y SIGTERM sin residuos. Plantillas systemd de usuario y sistema verificadas con `systemd-analyze` (RC 0) y proxy nginx con TLS/WebSocket validado con `nginx -t`; sin `sudo`, sin instalar unidades. |
+| 2026-12-13 | Corrección Docker FR-02, ADR 0027. FFmpeg mínimo, Trivy 3→0 críticas y 71→47 altas, inventario CycloneDX y bloqueo de críticas en CI. Variante all sin críticas e imports correctos. Siete formatos con CrispASR, 198 mediciones intercaladas, menor p50 y p95 en los once casos. Smoke Docker con motor falso, actionlint, Ruff y mypy correctos. Pytest 3.11 con 628 aprobadas y 10 omitidas, 18 pruebas de audio aprobadas en 3.12. Sin publicación. |
+| 2026-12-13 | Emergencia v0.1.0-alpha.1 desde v0.1.0-alpha. Versión 0.1.0a1 y nueva etiqueta local de Compose. La exportación limpia detectó node_modules en el sdist y el directorio de muestras de BuildKit con modo 0700. Se excluye web/node_modules y CI prepara el directorio de tonos con modo 0755 para UID 10001. Ver docs/releases/0.1.0-alpha.1.md. |

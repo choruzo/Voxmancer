@@ -8,6 +8,7 @@ snapshots, not a publishing pipeline.
 | `python-runtime.cdx.json` | `uv export` with all extras (`silero`, `diarization`) | `cyclonedx-py` 9.x | 56 components; reproducible output (no timestamp) |
 | `web.cdx.json` | `web/package-lock.json` | `npm sbom --sbom-format cyclonedx` (npm 10.9.8) | 138 components |
 | `image-0.1.0-alpha.cdx.json` | candidate runtime image, local ID `sha256:22c734c1…c7630`, revision `95026f2` | Trivy 0.77.0 | 332 components; Debian 13.8, Python 3.12.16, bundled SPA |
+| `image-m7-minimal.cdx.json` | local post-audit image `d85296e7` | Trivy 0.77.0 + `tools/docker_sbom.py` | 128 components including source-built FFmpeg 7.1.6 |
 | `image-base.cdx.json` | historical M7.4 image (`m74-base`) | Trivy 0.58.1 | kept as history, not the candidate |
 | `image-prometheus.cdx.json` | `prom/prometheus:v3.9.1@sha256:1f0f50f0…a702` | Trivy 0.77.0 | optional observability profile |
 | `image-grafana.cdx.json` | `grafana/grafana:12.4.0@sha256:b0ae311a…de20` | Trivy 0.77.0 | optional observability profile |

@@ -74,6 +74,10 @@ SHA-256 belong to the model manifest (see `docs/m7_plan.md`, section 7).
 
 ## System tools
 
-`ffmpeg`/`ffprobe` and the CrispASR binary are system/external tools. Voxmancer
-does not redistribute them; the operator is responsible for their licence and
-installation. Review the ffmpeg build's codec licences before redistribution.
+CrispASR remains operator-supplied. Native installations use system FFmpeg.
+The Docker runtime includes FFmpeg and ffprobe 7.1.6 built from
+[unmodified source](https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz)
+under LGPL-2.1-or-later, with shared libraries. See `deploy/docker/Dockerfile`
+for the source checksum and build commands. The license and configuration
+are in `/usr/local/share/doc/ffmpeg/` in the image. Provide corresponding
+source with any redistribution and review applicable codec licensing.
