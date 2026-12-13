@@ -142,6 +142,8 @@ candidata.
 - `tools/verify_wheel.py --python 3.12 --python 3.11`: procedencia, rechazo de
   esquema no migrado/desconocido, arranque de producción, auth 401/200, SPA y
   assets; extras `silero` y `diarization` instalados e importados.
+- `tools/verify_manifests.py --root <validation-dir> --strict`: 9/9 verificados,
+  0 sin verificar, 0 ausentes, 0 con hash distinto.
 
 ### 6.3. Imagen y runtime
 
@@ -257,7 +259,7 @@ presentar la imagen local como si tuviera un digest de registro.
 |---|---|
 | Soak | `docs/benchmarks/m7_soak.md`, `m7_soak_evidence.md`, `<validation-dir>/results/m7-soak/soak-20261213T104720Z/` |
 | Protocolo y preflight | `docs/m7_soak_protocol.md`, `<validation-dir>/results/m7-soak/preflight-*/` |
-| CI | `docs/m7_ci.md`, run `49152035462` |
+| CI | `docs/m7_ci.md`, run `49155778163` (commit `7ff1b69`) |
 | Empaquetado | `docs/m7_packaging.md`, `docs/releases/artifacts.md`, `m79-*.log` |
 | Docker | `docs/m7_docker.md`, `<validation-dir>/results/m7-release-candidate-9f41cae/` |
 | Seguridad | `docs/m7_security.md`, `deploy/sbom/`, `<validation-dir>/results/m7-release-candidate-9f41cae/trivy-*.json` |
