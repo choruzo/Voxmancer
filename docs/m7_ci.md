@@ -72,6 +72,15 @@ El job `docker` construye la imagen base desde el `Dockerfile` y comprueba:
 - `docker stop -t 45` termina con código 0;
 - `backup create` y `backup verify` funcionan dentro de la imagen.
 
+El destino independiente `fixtures` genera siete entradas FR-02 y el job verifica
+la normalización a WAV mono de 16 kHz, la ausencia de protocolos de red de
+FFmpeg y el rechazo de un fichero corrupto. Trivy 0.77.0, fijado por digest,
+analiza una exportación local sin acceso al socket Docker. Descarga su base de
+avisos y bloquea el job ante cualquier hallazgo crítico, incluso sin parche.
+Se conservan el JSON y el SBOM CycloneDX durante siete días. La imagen, los
+modelos y los audios quedan fuera de esos artefactos. Ver
+[ADR 0027](adr/0027-docker-local-media.md) para la cobertura de FFmpeg.
+
 El motor fake se declara de forma explícita con `VOXMANCER_ENGINE=fake`,
 `VOXMANCER_ALLOW_FAKE_ENGINE=true` y `VOXMANCER_TEST_MODE=true`. Este job **no**
 valida calidad ASR ni usa modelos; esa validación es la del workflow manual con

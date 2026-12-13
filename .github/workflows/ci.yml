@@ -175,6 +175,40 @@ jobs:
             --build-arg SOURCE_REVISION="$(git rev-parse --short HEAD)" \
             -f deploy/docker/Dockerfile \
             -t voxmancer:ci .
+      - name: Verify local media support (FR-02)
+        run: |
+          mkdir -m 755 "$RUNNER_TEMP/fixtures"
+          docker build --target fixtures --output "type=local,dest=$RUNNER_TEMP/fixtures" \
+            -f deploy/docker/Dockerfile .
+          docker run --rm --network none --read-only --tmpfs /tmp \
+            -v "$RUNNER_TEMP/fixtures:/fixtures:ro" \
+            -v "$PWD/tools/verify_docker_media.py:/verify.py:ro" \
+            --entrypoint python voxmancer:ci /verify.py
+      - name: Scan image and generate CycloneDX inventory
+        env:
+          TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/scan"
+          docker image save voxmancer:ci -o "$RUNNER_TEMP/scan/image.tar"
+          cd "$RUNNER_TEMP/scan"
+          docker run --rm -v "$PWD/image.tar:/image.tar:ro" "$TRIVY" image \
+            --input /image.tar --scanners vuln --list-all-pkgs --format json > trivy.json
+          convert_report() {
+            docker run --rm --network none -v "$PWD/trivy.json:/report.json:ro" \
+              "$TRIVY" convert "$@" /report.json
+          }
+          convert_report --format cyclonedx | (cd "$GITHUB_WORKSPACE" && python3 tools/docker_sbom.py) > image.cdx.json
+          convert_report --severity CRITICAL --exit-code 1
+      - name: Retain scan and SBOM
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker-security
+          path: |
+            ${{ runner.temp }}/scan/trivy.json
+            ${{ runner.temp }}/scan/image.cdx.json
+          retention-days: 7
       - name: Non-root and image content
         run: |
           test "$(docker run --rm --entrypoint id voxmancer:ci -u)" = "10001"

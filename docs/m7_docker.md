@@ -14,7 +14,11 @@ hashes de motor/modelo.
 2. **builder**: Python 3.12 instala `deploy/requirements/release.lock`
    (`uv pip install --require-hashes`), construye el wheel con la SPA,
    `alembic.ini` y `migrations`, e instala **solo** el extra pedido.
-3. **runtime**: Python 3.12, `ffmpeg`/`ffprobe`, `tini` y el venv. Sin
+3. **media** compila FFmpeg 7.1.6 desde la fuente oficial fijada por SHA-256.
+   Solo habilita los protocolos locales `file` y `pipe`. La salida es WAV PCM
+   de 16 bits. Los destinos de prueba `encoder` y `fixtures` quedan fuera de
+   la imagen final. Ver [ADR 0027](adr/0027-docker-local-media.md).
+4. **runtime**: Python 3.12, `ffmpeg`/`ffprobe`, `tini` y el venv. Sin
    compiladores, sin Node y sin herramientas de build.
 
 Bases fijadas por digest (M7.4 movió el runtime a Debian 13 tras la auditoría de
@@ -26,7 +30,14 @@ vulnerabilidades):
 | `node:22-bookworm-slim` | `sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070` |
 | `ghcr.io/astral-sh/uv:0.13.14` | `sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8` |
 
-Variantes (`--build-arg VOXMANCER_EXTRAS=…` o `VOXMANCER_EXTRAS` en Compose):
+La base corregida local `voxmancer:m7-minimal` ocupa 234 535 010 B (224 MiB).
+Compose usa por defecto `voxmancer:0.1.0-alpha.1` (versión 0.1.0a1)
+para evitar reutilizar la etiqueta anterior. Un `VOXMANCER_IMAGE` explícito
+sigue teniendo prioridad.
+Un simple reinicio de una imagen anterior conserva los paquetes anteriores.
+Para reconstruir desde el código actual, usar `docker compose build voxmancer`.
+
+Mediciones históricas previas a ADR 0027 por variante (`--build-arg VOXMANCER_EXTRAS=…` o `VOXMANCER_EXTRAS` en Compose):
 
 | Variante | Extras | Tamaño medido |
 |---|---|---|
@@ -40,7 +51,7 @@ Python. Los cuatro manifiestos instalan dependencias con hashes
 (`release-silero.lock`, `release-diarization.lock`) y se validaron con imports y
 backend real (ver §8).
 
-Versiones dentro de la imagen base: Python 3.12.16, `voxmancer 0.1.0a0`,
+Versiones de la base histórica: Python 3.12.16, `voxmancer 0.1.0a0`,
 ffmpeg 7.1.6-0+deb13u1 (Debian 13.8). Build: uv 0.13.14, hatchling 1.33.0,
 Node v22.23.2.
 

@@ -4,6 +4,29 @@
 fecha con herramientas aisladas; **no es una garantía de ausencia de
 vulnerabilidades** ni de seguridad futura. No se publica nada.
 
+## Corrección posterior a la auditoría de M7 (2026-12-13)
+
+La imagen local `voxmancer:m7-minimal` incorpora [ADR 0027](adr/0027-docker-local-media.md).
+La tabla de §4.1 corresponde a la imagen anterior. Se analizaron ambas con
+Trivy 0.77.0 y la misma base del 13 de diciembre a las 13:00 UTC, sin exclusiones.
+
+| Imagen | Críticas | Altas | Medias | Bajas | Desconocidas | Hallazgos | IDs distintos |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `22c734c1` | 3 | 71 | 345 | 223 | 47 | 689 | 326 |
+| `d85296e7` | 0 | 47 | 64 | 69 | 16 | 196 | 97 |
+
+Se retiraron libmbedcrypto16 (CVE-2026-115490 y CVE-2026-116375), librist4 y
+libxml2 (CVE-2026-6653). Se verificaron el inventario Debian, las dependencias
+dinámicas de ambos ejecutables y el resultado del control de críticas
+(código 1 para la anterior y 0 para la nueva). Quedan 47 hallazgos altos.
+El alcance es la imagen base. Los perfiles opcionales de §10 siguen separados.
+
+El [inventario actualizado](../deploy/sbom/image-m7-minimal.cdx.json) incorpora
+FFmpeg explícitamente. Trivy analiza los paquetes detectados de Debian y Python.
+La compilación propia de FFmpeg requiere seguimiento separado de
+[avisos de seguridad](https://ffmpeg.org/security.html).
+La [comparación de tiempos](benchmarks/m7_media.md) documenta límites y reproducción.
+
 ## 1. Alcance y método
 
 Se auditaron:

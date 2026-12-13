@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "voxmancer"
-version = "0.1.0a0"
+version = "0.1.0a1"
 description = "Self-hosted, privacy-first speech-to-text engine"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -42,6 +42,7 @@ exclude = [
   ".opencode",
   "AGENTS.md",
   "benchmarks",
+  "web/node_modules",
 ]
 
 [tool.hatch.build.targets.wheel]

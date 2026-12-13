@@ -6,9 +6,9 @@ Self-hosted, privacy-first speech-to-text engine. Voxmancer runs open-weight ASR
 models entirely on your own hardware: no cloud API, no telemetry, no audio leaving
 the machine.
 
-> **Status: M1–M6 closed; M7.0–M7.9 complete on `feat/m7-distribution` as a
-> release candidate (`0.1.0-alpha`), awaiting the owner's publication decision.
-> Nothing is published to PyPI/GHCR; no tag or release exists.**
+> **Security update [0.1.0-alpha.1](docs/releases/0.1.0-alpha.1.md)**
+> Docker users should rebuild and recreate the service from this version.
+> No PyPI or GHCR upload.
 > The CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF Q8_0/Q4_K)
 > through CrispASR on CPU, with word-level timestamps, a persistent scheduler,
 > API keys, retention and exports. The React web interface (M3) is closed; M4-A
@@ -57,12 +57,12 @@ docker compose up -d voxmancer
 **Native wheel (reproducible install):**
 
 ```bash
-uv venv --python 3.12 ~/.local/share/voxmancer/venv-0.1.0a0
-uv pip install --python ~/.local/share/voxmancer/venv-0.1.0a0/bin/python \
+uv venv --python 3.12 ~/.local/share/voxmancer/venv-0.1.0a1
+uv pip install --python ~/.local/share/voxmancer/venv-0.1.0a1/bin/python \
   --require-hashes -r deploy/requirements/release.lock
-uv pip install --python ~/.local/share/voxmancer/venv-0.1.0a0/bin/python \
-  --no-deps dist/voxmancer-0.1.0a0-py3-none-any.whl
-~/.local/share/voxmancer/venv-0.1.0a0/bin/voxmancer --version
+uv pip install --python ~/.local/share/voxmancer/venv-0.1.0a1/bin/python \
+  --no-deps dist/voxmancer-0.1.0a1-py3-none-any.whl
+~/.local/share/voxmancer/venv-0.1.0a1/bin/voxmancer --version
 ```
 
 The engine and weights are **not** bundled. Obtain CrispASR 0.8.57 and the

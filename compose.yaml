@@ -19,7 +19,7 @@ services:
         SOURCE_REVISION: ${VOXMANCER_BUILD_REVISION:-local}
         # base (default), silero, diarization or all.
         VOXMANCER_EXTRAS: ${VOXMANCER_EXTRAS:-base}
-    image: ${VOXMANCER_IMAGE:-voxmancer:0.1.0-alpha}
+    image: ${VOXMANCER_IMAGE:-voxmancer:0.1.0-alpha.1}
     restart: unless-stopped
     env_file: *voxmancer-env-file
     # These invariants belong to the container, not to the operator: the data

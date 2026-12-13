@@ -57,17 +57,51 @@ RUN uv build --wheel --out-dir /dist \
       *) echo "voxmancer: VOXMANCER_EXTRAS must be base, silero, diarization or all" >&2; exit 2 ;; \
     esac
 
+# Test-only encoder. BuildKit skips this stage for the runtime image.
+FROM ${PYTHON_IMAGE} AS encoder
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg
+RUN mkdir /fixtures && cd /fixtures \
+ && ffmpeg -v error -f lavfi -i sine=sample_rate=44100:duration=2 -ac 2 tone.wav \
+ && for ext in mp3 flac ogg m4a; do ffmpeg -v error -i tone.wav tone.$ext || exit 1; done \
+ && ffmpeg -v error -f lavfi -i color=size=32x32:duration=2 -i tone.wav -c:v libx264 -c:a aac tone.mp4 \
+ && ffmpeg -v error -f lavfi -i color=size=32x32:duration=2 -i tone.wav -c:v libvpx -c:a libopus tone.webm
+
+FROM scratch AS fixtures
+COPY --from=encoder /fixtures/ /
+
+# Build only local audio processing tools. Keep LGPL libraries replaceable.
+FROM ${PYTHON_IMAGE} AS media
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential nasm xz-utils
+ADD --checksum=sha256:d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz /tmp/ffmpeg.tar.xz
+WORKDIR /build/media
+RUN tar -xJf /tmp/ffmpeg.tar.xz --strip-components=1 \
+ && ./configure --prefix=/usr/local --disable-autodetect --disable-network \
+      --disable-static --enable-shared --disable-doc --disable-debug \
+      --disable-ffplay --disable-swscale --disable-avdevice --disable-postproc --disable-everything \
+      --enable-protocol=file,pipe --enable-muxer=wav --enable-encoder=pcm_s16le \
+      --enable-demuxer=wav,mp3,flac,ogg,mov,matroska,aac,aiff,ac3,eac3 \
+      --enable-parser=aac,aac_latm,ac3,flac,mpegaudio,opus,vorbis \
+      --enable-decoder='pcm_*,adpcm_*,aac,aac_latm,ac3,eac3,alac,flac,mp1,mp2,mp3,mp3float,opus,vorbis' \
+      --enable-filter=aresample,aformat,anull \
+ && make -j"$(nproc)" \
+ && make DESTDIR=/out install \
+ && rm -rf /out/usr/local/include /out/usr/local/share /out/usr/local/lib/pkgconfig \
+ && install -Dm644 COPYING.LGPLv2.1 /out/usr/local/share/doc/ffmpeg/COPYING.LGPLv2.1 \
+ && cp ffbuild/config.sh /out/usr/local/share/doc/ffmpeg/
+
 # 3. Runtime: Python + ffmpeg, no compilers, no Node, non-root, tini as PID 1.
 FROM ${PYTHON_IMAGE} AS runtime
 ARG SOURCE_REVISION=unknown
 LABEL org.opencontainers.image.title="Voxmancer" \
       org.opencontainers.image.description="Self-hosted, privacy-first speech-to-text engine" \
-      org.opencontainers.image.version="0.1.0a0" \
+      org.opencontainers.image.version="0.1.0a1" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.revision="${SOURCE_REVISION}"
 
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg tini \
+COPY --from=media /out/usr/local/ /usr/local/
+RUN ldconfig \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends tini \
  && apt-get -y upgrade \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --gid 10001 voxmancer \
