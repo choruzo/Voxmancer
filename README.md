@@ -6,21 +6,22 @@ Self-hosted, privacy-first speech-to-text engine. Voxmancer runs open-weight ASR
 models entirely on your own hardware: no cloud API, no telemetry, no audio leaving
 the machine.
 
-> **Status: M1–M3 closed, M4-A approved and integrated, M5 closed with the
-> documented M5-AC11 exception, M6 closed in engineering with M6-AC13
-> partial.** The CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF
-> Q8_0/Q4_K) through CrispASR on CPU, with word-level timestamps, a persistent
-> scheduler, API keys, retention and exports. The React web interface (M3) is
-> closed; M4-A added the benchmark matrix, corrected per-run memory measurement,
-> the technical Spanish corpus and the residual dashboard fixes. M5 adds
+> **Status: M1–M6 closed; M7.0–M7.7 complete on `feat/m7-distribution`;
+> M7.8 user documentation and M7.9 release-candidate preparation in progress.**
+> The CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF Q8_0/Q4_K)
+> through CrispASR on CPU, with word-level timestamps, a persistent scheduler,
+> API keys, retention and exports. The React web interface (M3) is closed; M4-A
+> added the benchmark matrix, corrected per-run memory measurement, the
+> technical Spanish corpus and the residual dashboard fixes. M5 adds
 > incremental segmented live transcription over WebSocket (not native
 > streaming). M6 adds optional local diarization, an optional LLM analysis
 > pipeline, batches with priority, explicit live-session persistence, FTS5
 > history search and declarative export templates; M6.7/M6.8 add bounded
 > admission, atomic artifacts, retention guarantees, transport privacy,
-> effective subprocess cancellation and real-engine validation. **Diarization
-> and generated minutes are experimental and not fully validated** (D-09/D-10);
-> M4-B (GPU) is blocked by hardware. See
+> effective subprocess cancellation and real-engine validation. M7 adds
+> packaging, Docker/Compose, native install, security/SBOM, backup/restore, CI
+> and an eight-hour soak. **Diarization and generated minutes are experimental
+> and not fully validated** (D-09/D-10); M4-B (GPU) is blocked by hardware. See
 > [`docs/m1_closure.md`](docs/m1_closure.md),
 > [`docs/m2_review.md`](docs/m2_review.md),
 > [`docs/m3_review.md`](docs/m3_review.md),
@@ -28,8 +29,67 @@ the machine.
 > [`docs/m5_review.md`](docs/m5_review.md),
 > [`docs/m6_closure.md`](docs/m6_closure.md),
 > [`docs/m6_plan.md`](docs/m6_plan.md),
-> [`docs/m6_review.md`](docs/m6_review.md) and
+> [`docs/m6_review.md`](docs/m6_review.md),
+> [`docs/m7_plan.md`](docs/m7_plan.md) and
 > [`docs/project_status.md`](docs/project_status.md).
+
+## Quickstart
+
+The complete, self-contained guide is [`docs/quickstart.md`](docs/quickstart.md).
+It covers Docker and native installs, CrispASR/model verification, configuration,
+migrations, keys, first transcription, Live, diarization, LiteLLM, minutes, the
+OpenAI-compatible API, Prometheus/Grafana, backup/restore, upgrades and
+troubleshooting.
+
+**Docker (recommended for a first run):**
+
+```bash
+cp deploy/docker/voxmancer.env.example deploy/docker/voxmancer.env
+# Put CrispASR and the GGUF under the paths in .env; the image never contains them.
+docker compose build voxmancer
+docker compose run --rm voxmancer db upgrade
+docker compose run --rm voxmancer keys create --name admin --scopes read,write,admin
+docker compose up -d voxmancer
+# UI and API: http://127.0.0.1:8080
+```
+
+**Native wheel (reproducible install):**
+
+```bash
+uv venv --python 3.12 ~/.local/share/voxmancer/venv-0.1.0a0
+uv pip install --python ~/.local/share/voxmancer/venv-0.1.0a0/bin/python \
+  --require-hashes -r deploy/requirements/release.lock
+uv pip install --python ~/.local/share/voxmancer/venv-0.1.0a0/bin/python \
+  --no-deps dist/voxmancer-0.1.0a0-py3-none-any.whl
+~/.local/share/voxmancer/venv-0.1.0a0/bin/voxmancer --version
+```
+
+The engine and weights are **not** bundled. Obtain CrispASR 0.8.57 and the
+Nano Q4_K GGUF, verify their SHA-256 against
+[`deploy/models/manifests/`](deploy/models/manifests/), then configure
+`VOXMANCER_CRISPASR_BIN`, `VOXMANCER_CRISPASR_MODEL` and the matching
+`*_SHA256` variables. Voxmancer refuses to run a binary whose hash does not
+match. See [`docs/quickstart.md`](docs/quickstart.md) §2–§3.
+
+**First transcription:**
+
+```bash
+voxmancer transcribe --audio ./sample.wav --language es --format json
+```
+
+**Screenshots (real UI, not mockups):**
+
+| Dashboard | New transcription |
+|---|---|
+| ![Dashboard](docs/screenshots/01-dashboard.png) | ![New transcription](docs/screenshots/02-new-transcription.png) |
+| **Transcript** | **Jobs** |
+| ![Transcript](docs/screenshots/03-transcript.png) | ![Jobs](docs/screenshots/04-jobs.png) |
+
+![Settings](docs/screenshots/05-settings.png)
+
+The UI keeps the API key in memory by default (optional `sessionStorage` for the
+tab) and loads no external resources. The screenshots are from the M3 UI and
+show the same SPA shipped in the M7 wheel and image.
 
 ## What it is meant to be
 
@@ -208,6 +268,11 @@ see [Q-01](docs/open_questions.md).
 | [docs/m7_install.md](docs/m7_install.md) | M7.3 native install, systemd templates, reverse proxy and validation |
 | [docs/m7_security.md](docs/m7_security.md) | M7.4 dependency/licence audit, SBOM, model provenance and residual risk |
 | [docs/m7_recovery.md](docs/m7_recovery.md) | M7.5 backup, restore, upgrade/rollback and process recovery |
+| [docs/quickstart.md](docs/quickstart.md) | End-to-end user quickstart: Docker/native install, engine/model verification, UI, Live, diarization, LiteLLM, API, observability, backup, upgrade and troubleshooting |
+| [docs/benchmarks/m7_soak.md](docs/benchmarks/m7_soak.md) | M7.7 eight-hour soak report, verdict, deviations and limits |
+| [docs/benchmarks/m7_soak_evidence.md](docs/benchmarks/m7_soak_evidence.md) | Criterion-to-evidence traceability for the soak, including the 300 s/900 s preflight deviation |
+| [docs/m7_review.md](docs/m7_review.md) | M7.9 release-candidate review, compatibility matrix, validation and residual risks |
+| [docs/releases/0.1.0-alpha.md](docs/releases/0.1.0-alpha.md) | `0.1.0-alpha` release notes and known limitations |
 | [docs/benchmarks/m6.md](docs/benchmarks/m6.md) | M6 evaluation harnesses, real DER/LLM results and limits |
 | [docs/adr/0020-diarization.md](docs/adr/0020-diarization.md) | Diarization as optional local post-process, labels not identities |
 | [docs/adr/0026-m6-7-hardening.md](docs/adr/0026-m6-7-hardening.md) | M6.7 admission, retention, transport and grounding policies |
