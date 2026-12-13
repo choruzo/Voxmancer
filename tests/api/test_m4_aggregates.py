@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -37,8 +38,17 @@ def _submit(client: TestClient) -> str:
 
 
 def _completed(client: TestClient) -> str:
+    before = _historical(client)["total_jobs"]
     job_id = _submit(client)
     wait_for_status(client, job_id, {"completed"})
+    # The terminal transition is committed before the historical aggregate;
+    # the aggregate is idempotent and reconciled later if it fails. Wait for
+    # the observable counter instead of assuming the same instant.
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        if _historical(client)["total_jobs"] > before:
+            break
+        time.sleep(0.02)
     return job_id
 
 
