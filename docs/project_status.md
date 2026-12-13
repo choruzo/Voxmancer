@@ -15,6 +15,20 @@ D-09/D-10/D-13 y diarización de una hora siguen abiertas
 **M7:** autorizado el 2026-12-12; plan en `docs/m7_plan.md`; objetivo
 `0.1.0-alpha`, sin publicar
 
+**Arranque por curl (2026-12-14, NFR-01 y NFR-15).** El lanzador Linux
+acepta entrada estándar y verifica el contenido de la revisión `00dd532`.
+El [archivo único](installers.md#instalación-por-url) generado en
+`dist/installers/install.sh` también funciona antes de publicar ese commit.
+Se verificó el lanzador del repositorio con un archivo local de la revisión
+fijada y el autónomo con `curl` por HTTP en loopback desde una carpeta vacía.
+El asistente abrió y cerró. Con `sh -s -- --cli`, dos hilos y Q4_K,
+Docker llegó a `/ready`, la clave permitió acceder a `/api/v1/jobs` y no
+quedaron temporales en la carpeta de ejecución. Las 29 pruebas de
+`tests/unit/test_install_script.py` y `tests/unit/test_installer.py`
+cubren también fallos de descarga, contenido alterado, truncamiento y
+propagación de argumentos. Pendiente comprobar la URL pública tras el push
+y la integración en `main`.
+
 **Instaladores Docker tras M7 (2026-12-14, NFR-01, NFR-06 y NFR-15).**
 En `feat/docker-installers`, pendiente de revisión y publicación. Paquetes
 locales para Linux y Windows con [asistente y CLI](installers.md). El

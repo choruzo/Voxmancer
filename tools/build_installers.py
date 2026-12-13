@@ -5,6 +5,7 @@ No model, engine, runtime, local configuration or application data is shipped.
 
 from __future__ import annotations
 
+import base64
 import gzip
 import hashlib
 import io
@@ -64,6 +65,36 @@ def inputs() -> dict[str, bytes]:
     return files
 
 
+def standalone(archive: Path, script: Path) -> None:
+    """Ship one pipeable file that needs neither GitHub nor a second download."""
+    data = archive.read_bytes()
+    payload = base64.encodebytes(data).decode("ascii")
+    digest = hashlib.sha256(data).hexdigest()
+    script.write_text(
+        f"""#!/bin/sh
+set -eu
+voxmancer_unpack() {{
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM HUP
+    base64 -d > "$work/package.tar.gz" <<'VOXMANCER_PAYLOAD'
+{payload}VOXMANCER_PAYLOAD
+    echo "{digest}  $work/package.tar.gz" | sha256sum -c --status - || {{
+        echo "La verificación SHA-256 del instalador ha fallado." >&2
+        exit 1
+    }}
+    tar -xzf "$work/package.tar.gz" -C "$work"
+    sh "$work/Voxmancer/install.sh" "$@"
+}}
+voxmancer_unpack "$@" </dev/null
+""",
+        encoding="utf-8",
+        newline="\n",
+    )
+    script.chmod(0o755)
+
+
 def build(output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
     files = inputs()
@@ -83,8 +114,10 @@ def build(output: Path) -> None:
                 member.mode = 0o755 if name.endswith(".sh") else 0o644
                 member.size = len(data)
                 tar.addfile(member, io.BytesIO(data))
+    script = output / "install.sh"
+    standalone(linux, script)
     with (output / "SHA256SUMS").open("w", encoding="ascii", newline="\n") as checksums:
-        for path in (linux, windows):
+        for path in (linux, windows, script):
             checksums.write(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n")
 
 

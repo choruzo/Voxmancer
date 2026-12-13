@@ -36,14 +36,23 @@ the machine.
 
 ## Quickstart
 
-**New Docker installation on Linux x86_64 or Windows x64.** With a local
-Docker engine running Linux containers and Compose 2.24+, extract the whole
-installer archive or use this checkout. Run [install.sh](install.sh) on
-Linux or double-click [install.cmd](install.cmd) on Windows. The local wizard
-checks your settings, downloads and verifies CrispASR and the selected Nano
-model after confirmation, builds the image and shows the initial key once.
-Use `--cli` to install directly. See the [installation guide](docs/installers.md)
-for requirements, recovery and the pending Windows validation.
+**Docker setup on Linux x86_64 or Windows x64.** Start a local Docker
+engine with Linux containers and Compose 2.24 or newer. From a checkout
+or the extracted package, run [install.sh](install.sh) on Linux or
+double-click [install.cmd](install.cmd) on Windows.
+
+Once the installer and its pinned source commit are published, Linux users
+can open the local setup wizard without cloning the repository.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/choruzo/Voxmancer/main/install.sh | sh
+```
+
+For terminal-only setup use `| sh -s -- --cli`. The wizard asks before
+downloading CrispASR and the selected Nano model. Both modes verify the
+downloads, build the image and show the initial key once. See the
+[installation guide](docs/installers.md) for the standalone script,
+requirements, recovery and pending Windows validation.
 
 The complete, self-contained guide is [`docs/quickstart.md`](docs/quickstart.md).
 It covers Docker and native installs, CrispASR/model verification, configuration,

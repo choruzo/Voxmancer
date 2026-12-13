@@ -159,6 +159,7 @@ jobs:
           uv run python tools/build_installers.py
           tar -xzf dist/installers/Voxmancer-Linux-x64.tar.gz -C "$RUNNER_TEMP"
           uv run python tools/verify_installer.py "$RUNNER_TEMP/Voxmancer"
+          curl -fsSL "file://$PWD/dist/installers/install.sh" | sh -s -- --help
       - name: Checksums
         run: |
           cd dist

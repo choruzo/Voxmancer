@@ -63,14 +63,43 @@ retención de 7 días. No se sube nada a PyPI.
 
 ### Instaladores posteriores a M7
 
-El trabajo de empaquetado genera los dos archivos y sus sumas en
-`dist/installers`. Extrae el de Linux y abre el asistente sin navegador.
+El trabajo de empaquetado genera el ZIP de Windows, el tar.gz de Linux y
+un `install.sh` autónomo con el tar.gz en base64, junto con `SHA256SUMS` en
+`dist/installers`. Extrae el paquete Linux, abre el asistente sin navegador
+y comprueba la ayuda del archivo único con `curl | sh`.
 `windows-installer` extrae el ZIP en una ruta con espacios y prueba el
 lanzador en Windows. Ambos comprueban el estado inicial y el cierre mediante
 `tools/verify_installer.py`. No inician Docker ni descargan modelos. El
 análisis estricto de JavaScript del asistente forma parte de `web`. La prueba
 con Playwright se puede repetir desde `web` con
 `npm run e2e -- e2e/installer.spec.ts`.
+
+### Actualizar la revisión usada por el lanzador Linux del repositorio
+
+El lanzador que se sirve desde GitHub usa una revisión inmutable que ya
+contiene el módulo `installer`. Al preparar otra versión, elige el commit del
+contenido antes de actualizar `revision` y `digest` en `install.sh`. Verifica
+que el commit sea accesible en GitHub antes de anunciar la URL. Para obtener
+el digest desde la raíz de la copia local, indica el commit en `ref`.
+
+```sh
+ref=00dd532d85c5897d1dad207ba29b97a78f6f1c89
+(
+  set -eu
+  temp=$(mktemp -d)
+  trap 'rm -rf -- "$temp"' EXIT
+  git archive "$ref" > "$temp/source.tar"
+  mkdir "$temp/source"
+  cd "$temp/source"
+  tar -xf "$temp/source.tar" --exclude=install.cmd
+  find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum
+)
+```
+
+La suma cubre el contenido ordenado y los nombres de los ficheros extraídos.
+Se excluye el lanzador de Windows, que puede tener finales de línea distintos.
+La recompresión del archivo por GitHub no afecta a la suma. El script autónomo
+generado por `tools/build_installers.py` siempre usa el paquete de la compilación.
 
 ## 4. Docker
 

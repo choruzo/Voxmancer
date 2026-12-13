@@ -18,12 +18,60 @@ completa en un equipo Windows sigue pendiente.
 - Conexión a Internet para las descargas iniciales. El asistente no instala
   Docker, no requiere permisos de administrador y no modifica los servicios
   del sistema. No hace falta instalar Git, Node ni Python para usar los paquetes.
-- Extrae el paquete completo en una carpeta nueva. Si recibes `SHA256SUMS`
+- Si utilizas un archivo comprimido, extráelo en una carpeta nueva. Si recibes `SHA256SUMS`
   con la distribución, compara el hash de tu archivo antes de abrirlo.
 
 ## Linux
 
-Desde la carpeta de descarga, con una distribución x86_64 con glibc:
+### Instalación por URL
+
+Elige una fuente de confianza. Al usar `curl | sh` ejecutas el código de la
+URL con los permisos de tu usuario. La verificación del contenido posterior
+no sustituye la comprobación del propio lanzador.
+
+Cuando el lanzador esté integrado en `main` y la revisión fijada esté
+disponible en GitHub, desde cualquier directorio de Linux x86_64 con glibc
+podrás abrir el asistente con un solo comando.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/choruzo/Voxmancer/main/install.sh | sh
+```
+
+Para instalar directamente en la terminal, pasa los argumentos después de
+`sh -s --`. Esta variante autoriza las descargas sin otra confirmación.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/choruzo/Voxmancer/main/install.sh | sh -s -- --cli --port 8080 --threads 4 --model q4_k
+```
+
+El lanzador obtiene de GitHub el código de una revisión fija, comprueba el
+SHA-256 del listado de archivos y ejecuta el asistente en un directorio
+temporal. Usa las utilidades GNU `tar`, `gzip`, `find`, `sort`, `xargs`,
+`sha256sum` y `mktemp`. No clona el repositorio ni importa código del
+directorio desde el que se lanza. La configuración y los datos permanecen
+en el equipo tras eliminar el directorio temporal.
+
+### Archivo único para distribuir o probar antes de publicar
+
+El proceso de empaquetado genera también `dist/installers/install.sh` con
+el paquete Linux integrado. Puedes servir ese archivo por HTTPS con la
+misma sintaxis de `curl`. Necesita `base64` para extraer el contenido y
+comprueba el SHA-256 del paquete antes de abrirlo. Esta variante evita
+la descarga del código desde GitHub. Las descargas de Python si falta,
+el motor, el modelo y las dependencias de Docker se mantienen.
+
+Para probar el archivo generado desde la raíz del proyecto:
+
+```sh
+curl -fsSL "file://$PWD/dist/installers/install.sh" | sh
+```
+
+Si prefieres revisar el script primero, descárgalo a un archivo, comprueba
+su suma con la del distribuidor, léelo y después ejecútalo con `sh install.sh`.
+
+### Instalación desde el paquete comprimido
+
+Desde la carpeta de descarga:
 
 ```sh
 sha256sum Voxmancer-Linux-x64.tar.gz

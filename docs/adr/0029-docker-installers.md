@@ -27,6 +27,16 @@ La clave se crea antes de arrancar la API, que exige autenticación. Se entrega
 una sola vez y queda fuera de los archivos de configuración. No se toca una
 carpeta de despliegue existente de otra sesión.
 
+### Arranque por URL en Linux
+
+El propietario pidió poder invocar `install.sh` mediante `curl`. Si se lee
+desde la entrada estándar, el lanzador del repositorio descarga por HTTPS
+un commit fijado y comprueba su contenido antes de importar el asistente.
+El paquete de distribución incluye además un lanzador autocontenido que
+verifica su archivo integrado. Ambos usan temporales privados y conservan
+los argumentos de la CLI. El archivo inicial debe proceder de una fuente de
+confianza. La comprobación de los componentes no autentica el propio script.
+
 ## Consecuencias y alternativas
 
 Se evitan dos implementaciones de la instalación, un servicio web permanente y
