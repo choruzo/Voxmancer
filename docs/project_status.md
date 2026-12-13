@@ -341,7 +341,9 @@ las 5 h 22 min al detener systemd el scope de la sesión del agente; su evidenci
 parcial queda marcada y no se usa para el veredicto. Después del soak se
 corrigió un nombre accesible del panel (solo frontend); la imagen final
 `sha256:0b70d058…0df4` (676 906 925 B, revisión `5f4470f`) se reconstruyó y se
-validó con transcripción real, health/ready, auth y backup.
+validó con transcripción real, health/ready, auth y backup. Gates finales:
+625 tests backend, 63 web y 10 Playwright (2 omitidos); ruff, formato y mypy
+limpios.
 
 **Límites de la primera release:** Linux x86_64, sin GPU validada, un único nodo
 y una única base SQLite; diarización y actas experimentales; D-09/D-10/D-13,
