@@ -64,6 +64,7 @@ async def live_websocket(websocket: WebSocket) -> None:
         return
 
     session: LiveSession | None = None
+    io_tasks: tuple[asyncio.Task[None], ...] = ()
     try:
         await websocket.accept()
         try:
@@ -92,16 +93,8 @@ async def live_websocket(websocket: WebSocket) -> None:
         receiver = asyncio.create_task(
             _receiver(websocket, session, settings), name="live-ws-receiver"
         )
-        done, pending = await asyncio.wait({sender, receiver}, return_when=asyncio.FIRST_COMPLETED)
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
-        for task in done:
-            task_error = task.exception()
-            if task_error is not None and not isinstance(
-                task_error, (WebSocketDisconnect, asyncio.CancelledError)
-            ):
-                log.warning("live websocket task failed: %s", type(task_error).__name__)
+        io_tasks = (sender, receiver)
+        await asyncio.wait(io_tasks, return_when=asyncio.FIRST_COMPLETED)
     except TimeoutError:
         await _send_fatal(websocket, "hello_timeout", "hello was not received in time")
         try:
@@ -120,32 +113,30 @@ async def live_websocket(websocket: WebSocket) -> None:
         except (RuntimeError, WebSocketDisconnect):
             pass
     finally:
-        try:
-            if session is not None:
-                await session.disconnect()
-                await manager.remove(session.session_id)
-            await manager.release_pending_connection()
-            try:
-                await websocket.close()
-            except (RuntimeError, WebSocketDisconnect):
-                pass
-        except asyncio.CancelledError:
-            # Starlette/TestClient may cancel the endpoint task right after a
-            # disconnect. Cleanup must survive that cancellation, so hand it
-            # to an independent task that also removes the registry entry.
-            task = asyncio.create_task(
-                _cleanup_connection(session, manager, websocket),
-                name="live-ws-cleanup",
-            )
-            task.add_done_callback(_log_cleanup_failure)
+        # The ASGI endpoint itself may be cancelled during a disconnect. One
+        # independent cleanup owns both I/O tasks and releases the slot once.
+        cleanup = asyncio.create_task(
+            _cleanup_connection(session, manager, websocket, io_tasks),
+            name="live-ws-cleanup",
+        )
+        cleanup.add_done_callback(_log_cleanup_failure)
+        await asyncio.shield(cleanup)
 
 
 async def _cleanup_connection(
     session: LiveSession | None,
     manager: LiveSessionManager,
     websocket: WebSocket,
+    io_tasks: tuple[asyncio.Task[None], ...],
 ) -> None:
     try:
+        for task in io_tasks:
+            task.cancel()
+        for error in await asyncio.gather(*io_tasks, return_exceptions=True):
+            if error is not None and not isinstance(
+                error, (WebSocketDisconnect, asyncio.CancelledError)
+            ):
+                log.warning("live websocket task failed: %s", type(error).__name__)
         if session is not None:
             await session.disconnect()
             await manager.remove(session.session_id)
