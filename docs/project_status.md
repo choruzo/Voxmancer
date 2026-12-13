@@ -339,8 +339,9 @@ veredicto `stable=False` de M4 se conserva como referencia legacy (sus umbrales
 de ventana completa no son los de M7.7). La primera ventana se interrumpió a
 las 5 h 22 min al detener systemd el scope de la sesión del agente; su evidencia
 parcial queda marcada y no se usa para el veredicto. Después del soak se
-corrigió un nombre accesible del panel (solo frontend) y la imagen final se
-reconstruye y valida de nuevo.
+corrigió un nombre accesible del panel (solo frontend); la imagen final
+`sha256:0b70d058…0df4` (676 906 925 B, revisión `5f4470f`) se reconstruyó y se
+validó con transcripción real, health/ready, auth y backup.
 
 **Límites de la primera release:** Linux x86_64, sin GPU validada, un único nodo
 y una única base SQLite; diarización y actas experimentales; D-09/D-10/D-13,
