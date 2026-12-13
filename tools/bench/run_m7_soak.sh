@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-VAL="${VOXMANCER_VALIDATION_DIR:-/home/ai/voxmancer-validation}"
+VAL="${VOXMANCER_VALIDATION_DIR:-$HOME/voxmancer-validation}"
 BIN="$VAL/engines/crispasr-linux-x86_64/crispasr"
 MODEL="$VAL/models/asr/cohere-transcribe-2-nano-q4_k.gguf"
 SEG="$VAL/models/diarization/segmentation.onnx"
