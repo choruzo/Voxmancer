@@ -231,6 +231,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/resident": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Resident Timeout */
+        put: operations["set_resident_timeout_api_v1_settings_resident_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system": {
         parameters: {
             query?: never;
@@ -524,6 +541,8 @@ export interface components {
             instructions?: string | null;
             /** Max Speakers */
             max_speakers?: number | null;
+            /** Num Speakers */
+            num_speakers?: number | null;
             /**
              * Priority
              * @default 0
@@ -546,6 +565,13 @@ export interface components {
             progress: number;
             /** Priority */
             priority: number;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /** Source Revision */
+            source_revision?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -927,6 +953,29 @@ export interface components {
             expires_at: string;
             /** Url */
             url: string;
+        };
+        /**
+         * ResidentPreference
+         * @description Null clears the override and restores the operator's configured value.
+         */
+        ResidentPreference: {
+            /** Idle Timeout S */
+            idle_timeout_s: number | null;
+        };
+        /** ResidentSettingsOut */
+        ResidentSettingsOut: {
+            /** Idle Timeout S */
+            idle_timeout_s: number;
+            /** Default Idle Timeout S */
+            default_idle_timeout_s: number;
+            /** Overridden */
+            overridden: boolean;
+            /** Loaded Workers */
+            loaded_workers: number;
+            /** Max Workers */
+            max_workers: number;
+            /** Editable */
+            editable: boolean;
         };
         /** ResultEdit */
         ResultEdit: {
@@ -1543,6 +1592,39 @@ export interface operations {
             };
         };
     };
+    set_resident_timeout_api_v1_settings_resident_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResidentPreference"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResidentSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     system_api_v1_system_get: {
         parameters: {
             query?: never;
@@ -1733,7 +1815,10 @@ export interface operations {
     };
     list_analysis_api_v1_jobs__job_id__analysis_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path: {
                 job_id: string;
