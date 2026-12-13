@@ -21,7 +21,7 @@ Checksums: [`SHA256SUMS`](SHA256SUMS) (same content in the local `dist/`).
 Build command:
 
 ```bash
-TMPDIR=/home/ai/voxmancer-validation/tmp \
+TMPDIR=<validation-dir>/tmp \
   uv run python tools/build_release.py
 ```
 

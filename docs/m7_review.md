@@ -134,7 +134,7 @@ candidata.
 ### 6.2. Empaquetado
 
 - `tools/build_release.py`: wheel y sdist correctos; SPA, `alembic.ini` y
-  migraciones dentro del wheel; sin rutas `/home/ai`, tests, `.opencode`,
+  migraciones dentro del wheel; sin rutas personales del desarrollador, tests, `.opencode`,
   `AGENTS.md` ni artefactos de desarrollo.
 - `tools/repro_build.py`: dos árboles limpios y wheel desde sdist offline
   producen **los mismos bytes** (`a6955ee1…`, `beb1bc8e…`).
