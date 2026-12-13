@@ -88,6 +88,11 @@ def test_admission_rejects_duplicate_and_saturated_queues(tmp_path, monkeypatch)
             f"/api/v1/jobs/{job_id}/analysis", json={"kind": "llm", "profile": "summary"}
         )
         assert first.status_code == 202, first.text
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            if client.get(f"/api/v1/analysis/{first.json()['id']}").json()["status"] == "running":
+                break
+            time.sleep(0.02)
         duplicate = client.post(
             f"/api/v1/jobs/{job_id}/analysis", json={"kind": "llm", "profile": "summary"}
         )
