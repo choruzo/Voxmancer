@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-13
-**Hito actual:** M7 — Distribución (autorizado; M7.0–M7.5 completados). M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
+**Hito actual:** M7 — Distribución (autorizado; M7.0–M7.9 completados; candidata pendiente de la decisión de publicación del propietario). M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22
@@ -318,15 +318,16 @@ hasta la puerta del propietario.
 | M7.5 Backup y recuperación | ✅ | backup/verify/restore, rollback M6→alpha→M6 con datos, slot retenido hasta que el worker sale, temporales de diarización y `systemd-run --user`; ver `docs/m7_recovery.md` |
 | M7.6 CI/CD | ✅ | workflows de validación, empaquetado y Docker con permisos mínimos y acciones fijadas por SHA; run `48995834486` y `49000130754` en verde; ver `docs/m7_ci.md` |
 | M7.7 Soak de 8 h | ✅ | 28 800,4 s, 6 716 completados, 1 121 cancelados y 0 fallidos; 24 Live, 32 LLM y 1 diarización real; integridad `ok`, sin residuos; backup/restauración y transcripción nueva; ver `docs/benchmarks/m7_soak.md` y `docs/benchmarks/m7_soak_evidence.md` |
-| M7.8 Documentación de usuario | pendiente |
-| M7.9 Puerta de release | pendiente |
+| M7.8 Documentación de usuario | ✅ | guía de inicio rápido autocontenida, README en inglés con capturas reales, Docker/nativo, CrispASR y modelos verificados, Live, diarización, LiteLLM/actas, API OpenAI, observabilidad, backup, actualización y resolución de problemas; experimentales marcadas; ver `docs/quickstart.md` |
+| M7.9 Puerta de release | ✅ (candidata) | CHANGELOG, release notes, inventario, `SHA256SUMS`, SBOM actualizados, matriz de compatibilidad, informe de validación, riesgos y límites; artefactos desde `579caf6`; sin publicar; ver `docs/m7_review.md` y `docs/releases/artifacts.md` |
 
 **Puerta de M7.4/M7.5 (2026-12-12):** 606 tests backend pasan, 10 omitidos; 63
 tests web; 10 Playwright pasan y 2 se omiten; ruff, formato, mypy, `uv lock
 --check`, Alembic `upgrade`/`check` e integridad SQLite en verde. Wheel y sdist
 reproducibles; verificación aislada en Python 3.11/3.12; imagen base 676 885 611
 B (revisión del commit de código de M7.5). Los hashes de los artefactos se
-congelan en M7.9. No se ejecutó M7.6, M7.7, M7.8, M7.9 ni M4-B.
+congelaron en M7.9. En esa fecha aún no se había ejecutado M7.6–M7.9 ni M4-B;
+el estado posterior está en las puertas siguientes.
 
 **Puerta de M7.7 (2026-12-13):** ventana continua de 28 800,4 s sobre el
 commit de código `6914e59` (el HEAD del run, `4c5d0da`, solo añadía
@@ -351,6 +352,23 @@ accesible del panel (solo frontend); la imagen final `sha256:0b70d058…0df4`
 (676 906 925 B, revisión `5f4470f`) se reconstruyó y se validó con transcripción
 real, health/ready, auth y backup. Gates finales: 625 tests backend, 63 web y
 10 Playwright (2 omitidos); ruff, formato y mypy limpios.
+
+**Puerta de M7.9 (2026-12-13):** candidata `0.1.0-alpha` (`0.1.0a0`)
+construida desde el commit `579caf6` y validada. Wheel
+`a6955ee1…36f7a5` (319 442 B) y sdist `beb1bc8e…ee82` (2 212 938 B)
+reproducibles desde dos árboles limpios y wheel desde sdist; instalación
+aislada en Python 3.11/3.12. Imagen local
+`sha256:97d69da2…d9d3` (676 910 148 B, revisión `579caf6`) con UID 10001,
+health/ready 200, auth 401/200, SPA, transcripción real, Live, backup y
+restauración. Gates: 625 tests backend (10 omitidos), 63 web, 10 Playwright (2
+omitidos), ruff/formato/mypy limpios. Auditoría final: `pip-audit` sin
+vulnerabilidades conocidas, `npm audit` 0, Trivy 3 críticas / 71 altas / 345
+medias / 223 bajas / 47 desconocidas, 0 secretos en `dist/`. SBOM Python 56,
+web 138 e imagen 332 componentes. `docs/m7_review.md` recoge el diff de
+congelación `6914e59..HEAD` (solo frontend a11y, pruebas, harness, docs y
+`.nvmrc`; sin cambios de backend) y las dos excepciones del soak que requieren
+aceptación explícita. No se abrió PR, no se fusionó, no se creó tag/release y
+no se publicó en PyPI/GHCR.
 
 **Límites de la primera release:** Linux x86_64, sin GPU validada, un único nodo
 y una única base SQLite; diarización y actas experimentales; D-09/D-10/D-13,
@@ -450,6 +468,7 @@ Q-14/Q-15, M5-AC11 y M4-B documentadas.
 | 2026-12-12 | **M7.4:** env file explícito para Docker, variantes base/silero/diarización/all (646–835 MiB), Grafana sin contraseña por defecto, token `metrics`, WebSocket con `Host`/`X-Forwarded-*` en el upgrade, manifiestos de CrispASR/Cohere/Silero/Sherpa y auditoría (pip-audit, npm audit, Trivy, SBOM CycloneDX). Base Debian 13/ffmpeg 7.1 tras reducir 19→3 críticas y 546→71 altas; residuales documentadas. |
 | 2026-12-12 | **M7.5:** `voxmancer backup create/verify/restore` (servicio detenido, SQLite por API, hashes, rutas reescritas, FTS5), rollback M6→alpha→M6 con historial y transcripción posterior, slot de análisis retenido si el worker excede la gracia, limpieza de `voxmancer-diar-*`, prueba de hijo que ignora SIGTERM y unidad de usuario transitoria (inicio, reinicio, SIGTERM, sin residuos). Sandbox de montaje no verificable sin privilegios. |
 | 2026-12-13 | **M7.7:** soak continuo de 8 h con Nano Q4_K real, Live, diarización, LLM simulado, cancelaciones, retención y concurrencia; 0 fallos, integridad correcta, sin residuos, backup/restauración y transcripción nueva. Ventana previa interrumpida documentada. |
+| 2026-12-13 | **M7.8/M7.9:** guía de inicio rápido, README con capturas reales, CHANGELOG, release notes, inventario de artefactos, `SHA256SUMS`, SBOM actualizados, matriz de compatibilidad y `docs/m7_review.md`; artefactos desde `579caf6`; imagen candidata validada con CrispASR real, Live y backup/restore; auditoría final sin vulnerabilidades Python/JS conocidas y CVEs de imagen documentadas. Sin publicar. |
 | 2026-12-12 | **M7.6:** GitHub Actions con `contents: read`, acciones por SHA, Python 3.11/3.12, ruff/formato/mypy/pytest, Alembic e integridad, vitest/typecheck/build, wheel/sdist con verificación de contenido e instalación externa, y smoke Docker con motor fake. Workflow real separado, manual y self-hosted. Runs `48995834486` y `49000130754` en verde. |
 | 2026-12-12 | **M7-R15…R21:** rutas restauradas confinadas por componentes, TAR sin duplicados/no canónicos/tipos no permitidos, extracción con hash en el mismo descriptor, publicación atómica, documentación de reproducibilidad, hash del motor antes de ejecutarlo, auditoría de imágenes opcionales y procedencia completa del embedding. Se corrigió además una fila huérfana de `normalized_wav` al cancelar y los sidecars SQLite del backup. |
 | 2026-12-12 | **Reinicio del anfitrión y evidencias persistentes:** el reinicio programado vació `/tmp/opencode`; no se atribuye a OpenCode ni a otro proceso sin evidencias. Se creó `<validation-dir>` (0700, ficheros 0600) fuera del repositorio con motores, los cinco GGUF, segmentación, embedding, Silero, manifiestos, fixtures sintéticos, resultados y logs. CrispASR 0.8.57 se recuperó de la release fijada con el mismo SHA-256 (`4d29d4c2…5f3b`); el embedding de diarización recuperó el hash completo (`f1ee61be…a1498`), que coincide con el valor truncado de M6. Los nueve manifiestos pasan `--strict`. No se reconstruye la copia de recuperación perdida. |

@@ -6,8 +6,9 @@ Self-hosted, privacy-first speech-to-text engine. Voxmancer runs open-weight ASR
 models entirely on your own hardware: no cloud API, no telemetry, no audio leaving
 the machine.
 
-> **Status: M1–M6 closed; M7.0–M7.7 complete on `feat/m7-distribution`;
-> M7.8 user documentation and M7.9 release-candidate preparation in progress.**
+> **Status: M1–M6 closed; M7.0–M7.9 complete on `feat/m7-distribution` as a
+> release candidate (`0.1.0-alpha`), awaiting the owner's publication decision.
+> Nothing is published to PyPI/GHCR; no tag or release exists.**
 > The CLI and the HTTP API run Cohere Transcribe 2.0 Nano (GGUF Q8_0/Q4_K)
 > through CrispASR on CPU, with word-level timestamps, a persistent scheduler,
 > API keys, retention and exports. The React web interface (M3) is closed; M4-A
@@ -273,6 +274,9 @@ see [Q-01](docs/open_questions.md).
 | [docs/benchmarks/m7_soak_evidence.md](docs/benchmarks/m7_soak_evidence.md) | Criterion-to-evidence traceability for the soak, including the 300 s/900 s preflight deviation |
 | [docs/m7_review.md](docs/m7_review.md) | M7.9 release-candidate review, compatibility matrix, validation and residual risks |
 | [docs/releases/0.1.0-alpha.md](docs/releases/0.1.0-alpha.md) | `0.1.0-alpha` release notes and known limitations |
+| [docs/releases/artifacts.md](docs/releases/artifacts.md) | Candidate artifact inventory, source commit, SHA-256 checksums and SBOM locations |
+| [docs/releases/compatibility.md](docs/releases/compatibility.md) | Validated host, runtime, engine/model and optional-service matrix |
+| [CHANGELOG.md](CHANGELOG.md) | Release changelog |
 | [docs/benchmarks/m6.md](docs/benchmarks/m6.md) | M6 evaluation harnesses, real DER/LLM results and limits |
 | [docs/adr/0020-diarization.md](docs/adr/0020-diarization.md) | Diarization as optional local post-process, labels not identities |
 | [docs/adr/0026-m6-7-hardening.md](docs/adr/0026-m6-7-hardening.md) | M6.7 admission, retention, transport and grounding policies |

@@ -112,6 +112,31 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
   aquasec/trivy:0.58.1 image --scanners vuln voxmancer:m74-base
 ```
 
+### 4.1. Auditoría final de los artefactos candidatos (2026-12-13)
+
+Se repitió la auditoría sobre el wheel, el sdist y la imagen candidata
+`sha256:97d69da2…d9d3` (revisión `579caf6`, 676 910 148 B):
+
+| Comprobación | Herramienta | Resultado |
+|---|---|---|
+| Dependencias Python (56 componentes, todos los extras) | `pip-audit` 2.10.1 sobre `uv export --all-extras` | `No known vulnerabilities found` |
+| Dependencias JavaScript (138 componentes) | `npm audit` (npm 10.9.8) | 0 info, 0 low, 0 moderate, 0 high, 0 critical |
+| Imagen candidata | Trivy 0.77.0, base 2026-12-13 | **3 críticas, 71 altas, 345 medias, 223 bajas, 47 desconocidas (689)** |
+| Secretos en `dist/` | Trivy 0.77.0 `fs --scanners secret` | 0 hallazgos |
+| Contenido del wheel/sdist | `tools/build_release.py` y comprobación manual | sin `.opencode`, `AGENTS.md`, `.env` reales, bases, audio, tokens ni modelos; sin rutas `/home/ai` |
+
+Las tres críticas son las mismas de la tabla anterior: dos en
+`libmbedcrypto16` 3.6.6 (CVE-2026-115490, CVE-2026-116375) y una en `libxml2`
+2.12.7 (CVE-2026-6653), sin versión corregida en Debian 13 en la fecha. Las
+altas se concentran en `libxml2` (6), `libcjson1` (5), `libexpat1` (5),
+util-linux (28 entre varios paquetes), `libsqlite3-0` (3) y dependencias
+transitivas de la base. No se aplicó una actualización masiva.
+
+Los SBOM regenerados son `python-runtime.cdx.json` (56), `web.cdx.json` (138) e
+`image-0.1.0-alpha.cdx.json` (332). Evidencia:
+`<validation-dir>/results/m7-release-candidate/` (`pip-audit.txt`,
+`npm-audit.json`, `trivy-image-final.json`, `trivy-fs-secret.json`).
+
 ## 5. Componentes opcionales de Compose
 
 | Componente | Fijación | Auditoría |
@@ -207,9 +232,10 @@ futuro, debe documentarse el reemplazo y no se le atribuye el hash anterior.
 
 ## 9. SBOM
 
-`deploy/sbom/` contiene los CycloneDX de Python (50 componentes), web
-(138 componentes) e imagen base. Son instantáneas del 2026-12-12; se
-regenerarán para los artefactos finales en M7.9. Ver
+`deploy/sbom/` contiene los CycloneDX del candidato final: Python (56
+componentes), web (138) e imagen `image-0.1.0-alpha.cdx.json` (332). Se
+regeneraron el 2026-12-13 desde el lock de extras, `package-lock.json` y la
+imagen candidata. Las imágenes opcionales conservan sus SBOM de M7-R20. Ver
 [deploy/sbom/README.md](../deploy/sbom/README.md).
 
 ## 10. Imágenes opcionales (M7-R20)
@@ -269,7 +295,7 @@ Exposición y límites:
 | M7-R18 | Documentación separa metadatos normalizados, integridad verificable y reproducibilidad byte a byte; no se afirma determinismo entre ejecuciones | `docs/m7_recovery.md` §1–2 |
 | M7-R19 | Hash del binario verificado antes de `--version` y de cualquier transcripción; el binario no se ejecuta si no coincide | `src/voxmancer/engines/crispasr.py`, `tests/unit/test_crispasr_hash.py` |
 | M7-R20 | Auditoría Trivy 0.77.0 de Prometheus, Grafana y LiteLLM con digest, SBOM, recuentos, críticas y exposición | `docs/m7_security.md` §10, `deploy/sbom/image-*.cdx.json` |
-| M7-R21 | CrispASR y embedding recuperados con hashes idénticos; nueve manifiestos `--strict`; imagen del soak `sha256:5ac74080…6433` (`6914e59`) e imagen final `sha256:0b70d058…0df4` (676 906 925 B, revisión `5f4470f`) con UID 10001, health/ready 200, auth 401/200, transcripción real, backup y verificación | `docs/benchmarks/m7_soak.md`, `<validation-dir>/PROVENANCE.md`, `<validation-dir>/results/m7-image/` y `…/m7-image-final/` |
+| M7-R21 | CrispASR y embedding recuperados con hashes idénticos; nueve manifiestos `--strict`; imagen del soak `sha256:5ac74080…6433` (`6914e59`), imagen posterior `sha256:0b70d058…0df4` (`5f4470f`) e imagen candidata `sha256:97d69da2…d9d3` (676 910 148 B, revisión `579caf6`) con UID 10001, health/ready 200, auth 401/200, SPA, transcripción real, Live, backup/restore y verificación | `docs/benchmarks/m7_soak.md`, `<validation-dir>/PROVENANCE.md`, `<validation-dir>/results/m7-image/`, `…/m7-image-final/` y `…/m7-release-candidate/` |
 
 ## 12. Límites
 
@@ -279,6 +305,9 @@ Exposición y límites:
 - No se hizo análisis dinámico (DAST), fuzzing ni pentest.
 - La imagen completa no es bit-reproducible por `apt`; el wheel y el sdist sí.
 - LiteLLM no se ejecutó; su perfil es solo configuración validada.
+- El escaneo de la imagen candidata es de una sola fecha (2026-12-13) y no
+  sustituye a un análisis de reachability ni a un pentest. Las cifras de las
+  imágenes opcionales no se re-escanearon en M7.9 porque no se actualizaron.
 - La exposición de las CVEs residuales se clasifica por revisión de la ruta de
   ejecución, no por explotación real.
 - D-09, D-10, D-13, la diarización de una hora, Q-14/Q-15, M5-AC11 y M4-B siguen
