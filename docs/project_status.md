@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-**Última actualización:** 2026-12-12
+**Última actualización:** 2026-12-13
 **Hito actual:** M7 — Distribución (autorizado; M7.0–M7.5 completados). M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
@@ -317,7 +317,7 @@ hasta la puerta del propietario.
 | M7.4 Seguridad y modelos | ✅ | auditoría Python/JS/imagen, base movida a Debian 13, SBOM, manifiestos con SHA-256, token `metrics`, Grafana con contraseña obligatoria y WebSocket proxy validado; ver `docs/m7_security.md` |
 | M7.5 Backup y recuperación | ✅ | backup/verify/restore, rollback M6→alpha→M6 con datos, slot retenido hasta que el worker sale, temporales de diarización y `systemd-run --user`; ver `docs/m7_recovery.md` |
 | M7.6 CI/CD | ✅ | workflows de validación, empaquetado y Docker con permisos mínimos y acciones fijadas por SHA; run `48995834486` y `49000130754` en verde; ver `docs/m7_ci.md` |
-| M7.7 Soak de 8 h | ✅ | 28 800,4 s, 6 716 completados, 1 121 cancelados y 0 fallidos; 24 Live, 32 LLM y 1 diarización real; integridad `ok`, sin residuos; backup/restauración y transcripción nueva; ver `docs/benchmarks/m7_soak.md` |
+| M7.7 Soak de 8 h | ✅ | 28 800,4 s, 6 716 completados, 1 121 cancelados y 0 fallidos; 24 Live, 32 LLM y 1 diarización real; integridad `ok`, sin residuos; backup/restauración y transcripción nueva; ver `docs/benchmarks/m7_soak.md` y `docs/benchmarks/m7_soak_evidence.md` |
 | M7.8 Documentación de usuario | pendiente |
 | M7.9 Puerta de release | pendiente |
 
@@ -332,18 +332,25 @@ congelan en M7.9. No se ejecutó M7.6, M7.7, M7.8, M7.9 ni M4-B.
 commit de código `6914e59` (el HEAD del run, `4c5d0da`, solo añadía
 documentación). 6 716 trabajos completados, 1 121 cancelados y 0 fallidos;
 health p95 26,1 ms / p99 132,1 ms; RTF de pared p95 0,143 para audio ≥ 30 s;
-RSS del API tras la primera hora −4,0 %; pico del árbol 1,7 GiB; RAM disponible
-mínima 1,7 GiB; crecimiento de datos 1,3 GiB; SQLite `ok`, WAL 0 B; 0 procesos
-residuales y 0 temporales. Se cumplen los 18 criterios del protocolo. El
-veredicto `stable=False` de M4 se conserva como referencia legacy (sus umbrales
-de ventana completa no son los de M7.7). La primera ventana se interrumpió a
-las 5 h 22 min al detener systemd el scope de la sesión del agente; su evidencia
-parcial queda marcada y no se usa para el veredicto. Después del soak se
-corrigió un nombre accesible del panel (solo frontend); la imagen final
-`sha256:0b70d058…0df4` (676 906 925 B, revisión `5f4470f`) se reconstruyó y se
-validó con transcripción real, health/ready, auth y backup. Gates finales:
-625 tests backend, 63 web y 10 Playwright (2 omitidos); ruff, formato y mypy
-limpios.
+RSS del API tras la primera hora −4,0 %; pico del árbol 1,74 GiB RSS / 1,68 GiB
+PSS; RAM disponible mínima 1,55 GiB (peor de dos muestreadores; observador
+1,72 GiB); crecimiento de datos 1,26 GiB; SQLite `ok`, WAL 0 B; 0 procesos
+residuales y 0 temporales. Se cumplen los 18 criterios de éxito; la
+trazabilidad criterio → evidencia está en `docs/benchmarks/m7_soak_evidence.md`.
+Quedan dos excepciones documentadas que requieren aceptación explícita: el
+último preflight sobre el código corregido duró 300 s, no 900 s (el de 900 s
+existe pero es anterior a dos correcciones), y el espacio libre exacto al
+cierre no se instrumentó (comprobación post-hoc: 83,46 GiB libres, muy por
+encima de los umbrales). No se repite el soak. El veredicto `stable=False` de
+M4 se conserva como referencia legacy (RSS desde el arranque +21,54 % y
+crecimiento SQLite de 25 742 B/trabajo; M7.7 usa RSS tras la primera hora y
+crecimiento total de disco). La primera ventana se interrumpió a las 5 h 22 min
+al detener systemd el scope de la sesión del agente; su evidencia parcial queda
+marcada y no se usa para el veredicto. Después del soak se corrigió un nombre
+accesible del panel (solo frontend); la imagen final `sha256:0b70d058…0df4`
+(676 906 925 B, revisión `5f4470f`) se reconstruyó y se validó con transcripción
+real, health/ready, auth y backup. Gates finales: 625 tests backend, 63 web y
+10 Playwright (2 omitidos); ruff, formato y mypy limpios.
 
 **Límites de la primera release:** Linux x86_64, sin GPU validada, un único nodo
 y una única base SQLite; diarización y actas experimentales; D-09/D-10/D-13,

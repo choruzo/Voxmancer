@@ -4,11 +4,16 @@
 **Commit:** `4c5d0da1d4b17c0fb62d97e608686180a2dbb3c4`  
 **Imagen:** `sha256:5ac740809434ecb4bdadc51d5218b8be0f4f4a6f8d41844d9ad701381e546433` (revisión `6914e59`)  
 **Ventana efectiva:** 28800.4 s  
-**Fecha del informe:** 2026-12-13T18:47:25.792484+00:00
+**Fecha del informe:** 2026-12-13T18:47:25.792484+00:00  
+**Trazabilidad criterio → evidencia:** [m7_soak_evidence.md](m7_soak_evidence.md)
 
 ## 1. Veredicto
 
-**18/18 criterios cumplidos.**
+**18/18 criterios de éxito cumplidos.** Se registra además **una desviación
+procedural**: el último preflight sobre el código corregido duró 300 s, no los
+900 s del protocolo; el preflight de 900 s existe pero es anterior a dos
+correcciones. Se detalla en [m7_soak_evidence.md](m7_soak_evidence.md) §5 y no se
+presenta como equivalente ni cambia el criterio.
 
 | Criterio | Resultado | Valor |
 |---|---|---|
@@ -23,8 +28,8 @@
 | Health p99 ≤ 500 ms | ✅ | 132.09 ms |
 | RTF de pared p95 ≤ 0,30 (audio ≥ 30 s) | ✅ | 0.143 |
 | RSS API tras 1 h ≤ +10 % | ✅ | -4.0 % |
-| Pico del árbol ≤ 4,5 GiB | ✅ | 1.7 GiB |
-| RAM disponible ≥ 1 GiB | ✅ | 1.7 GiB |
+| Pico del árbol ≤ 4,5 GiB | ✅ | 1.74 GiB RSS / 1.68 GiB PSS |
+| RAM disponible ≥ 1 GiB | ✅ | 1.55 GiB (observador: 1.72 GiB) |
 | Crecimiento de datos ≤ 10 GiB | ✅ | 1.3 GiB |
 | Live sin más de un fallo | ✅ | 24/24 |
 | Diarización real correcta | ✅ | 1/1 |
@@ -67,7 +72,8 @@ El `stable=False` de M4 lo producen sus umbrales de ventana completa (no los de 
 | Cancelaciones programadas | 1119 |
 | Throughput de audio | 17.88 audio-s/s |
 | Health p50 / p95 / p99 | 4.195 / 26.056 / 132.09 ms |
-| RTF de pared p50 / p95 / p99 | 0.122 / 0.351 / 0.385 |
+| RTF de pared p50 / p95 / p99 (todas las duraciones) | 0.122 / 0.351 / 0.385 |
+| RTF de pared p95 (audio ≥ 30 s) | **0.143** |
 
 ### Por variante
 
@@ -107,6 +113,13 @@ El `stable=False` de M4 lo producen sus umbrales de ventana completa (no los de 
 | db_bytes | 196.0 KiB | 165.1 MiB | 196.0 KiB | 165.1 MiB |
 | wal_bytes | 169.0 KiB | 4.1 MiB | 169.0 KiB | 4.1 MiB |
 | data_dir_total_bytes | 709.7 KiB | 1.3 GiB | 709.7 KiB | 1.3 GiB |
+| api_fds | 27 | 30 | 27 | 37 |
+| api_fds tras 1 h | 30 | 30 | 29 | 34 |
+| api_threads | 14 | 14 | 13 | 17 |
+| api_threads tras 1 h | 15 | 14 | 13 | 17 |
+| tree_pss_bytes | 359.2 MiB | 1.27 GiB | 107.2 MiB | 1.68 GiB |
+| tree_rss_bytes | 420.3 MiB | 1.29 GiB | 114.6 MiB | 1.74 GiB |
+| tree_swap_bytes | 0 B | 6.4 MiB | 0 B | 249.4 MiB |
 
 ## 5. Live, diarización y LLM
 
@@ -187,6 +200,9 @@ El `stable=False` de M4 lo producen sus umbrales de ventana completa (no los de 
 | Procesos residuales | 0 |
 | Procesos terminados por el drenaje | 0 |
 | Temporales | 0 |
+| `quick_check` (451 muestras) | `ok` |
+| `foreign_key_check` (post-hoc) | sin violaciones |
+| Espacio libre final | no instrumentado; 83.46 GiB en comprobación post-hoc |
 
 ## 7. Post-run: backup, restauración y transcripción nueva
 
@@ -199,7 +215,9 @@ El `stable=False` de M4 lo producen sus umbrales de ventana completa (no los de 
 
 ## 8. Incidencias y desviaciones
 
-- No se inyectaron fallos en la ventana nominal; las cancelaciones programadas forman parte del escenario y se contabilizan aparte.
+- No se inyectaron fallos en la ventana nominal; las cancelaciones programadas forman parte del escenario y se contabilizan aparte. De las 1 121 cancelaciones, 1 119 eran programadas y 2 fueron los trabajos en vuelo cancelados por el cierre de la ventana (`state.finalizing`, ordinales 7836 y 7837). No son fallos.
+- El preflight de 900 s existe (`preflight-20261212T160242Z`, 900,403 s), pero los dos defectos que corrigieron los preflights posteriores se encontraron después; el último preflight sobre el código corregido duró 300 s (`preflight5`). Es una desviación procedural registrada, no un criterio de éxito.
+- El espacio libre exacto al cierre no lo instrumentó el observador. La comprobación post-hoc en el mismo sistema de ficheros da 83,46 GiB libres; se solicita la aceptación explícita de la excepción (no se repite el soak).
 - El LLM es un stub local: valida ciclo de vida y estados, no calidad.
 - El host comparte CPU y RAM con otros procesos; las cifras no son un benchmark de producto.
 - La ventana previa `soak-20261212T165203Z` se interrumpió a las 5 h 22 min al detener systemd el scope de la sesión del agente. Su evidencia parcial se conserva en `INTERRUPTED.md` y no se usa para este veredicto; la ventana de 8 h es `soak-20261213T104720Z`.
@@ -208,6 +226,9 @@ El `stable=False` de M4 lo producen sus umbrales de ventana completa (no los de 
 ## 9. Limitaciones
 
 - El barrido de retención limita su intervalo a 30 s como mínimo, aunque VOXMANCER_RETENTION_SWEEP_S sea menor.
+- El `foreign_key_check` no se ejecutó dentro de la ventana: se hizo después, en solo lectura, sobre la base conservada. El `quick_check` sí se ejecutó cada 60 s (451 muestras).
+- La cifra de memoria mínima se informa con el peor de los dos muestreadores (1,55 GiB), no con el más favorable.
+- El informe se refiere al commit de código `6914e59` y a la imagen `sha256:5ac74080…6433`. Los commits posteriores hasta el HEAD final solo añaden documentación, pruebas y un arreglo de accesibilidad del frontend; no se atribuye a esos commits la ventana de 8 h.
 
 El histórico M4 con `stable=False` se conserva sin reescribir. Este informe no declara seguridad de release ni sustituye la revisión del propietario.
 

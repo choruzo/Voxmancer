@@ -166,21 +166,30 @@ configuración del kernel sin permiso del propietario.
 
 ## 11. Preflight
 
-El preflight final se ejecutó el 2026-12-12 durante 300 s con el mismo stack
-(motor real, Live, diarización y LLM simulado) antes de la ventana de 8 h:
+El procedimiento exigía **900 s**. Se ejecutaron varios preflights con el mismo
+stack (motor real, Live, diarización y LLM simulado):
 
-| Comprobación | Resultado |
-|---|---|
-| Trabajos | 81 enviados, 68 completados, 13 cancelados, 0 fallidos |
-| Health p50 / p95 / p99 | 4,44 / 47,57 / 148,99 ms |
-| Integridad SQLite / WAL tras checkpoint | `ok` / 0 B |
-| Live | 1 sesión, 2 finales, texto no vacío, 0 errores |
-| Diarización real | `succeeded`, 2 hablantes, 3 turnos |
-| LLM simulado | `succeeded` |
-| Backup / restauración | 154 ficheros, 153 rutas reescritas |
-| Transcripción nueva tras restaurar | texto correcto |
+| Run | Duración | Trabajos | Resultado |
+|---|---:|---|---|
+| `preflight-20261212T160242Z` | **900,403 s** | 235 enviados, 200 completados, 35 cancelados, 0 fallidos | `ok` |
+| `preflight5-20261212T164139Z` | 300,404 s | 81 enviados, 68 completados, 13 cancelados, 0 fallidos | `ok` |
 
-El preflight también detectó y corrigió dos defectos antes de la ventana:
-sidecars SQLite que aparecían después del manifiesto y filas
-`normalized_wav` huérfanas al cancelar. Ambos se corrigieron con pruebas. No se
-inició el soak con esos fallos abiertos.
+El preflight de 900 s se ejecutó antes de que los preflights posteriores
+descubrieran dos defectos: sidecars SQLite que aparecían después del manifiesto
+y filas `normalized_wav` huérfanas al cancelar. Ambos se corrigieron con
+pruebas. El último preflight sobre el código corregido, `preflight5`, duró
+**300 s, no 900 s**.
+
+**Desviación registrada (2026-12-13):** no se cambia el criterio de 900 s ni se
+presenta el preflight de 300 s como equivalente. El soak se inició con las
+correcciones y con la imagen `6914e59`, pero el código final corregido no tuvo
+un preflight de 900 s completo. Es una desviación **procedural**, no un criterio
+de éxito del soak; se solicita su aceptación explícita. Si el propietario lo
+prefiere, puede ejecutarse un preflight de 900 s sobre el HEAD final antes de
+publicar; no se repite la ventana de 8 h.
+
+El preflight de 900 s validó salud, integridad/WAL, Live, diarización, LLM y
+creación de backup; la verificación y restauración completas, con transcripción
+nueva, se validaron en `preflight5` (300 s) y en la ventana de 8 h. La evidencia
+está en `<validation-dir>/results/m7-soak/preflight-20261212T160242Z/` y
+`.../preflight5-20261212T164139Z/`.
