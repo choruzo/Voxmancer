@@ -60,6 +60,29 @@ export type MetricsInfo = {
   availability: Record<string, boolean>;
 };
 
+export type ProviderDraft = components["schemas"]["ProviderDraft"];
+export type ProviderId = ProviderDraft["provider"];
+export type ProviderInfo = {
+  id: ProviderId | "environment";
+  host: string;
+  model: string;
+  revision: string;
+  enabled: boolean;
+  remote: boolean;
+  has_key: boolean;
+  base_url: string | null;
+};
+export type LlmInfo = {
+  available: boolean;
+  model?: string;
+  host?: string;
+  reason?: string;
+  providers?: ProviderInfo[];
+  default?: string;
+  editable?: boolean;
+  allow_remote?: boolean;
+};
+
 export type SystemInfo = {
   version: string;
   host: string;
@@ -75,7 +98,7 @@ export type SystemInfo = {
     llm_available: number;
     diarization_available: number;
   };
-  llm?: { available: boolean; model?: string; host?: string; reason?: string };
+  llm?: LlmInfo;
   diarization?: { available: boolean; id?: string; reason?: string };
   search?: { mode: string };
   limits: {
@@ -131,7 +154,11 @@ export type AnalysisItem = {
       open_questions?: Array<{ text: string; segment_ids: number[] }>;
       warnings?: string[];
     };
-    provenance?: Record<string, unknown>;
+    question?: string;
+    previous_id?: string | null;
+    provenance?: Record<string, unknown> & {
+      usage?: { input_tokens: number; output_tokens: number };
+    };
     warnings?: string[];
     speaker_count?: number;
   } | null;
@@ -499,6 +526,15 @@ export function createApi(client: ApiClient, baseUrl: string, apiKey: string | n
       };
     },
 
+    discoverModels: (body: ProviderDraft) =>
+      unwrap(client.POST("/api/v1/llm/models", { body, redirect: "error" })),
+    saveProvider: (body: ProviderDraft) =>
+      unwrap(client.PUT("/api/v1/llm/providers", { body, redirect: "error" })),
+    defaultProvider: (provider: ProviderInfo["id"]) =>
+      unwrap(client.PUT("/api/v1/llm/default/{provider}", { params: { path: { provider } } })),
+    removeProvider: (provider: ProviderId) =>
+      unwrap(client.DELETE("/api/v1/llm/providers/{provider}", { params: { path: { provider } } })),
+
     listAnalysis: async (jobId: string): Promise<AnalysisItem[]> => {
       const response = await raw(baseUrl, apiKey, `/api/v1/jobs/${jobId}/analysis`);
       return (await response.json()) as AnalysisItem[];
@@ -508,7 +544,11 @@ export function createApi(client: ApiClient, baseUrl: string, apiKey: string | n
       jobId: string,
       body: {
         kind: "diarization" | "llm";
-        profile?: "summary" | "minutes" | "actions" | "custom";
+        profile?: "summary" | "minutes" | "actions" | "custom" | "study" | "chat";
+        provider?: string;
+        provider_revision?: string;
+        remote_consent?: boolean;
+        previous_id?: string;
         instructions?: string;
         max_speakers?: number;
         num_speakers?: number;

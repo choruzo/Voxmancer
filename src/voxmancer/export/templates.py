@@ -184,6 +184,8 @@ def _diarization_lines(context: ExportContext) -> list[str]:
 
 def _analysis(context: ExportContext) -> dict[str, Any] | None:
     for analysis in reversed(context.analyses):
+        if analysis.get("profile") == "chat":
+            continue
         result = analysis.get("result")
         if isinstance(result, dict):
             return result

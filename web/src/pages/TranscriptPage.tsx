@@ -664,6 +664,7 @@ export function TranscriptPage() {
 
         {job && job.status === "completed" && !job.result_expired ? (
           <AnalysisPanel
+            key={job.id}
             jobId={job.id}
             onSpeakers={setSpeakerMap}
           />

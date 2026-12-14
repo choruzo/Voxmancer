@@ -1,3 +1,4 @@
+import { ProviderCard } from "../components/ProviderCard";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import {
@@ -211,9 +212,14 @@ export function SettingsPage() {
     <>
       <PageHeader
         title="Ajustes"
-        subtitle="Conexión, autenticación, tema y límites reales del backend. Nada de esta página sale de tu instalación."
+        subtitle="Conexión, autenticación, tema y límites reales del backend. La prueba de IA contacta con el proveedor elegido."
       />
 
+      {system?.llm?.editable && (
+        <div style={{ marginBottom: "1rem" }}>
+          <ProviderCard key={baseUrl} info={system.llm} />
+        </div>
+      )}
       {system?.resident ? (
         <div style={{ marginBottom: "1rem" }}>
           <ResidentCard key={`${baseUrl}:${String(system.resident.editable)}`} settings={system.resident} />

@@ -83,10 +83,16 @@ def build_client(settings: Settings) -> LlmClient | None:
     if not settings.llm_enabled:
         return None
     api_key = os.environ.get(settings.llm_api_key_env) or None
+    return configured_client(settings, settings.llm_base_url, settings.llm_model, api_key)
+
+
+def configured_client(
+    settings: Settings, base_url: str, model: str, api_key: str | None
+) -> LlmClient:
     return LlmClient(
         LlmConfig(
-            base_url=settings.llm_base_url,
-            model=settings.llm_model,
+            base_url=base_url,
+            model=model,
             api_key=api_key,
             timeout_s=settings.llm_timeout_s,
             max_context_tokens=settings.llm_max_context_tokens,
@@ -174,6 +180,37 @@ class LlmClient:
         if self._client is not None:
             await self._client.aclose()
             self._client = None
+
+    async def models(self) -> list[str]:
+        self._ensure_allowed()
+        client = await self._get_client()
+        headers = {"Authorization": f"Bearer {self.config.api_key}"} if self.config.api_key else {}
+        url = self.config.endpoint.removesuffix("/chat/completions") + "/models"
+        try:
+            async with client.stream("GET", url, headers=headers, timeout=10) as response:
+                if response.status_code != 200:
+                    raise LlmError(f"the provider returned {response.status_code}")
+                body = bytearray()
+                async for chunk in response.aiter_bytes():
+                    body.extend(chunk)
+                    if len(body) > 2_000_000:
+                        raise LlmInvalidResponse("the model list is too large")
+            data = json.loads(body)["data"]
+            if not isinstance(data, list):
+                raise ValueError
+            return sorted(
+                {
+                    row["id"]
+                    for row in data
+                    if isinstance(row, dict)
+                    and isinstance(row.get("id"), str)
+                    and 0 < len(row["id"]) <= 200
+                }
+            )
+        except httpx.HTTPError as exc:
+            raise LlmError("cannot connect to the provider") from exc
+        except (ValueError, KeyError, TypeError) as exc:
+            raise LlmInvalidResponse("invalid provider model list") from exc
 
     async def chat_json(
         self,

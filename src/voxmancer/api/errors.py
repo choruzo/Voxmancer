@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from voxmancer.api.body_limit import BodyTooLarge
@@ -19,6 +21,18 @@ class APIError(Exception):
 
 
 def install_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(RequestValidationError)
+    async def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:
+        # FastAPI includes the full input for missing fields, including secrets.
+        if request.url.path.startswith("/api/v1/llm/"):
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "error": {"code": "invalid_provider", "message": "invalid provider settings"}
+                },
+            )
+        return await request_validation_exception_handler(request, exc)
+
     @app.exception_handler(APIError)
     async def _api_error(_request: Request, exc: APIError) -> JSONResponse:
         body: dict[str, object] = {"code": exc.code, "message": exc.message}

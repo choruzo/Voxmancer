@@ -196,11 +196,10 @@ out of process; the application never imports torch or ggml.
 
 Optional derived features are opt-in. Local diarization needs
 `pip install -e ".[diarization]"` plus local segmentation/embedding model paths;
-the LLM analysis needs `VOXMANCER_LLM_BASE_URL` and `VOXMANCER_LLM_MODEL` and is
-disabled by default. See
-[`docs/m6_plan.md`](docs/m6_plan.md) for the full configuration and
-[`docs/adr/0021-llm-integration.md`](docs/adr/0021-llm-integration.md) for the
-transport privacy rules.
+LLM analysis is off by default. Configure a provider in **Ajustes → Proveedores de IA**
+or set `VOXMANCER_LLM_BASE_URL` and `VOXMANCER_LLM_MODEL`. The [M8 guide](docs/m8.md)
+covers provider setup, consent, study notes and chat with citations. See
+[ADR 0030](docs/adr/0030-ai-providers.md) for transport and credential handling.
 
 ### HTTP API (M2, local)
 

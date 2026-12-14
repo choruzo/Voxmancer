@@ -15,7 +15,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from voxmancer.analysis.diarization import DiarizationUnavailable
-from voxmancer.analysis.llm.client import LlmDisabled
+from voxmancer.analysis.llm.client import (
+    LlmDisabled,
+    LlmError,
+    LlmInvalidResponse,
+    LlmRemoteNotAllowed,
+)
+from voxmancer.analysis.llm.providers import ProviderDraft, ProviderId
 from voxmancer.analysis.manager import (
     AnalysisCancelled,
     AnalysisExists,
@@ -25,14 +31,18 @@ from voxmancer.analysis.manager import (
     AnalysisUnsupported,
 )
 from voxmancer.analysis.models import DiarizationResult, SpeakerTurn, assign_speakers
-from voxmancer.api.deps import READ, WRITE, Principal, get_analysis_manager, get_session
+from voxmancer.api.deps import ADMIN, READ, WRITE, Principal, get_analysis_manager, get_session
 from voxmancer.api.errors import APIError
 from voxmancer.models_db import AnalysisJob, Artifact, Job, Segment
 
 
 class AnalysisCreate(BaseModel):
     kind: Literal["diarization", "llm"]
-    profile: Literal["summary", "minutes", "actions", "custom"] | None = None
+    profile: Literal["summary", "minutes", "actions", "custom", "chat", "study"] | None = None
+    provider: str | None = Field(default=None, max_length=32)
+    provider_revision: str | None = Field(default=None, max_length=64)
+    remote_consent: bool = False
+    previous_id: str | None = Field(default=None, max_length=100)
     instructions: str | None = Field(default=None, max_length=4000)
     max_speakers: int | None = Field(default=None, ge=1, le=8)
     num_speakers: int | None = Field(default=None, ge=1, le=8)
@@ -91,6 +101,55 @@ def _analysis_out(row: AnalysisJob) -> AnalysisOut:
 
 
 def register_analysis_routes(app: FastAPI) -> None:
+    @app.post("/api/v1/llm/models")
+    async def discover_models(
+        payload: ProviderDraft,
+        manager: AnalysisManager = Depends(get_analysis_manager),
+        _: Principal = Depends(ADMIN),
+    ) -> list[str]:
+        try:
+            return await manager.providers.discover(payload)
+        except (LlmRemoteNotAllowed, LlmError, LlmInvalidResponse) as exc:
+            raise APIError(422, exc.code, exc.message) from exc
+
+    @app.put("/api/v1/llm/providers")
+    async def save_provider(
+        payload: ProviderDraft,
+        manager: AnalysisManager = Depends(get_analysis_manager),
+        _: Principal = Depends(ADMIN),
+    ) -> dict[str, Any]:
+        try:
+            manager.providers.save(payload)
+        except LlmError as exc:
+            raise APIError(422, exc.code, exc.message) from exc
+        except OSError as exc:
+            raise APIError(503, "provider_storage_error", "cannot save provider") from exc
+        return manager.llm_info()
+
+    @app.put("/api/v1/llm/default/{provider}")
+    async def default_provider(
+        provider: ProviderId | Literal["environment"],
+        manager: AnalysisManager = Depends(get_analysis_manager),
+        _: Principal = Depends(ADMIN),
+    ) -> dict[str, Any]:
+        try:
+            manager.providers.set_default(provider)
+        except OSError as exc:
+            raise APIError(503, "provider_storage_error", "cannot save default provider") from exc
+        return manager.llm_info()
+
+    @app.delete("/api/v1/llm/providers/{provider}")
+    async def delete_provider(
+        provider: ProviderId,
+        manager: AnalysisManager = Depends(get_analysis_manager),
+        _: Principal = Depends(ADMIN),
+    ) -> dict[str, Any]:
+        try:
+            manager.providers.remove(provider)
+        except OSError as exc:
+            raise APIError(503, "provider_storage_error", "cannot remove provider") from exc
+        return manager.llm_info()
+
     @app.post("/api/v1/jobs/{job_id}/analysis", status_code=202, response_model=AnalysisOut)
     async def create_analysis(
         job_id: str,
@@ -99,6 +158,10 @@ def register_analysis_routes(app: FastAPI) -> None:
         session: AsyncSession = Depends(get_session),
         _: Principal = Depends(WRITE),
     ) -> AnalysisOut:
+        if payload.profile in {"custom", "chat"} and not (payload.instructions or "").strip():
+            raise APIError(422, "instructions_required", "enter instructions or a question")
+        if payload.previous_id is not None and payload.profile != "chat":
+            raise APIError(422, "analysis_profile_invalid", "only chat supports previous answers")
         if payload.kind == "llm" and payload.profile is None:
             raise APIError(422, "analysis_profile_required", "an LLM analysis needs a profile")
         if payload.kind == "diarization" and payload.profile is not None:
@@ -122,6 +185,10 @@ def register_analysis_routes(app: FastAPI) -> None:
                 max_speakers=payload.max_speakers,
                 num_speakers=payload.num_speakers,
                 priority=payload.priority,
+                provider=payload.provider,
+                provider_revision=payload.provider_revision,
+                remote_consent=payload.remote_consent,
+                previous_id=payload.previous_id,
             )
         except AnalysisNotFound as exc:
             raise APIError(404, "job_not_found", "job not found") from exc
@@ -131,7 +198,7 @@ def register_analysis_routes(app: FastAPI) -> None:
             raise APIError(429, "analysis_saturated", str(exc)) from exc
         except AnalysisUnsupported as exc:
             raise APIError(409, exc.code, exc.message) from exc
-        except LlmDisabled as exc:
+        except (LlmDisabled, LlmRemoteNotAllowed) as exc:
             raise APIError(422, exc.code, exc.message, "kind") from exc
         except DiarizationUnavailable as exc:
             raise APIError(422, exc.code, exc.message, "kind") from exc
