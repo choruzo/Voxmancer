@@ -227,7 +227,7 @@ def _action_lines(context: ExportContext) -> list[str]:
     lines = []
     for action in result.get("action_items") or []:
         owner = action.get("owner") or "sin responsable declarado"
-        due = action.get("due_date") or "sin fecha declarada"
+        due = action.get("due_date") or action.get("due_text") or "sin fecha declarada"
         citations = ", ".join(str(i) for i in action.get("segment_ids", []))
         lines.append(f"- {action.get('task', '')} — {owner}; {due} [segmentos {citations}]")
     return lines or ["Sin tareas extraídas."]

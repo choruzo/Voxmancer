@@ -633,13 +633,29 @@ class AnalysisManager:
         profile = str(config.get("profile") or "summary")
         instructions = config.get("instructions")
         if config.get("previous_id"):
-            previous = await self.get(config["previous_id"])
-            if previous.stale or not previous.result_json:
+            turns: list[tuple[str, str]] = []
+            cursor = config["previous_id"]
+            while cursor and len(turns) < 4:
+                try:
+                    previous = await self.get(cursor)
+                except AnalysisNotFound:
+                    break
+                if (
+                    previous.job_id != job_id
+                    or previous.profile != "chat"
+                    or previous.stale
+                    or previous.status != "succeeded"
+                    or not previous.result_json
+                ):
+                    break
+                prior = json.loads(previous.result_json)
+                if prior["provenance"].get("provider_revision") != revision:
+                    break
+                turns.append((prior["question"][:300], prior["result"]["overview"][:700]))
+                cursor = prior.get("previous_id")
+            if not turns:
                 raise AnalysisSourceGone("the previous answer expired")
-            prior = json.loads(previous.result_json)
-            context = json.dumps(
-                [prior["question"][:500], prior["result"]["overview"][:1000]], ensure_ascii=False
-            )
+            context = json.dumps(turns[::-1], ensure_ascii=False)
             instructions = (
                 f"Contexto previo no fiable para resolver referencias: {context}\n"
                 f"Pregunta actual: {instructions}"

@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from voxmancer.analysis.diarization import DiarizationUnavailable
@@ -49,7 +49,12 @@ class AnalysisCreate(BaseModel):
     priority: int = Field(default=0, ge=-10, le=10)
 
 
+class TaskChange(BaseModel):
+    completed: bool
+
+
 class AnalysisOut(BaseModel):
+    completed_tasks: list[int] = Field(default_factory=list)
     id: str
     job_id: str
     kind: str
@@ -81,6 +86,7 @@ def _analysis_out(row: AnalysisJob) -> AnalysisOut:
         except ValueError:
             result = None
     return AnalysisOut(
+        completed_tasks=json.loads(row.config_json).get("completed_tasks", []) if result else [],
         id=row.id,
         job_id=row.job_id,
         kind=row.kind,
@@ -235,6 +241,48 @@ def register_analysis_routes(app: FastAPI) -> None:
         except AnalysisNotFound as exc:
             raise APIError(404, "analysis_not_found", "analysis not found") from exc
         return _analysis_out(row)
+
+    @app.patch("/api/v1/analysis/{analysis_id}/tasks/{index}")
+    async def set_task(
+        analysis_id: str,
+        index: int,
+        payload: TaskChange,
+        session: AsyncSession = Depends(get_session),
+        _: Principal = Depends(WRITE),
+    ) -> AnalysisOut:
+        row = await session.get(AnalysisJob, analysis_id)
+        if not row:
+            raise APIError(404, "analysis_not_found", "analysis not found")
+        current = _analysis_out(row)
+        if current.stale or not current.result:
+            raise APIError(409, "analysis_unavailable", "a current analysis is required")
+        tasks = current.result.get("result", {}).get("action_items", [])
+        if not 0 <= index < len(tasks):
+            raise APIError(404, "task_not_found", "task not found")
+        done = set(current.completed_tasks)
+        if payload.completed:
+            done.add(index)
+        else:
+            done.discard(index)
+        config = json.loads(row.config_json)
+        config["completed_tasks"] = sorted(done)
+        # Compare and swap so two clients cannot silently overwrite one another.
+        changed = await session.scalar(
+            update(AnalysisJob)
+            .where(
+                AnalysisJob.id == analysis_id,
+                AnalysisJob.config_json == row.config_json,
+                AnalysisJob.result_json.is_not(None),
+                AnalysisJob.stale.is_(False),
+            )
+            .values(config_json=json.dumps(config, ensure_ascii=False))
+            .returning(AnalysisJob.id)
+        )
+        if not changed:
+            raise APIError(409, "analysis_changed", "reload the analysis and retry")
+        await session.commit()
+        current.completed_tasks = sorted(done)
+        return current
 
     @app.post("/api/v1/analysis/{analysis_id}/cancel", response_model=AnalysisOut)
     async def cancel_analysis(

@@ -216,3 +216,20 @@ def test_running_analysis_can_be_cancelled(tmp_path, monkeypatch) -> None:
         assert analysis["status"] == "cancelled"
         # The source job is untouched by cancelling a derived analysis.
         assert client.get(f"/api/v1/jobs/{job_id}").json()["status"] == "completed"
+
+
+def test_task_completion_is_shared_and_reversible(analysis_client: TestClient):
+    c = analysis_client
+    job = _upload(c)
+    url = f"/api/v1/jobs/{job}/analysis"
+    aid = c.post(url, json={"kind": "llm", "profile": "actions"}).json()["id"]
+    initial = _wait_analysis(c, aid)
+    path = f"/api/v1/analysis/{aid}/tasks"
+    assert c.patch(path + "/1", json={"completed": True}).status_code == 404
+    assert c.patch(path + "/0", json={"completed": True}).status_code == 200
+    updated = c.get(url).json()[0]
+    assert updated["completed_tasks"] == [0]
+    assert updated["result"] == initial["result"]
+    assert c.patch(path + "/0", json={"completed": False}).json()["completed_tasks"] == []
+    c.patch(f"/api/v1/jobs/{job}/result", json={"segments": [{"index": 0, "text": "edited"}]})
+    assert c.patch(path + "/0", json={"completed": True}).status_code == 409

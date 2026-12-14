@@ -2,7 +2,7 @@
 
 **Estado** Accepted
 **Fecha** 2026-12-14
-**Alcance** M8, FR-92..FR-95, NFR-01, NFR-02 y NFR-20.
+**Alcance** M8, FR-92..FR-97, NFR-01, NFR-02 y NFR-20.
 
 ## Contexto
 
@@ -39,9 +39,15 @@ no se puede retirar. Elegir otro predeterminado solo afecta a nuevas selecciones
 Los perfiles `study` y `chat` reutilizan el artefacto con citas y el ciclo de
 vida del [ADR 0022](0022-analysis-job-lifecycle.md). El chat muestra únicamente
 temas con citas válidas o una indicación de evidencia insuficiente. Puede usar
-un turno anterior seleccionado de la misma grabación y revisión del proveedor,
-hasta 500 caracteres de pregunta y 1000 de respuesta. Una respuesta de chat
+hasta cuatro turnos enlazados desde el seleccionado, de la misma grabación y
+revisión del proveedor, con un máximo por turno de 300 caracteres de pregunta
+y 700 de respuesta. Una respuesta de chat
 no sustituye al último resumen en las plantillas.
+
+El estado de cada tarea pertenece al análisis compartido. Se conserva en su
+configuración, separado de la salida inmutable del modelo, y expira con el
+artefacto. La escritura condicional evita perder marcas concurrentes. Los plazos
+relativos se guardan como texto citado, sin deducir una fecha del calendario.
 
 ## Consecuencias
 

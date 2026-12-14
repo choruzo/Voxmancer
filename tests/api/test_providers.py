@@ -112,9 +112,14 @@ def test_models_consent_and_chat(tmp_path, requests):
         second = c.post(url, json=body)
         assert _wait_analysis(c, second.json()["id"])["status"] == "succeeded"
         assert b"Answer" in requests[-1].content and b"Why?" in requests[-1].content
+        third = c.post(
+            url, json={**body, "previous_id": second.json()["id"], "instructions": "When?"}
+        )
+        assert _wait_analysis(c, third.json()["id"])["status"] == "succeeded"
+        assert all(term in requests[-1].content for term in (b"What?", b"Why?", b"When?"))
         c.put(SAVE, json=NAN)
         assert c.post(url, json=body).status_code == 422
-        assert len(requests) == 3
+        assert len(requests) == 4
 
 
 def test_local_selection_and_key_isolation(tmp_path, requests):

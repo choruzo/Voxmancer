@@ -454,6 +454,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analysis/{analysis_id}/tasks/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set Task */
+        patch: operations["set_task_api_v1_analysis__analysis_id__tasks__index__patch"];
+        trace?: never;
+    };
     "/api/v1/analysis/{analysis_id}/cancel": {
         parameters: {
             query?: never;
@@ -630,6 +647,8 @@ export interface components {
         };
         /** AnalysisOut */
         AnalysisOut: {
+            /** Completed Tasks */
+            completed_tasks?: number[];
             /** Id */
             id: string;
             /** Job Id */
@@ -1193,6 +1212,11 @@ export interface components {
             failed_last_24h: number;
             retained: components["schemas"]["RetainedStats"];
             historical: components["schemas"]["HistoricalStats"];
+        };
+        /** TaskChange */
+        TaskChange: {
+            /** Completed */
+            completed: boolean;
         };
         /** TemplateCreate */
         TemplateCreate: {
@@ -2130,6 +2154,42 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_task_api_v1_analysis__analysis_id__tasks__index__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analysis_id: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskChange"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

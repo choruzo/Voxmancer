@@ -138,6 +138,8 @@ será segmentado (VAD + re-decodificación) y así debe presentarse en la UI y e
 | FR-93 | M | Selección por grabación y consentimiento por envío remoto. | Sin permiso del operador, aceptación explícita y revisión vigente no se envía texto. |
 | FR-94 | M | Resumen ejecutivo, acta, tareas, apuntes, instrucciones y chat con citas. | El chat descarta respuestas sin citas válidas y solo acepta contexto de la misma grabación y revisión de proveedor. |
 | FR-95 | M | Historial de análisis y consumo. | La web muestra el modelo y los tokens declarados por el proveedor cuando están disponibles. |
+| FR-96 | M | Conversación continua y citas navegables. | Un seguimiento conserva el contexto elegido y una cita posiciona el audio al inicio del segmento. |
+| FR-97 | M | Tareas verificables y estado compartido por análisis. | Los plazos relativos requieren evidencia y las marcas persisten sin cambiar el resultado del modelo. |
 
 ## 3. Requisitos no funcionales
 
@@ -203,4 +205,4 @@ Regla: **no** se usa tokens/s como métrica principal de transcripción.
 | M5 | FR-70..FR-73 |
 | M6 | FR-80..FR-91, NFR-17..NFR-20 |
 | M7 | NFR-15, distribución |
-| M8 | FR-92..FR-95, NFR-01, NFR-02, NFR-18, NFR-20 |
+| M8 | FR-92..FR-97, NFR-01, NFR-02, NFR-18, NFR-20 |

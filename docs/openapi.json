@@ -1210,6 +1210,64 @@
         }
       }
     },
+    "/api/v1/analysis/{analysis_id}/tasks/{index}": {
+      "patch": {
+        "summary": "Set Task",
+        "operationId": "set_task_api_v1_analysis__analysis_id__tasks__index__patch",
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Analysis Id"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Index"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/analysis/{analysis_id}/cancel": {
       "post": {
         "summary": "Cancel Analysis",
@@ -1823,6 +1881,13 @@
       },
       "AnalysisOut": {
         "properties": {
+          "completed_tasks": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Completed Tasks"
+          },
           "id": {
             "type": "string",
             "title": "Id"
@@ -3398,6 +3463,19 @@
           "historical"
         ],
         "title": "StatsOut"
+      },
+      "TaskChange": {
+        "properties": {
+          "completed": {
+            "type": "boolean",
+            "title": "Completed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "completed"
+        ],
+        "title": "TaskChange"
       },
       "TemplateCreate": {
         "properties": {

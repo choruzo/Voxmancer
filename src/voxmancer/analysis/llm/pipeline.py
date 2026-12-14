@@ -19,7 +19,7 @@ from typing import Any
 from voxmancer.analysis.llm.client import LlmClient, LlmTruncated, LlmUsage
 from voxmancer.analysis.llm.schemas import LlmOutput, validate_output
 
-PROMPT_VERSION = "m8.1"
+PROMPT_VERSION = "m8.2"
 CHARS_PER_TOKEN = 4
 CONTEXT_FILL = 0.55
 MIN_CHUNK_CHARS = 256
@@ -185,9 +185,11 @@ def _system_prompt() -> str:
         '"topics": [{"title": string, "summary": string, "segment_ids": [int]}], '
         '"decisions": [{"text": string, "segment_ids": [int]}], '
         '"action_items": [{"task": string, "owner": string|null, '
-        '"due_date": "YYYY-MM-DD"|null, "segment_ids": [int]}], '
+        '"due_date": "YYYY-MM-DD"|null, "due_text": string|null, "segment_ids": [int]}], '
         '"open_questions": [{"text": string, "segment_ids": [int]}], '
         '"warnings": [string]}. '
+        "En due_text copia literalmente el plazo relativo de la tarea, por ejemplo "
+        "«el miércoles» o «mañana». Sin plazo usa null. No conviertas plazos a fechas. "
         "Cada tema, decisión, tarea y pregunta debe citar los índices [n] del texto "
         "que lo sustentan. No inventes asistentes, responsables, fechas, decisiones ni "
         "tareas: si no aparecen explícitamente, usa null o una lista vacía. No cites "
