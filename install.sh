@@ -5,8 +5,8 @@ set -eu
 unset CDPATH
 
 voxmancer_fetch_source() {
-    revision=00dd532d85c5897d1dad207ba29b97a78f6f1c89
-    digest=7ac214820d3aa0cdb6390456279a515d2453040c8ba005492a241f62f8dcf4d6
+    revision=7f69838f2c5a13426e260d6547d1203c1c522f5e
+    digest=09d295337d3a2fd8731c17744fc656b50562dd4cb3f2f23f8d1ef89ae8e937d2
     echo "Descargando Voxmancer para Linux..." >&2
     curl -q -fsSL --proto '=https' --max-time 300 -o "$work/source.tar.gz" \
         "https://codeload.github.com/choruzo/Voxmancer/tar.gz/$revision"

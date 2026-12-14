@@ -83,7 +83,7 @@ que el commit sea accesible en GitHub antes de anunciar la URL. Para obtener
 el digest desde la raíz de la copia local, indica el commit en `ref`.
 
 ```sh
-ref=00dd532d85c5897d1dad207ba29b97a78f6f1c89
+ref=7f69838f2c5a13426e260d6547d1203c1c522f5e
 (
   set -eu
   temp=$(mktemp -d)
