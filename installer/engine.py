@@ -142,7 +142,7 @@ def supports_avx2() -> bool:
     return "avx2" in Path("/proc/cpuinfo").read_text().split()
 
 
-def preflight(port: int) -> None:
+def preflight() -> None:
     if platform.system() not in ("Linux", "Windows") or platform.machine().lower() not in (
         "amd64",
         "x86_64",
@@ -150,11 +150,6 @@ def preflight(port: int) -> None:
         raise InstallError("unsupported_platform")
     if not supports_avx2():
         raise InstallError("unsupported_platform")
-    try:
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", port))
-    except OSError as exc:
-        raise InstallError("port_busy") from exc
     endpoint = docker(
         "context",
         "inspect",
@@ -197,6 +192,7 @@ class Deployment:
         self.project = "voxmancer-" + secrets.token_hex(6)
         self._owned = False
         self._pending_key: str | None = None
+        self._configured: Options | None = None
 
     def _configure(self, settings: Options, binary: str, filename: str, digest: str) -> None:
         # Relative paths resolve on either host, including Windows paths with spaces.
@@ -222,14 +218,37 @@ class Deployment:
 
     def _compose(self, *args: str, error: str) -> str:
         return docker(
-            "compose", "-f", "compose.yaml", *args, cwd=self.path, error=error, timeout=180
+            "compose",
+            "-p",
+            self.project,
+            "-f",
+            "compose.yaml",
+            *args,
+            cwd=self.path,
+            error=error,
+            timeout=180,
         )
+
+    def _check_port(self, port: int) -> None:
+        try:
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", port))
+        except OSError as exc:
+            # A failed readiness probe can leave this session's service running.
+            if self._pending_key is not None:
+                published = self._compose("port", "voxmancer", "8080", error="port_busy")
+                if published == f"127.0.0.1:{port}":
+                    return
+            raise InstallError("port_busy") from exc
 
     def install(self, settings: Options, report: Progress) -> str:
         report("check", 0)
         if self.path.exists() and not self._owned:
             raise InstallError("already_installed")
-        preflight(settings.port)
+        preflight()
+        self._check_port(settings.port)
+        if self._pending_key is not None and settings == self._configured:
+            return self._start(settings, report)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         engine = json.loads((MANIFESTS / "crispasr-0.8.57.json").read_text("utf-8"))
         model = json.loads(
@@ -278,7 +297,9 @@ class Deployment:
             models.mkdir(exist_ok=True)
             models.chmod(0o755)
             (stage / model["file"]).replace(models / model["file"])
+        self._configured = None
         self._configure(settings, engine["sha256"], model["file"], model["sha256"])
+        self._configured = settings
         report("database", 0)
         run = ("run", "--rm", "-T", "voxmancer")
         if not self._pending_key:
@@ -298,6 +319,10 @@ class Deployment:
             if not re.fullmatch(r"vox_[a-f0-9]{8}_[A-Za-z0-9_-]{43}", key):
                 raise InstallError("key_failed")
             self._pending_key = key
+        return self._start(settings, report)
+
+    def _start(self, settings: Options, report: Progress) -> str:
+        assert self._pending_key is not None
         report("start", 0)
         self._compose(
             "up",

@@ -163,16 +163,11 @@ def test_local_linux_engine_only(
     monkeypatch.delenv("DOCKER_HOST", raising=False)
     monkeypatch.setattr(engine, "supports_avx2", lambda: True)
     monkeypatch.setattr(engine, "docker", Mock(side_effect=[endpoint, server, version]))
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-        with pytest.raises(InstallError, match="port_busy"):
-            engine.preflight(port)
     if error:
         with pytest.raises(InstallError, match=error):
-            engine.preflight(port)
+            engine.preflight()
     else:
-        engine.preflight(port)
+        engine.preflight()
 
 
 @pytest.mark.parametrize("data", [b"too long", b"bad", b"no"])
@@ -216,6 +211,7 @@ def test_deployment_isolation_and_retry(tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.setattr(engine, "ready", Mock(side_effect=[False, True]))
     target = tmp_path / "with spaces" / "docker"
     deploy = Deployment(target)
+    monkeypatch.setattr(deploy, "_check_port", Mock())
     with pytest.raises(InstallError, match="start_failed"):
         deploy.install(Options(), Mock())
     assert deploy.install(Options(8181, 2, "q8_0"), Mock()) == secret
@@ -229,6 +225,54 @@ def test_deployment_isolation_and_retry(tmp_path: Path, monkeypatch: pytest.Monk
         with pytest.raises(InstallError, match="already_installed"):
             instance.install(Options(), Mock())
     assert (target / "container.env").read_text() == env
+
+
+def test_retry_after_start_checks_who_publishes_the_port(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deploy = Deployment(tmp_path / "docker")
+    key = "vox_" + "1" * 8 + "_" + "b" * 43
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+        with pytest.raises(InstallError, match="port_busy"):
+            deploy._check_port(port)
+    options = Options(port=port)
+    calls: list[tuple[str, ...]] = []
+    published = ""
+
+    def docker(*args: str, cwd: Path, error: str, timeout: int = 30) -> str:
+        calls.append(args)
+        if args[:2] == ("context", "inspect"):
+            return "unix:///run/docker.sock"
+        if args[0] == "info":
+            return "linux/amd64"
+        if args[:2] == ("compose", "version"):
+            return "2.24.0"
+        if args[-3:] == ("port", "voxmancer", "8080"):
+            assert cwd == deploy.path and deploy.project in args
+            return published
+        return key if "keys" in args else ""
+
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    monkeypatch.setattr(engine, "supports_avx2", lambda: True)
+    monkeypatch.setattr(engine, "docker", docker)
+    monkeypatch.setattr(engine, "download", lambda url, path, *args: path.touch())
+    monkeypatch.setattr(engine, "extract_engine", lambda file, directory, digest: directory.mkdir())
+    monkeypatch.setattr(engine, "ready", Mock(side_effect=[False, True]))
+    with pytest.raises(InstallError, match="start_failed"):
+        deploy.install(options, Mock())
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", port))
+        listener.listen()
+        # A listener alone is insufficient, even with an outstanding key.
+        with pytest.raises(InstallError, match="port_busy"):
+            deploy.install(options, Mock())
+        published = f"127.0.0.1:{port}"
+        assert deploy.install(options, Mock()) == key
+    assert sum("keys" in call for call in calls) == 1
+    assert sum(call[0] == "build" for call in calls) == 1
+    assert sum("up" in call for call in calls) == 2
 
 
 def test_installers_reproducible_and_scoped(tmp_path: Path) -> None:

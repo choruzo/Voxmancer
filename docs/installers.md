@@ -174,6 +174,12 @@ docker compose run --rm voxmancer keys create --name recovery --scopes read,writ
 | `install_busy` | La instalación está en curso. Espera al resultado. |
 | `unauthorized`, `key_unavailable` | Usa el enlace privado original. Si la clave ya se entregó o la sesión expiró, genera otra desde la terminal. |
 
+Si falla la comprobación final de `/ready`, pulsa **Reintentar** en la misma
+pestaña. Con los mismos ajustes, el asistente repite el arranque y conserva
+la clave pendiente sin volver a descargar el modelo. Si el puerto está en
+uso, solo continúa cuando Compose confirma que lo publica el contenedor
+de esa sesión. Si otro servicio ocupa el puerto, elige otro en los ajustes.
+
 Si cierras la consola tras un error y ya hay una carpeta de instalación,
 inspecciona su configuración antes de continuar. Si el servicio nunca llegó
 a arrancar, desde esa carpeta puedes repetir `docker compose run --rm voxmancer db upgrade`,
