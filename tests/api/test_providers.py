@@ -229,3 +229,48 @@ def test_nan_uses_environment_only_for_fixed_destination(tmp_path, requests, mon
         assert not c.get(SYSTEM).json()["llm"]["providers"][0]["enabled"]
         assert c.post(TEST, json=draft).status_code == 422
         assert len(requests) == 2
+
+
+@pytest.mark.parametrize("provider", ["environment", "ollama"])
+def test_proxy_change_invalidates_queued_consent(tmp_path, requests, monkeypatch, provider):
+    from voxmancer.analysis.manager import AnalysisManager
+
+    opts = settings(tmp_path, llm_allow_remote=True, llm_proxy_url="http://proxy-a.example:8080")
+    opts.llm_base_url = "http://127.0.0.1:8082/v1"
+    opts.llm_model = "local"
+
+    async def defer_workers(self):
+        pass
+
+    def revision(client):
+        choices = client.get(SYSTEM).json()["llm"]["providers"]
+        return next(p["revision"] for p in choices if p["id"] == provider)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(AnalysisManager, "start", defer_workers)
+        with TestClient(create_app(opts)) as c:
+            if provider == "ollama":
+                assert c.put(SAVE, json={"provider": provider, "model": "small"}).is_success
+            url = f"/api/v1/jobs/{_upload(c)}/analysis"
+            old = revision(c)
+            body = {
+                "kind": "llm",
+                "profile": "summary",
+                "provider": provider,
+                "provider_revision": old,
+                "remote_consent": True,
+            }
+            queued = c.post(url, json=body).json()
+            assert queued["status"] == "queued"
+
+    opts.llm_proxy_url = "http://proxy-b.example:8080"
+    with TestClient(create_app(opts)) as c:
+        restored = _wait_analysis(c, queued["id"])
+        assert restored["error_code"] == "llm_disabled"
+        assert c.post(url, json=body).status_code == 422
+        assert not requests
+        fresh = revision(c)
+        assert fresh != old
+        accepted = c.post(url, json={**body, "provider_revision": fresh})
+        assert _wait_analysis(c, accepted.json()["id"])["status"] == "succeeded"
+        assert len(requests) == 1

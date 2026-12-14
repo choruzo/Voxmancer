@@ -31,7 +31,9 @@ almacenadas como hashes.
 
 Se exige `VOXMANCER_LLM_ALLOW_REMOTE=true` para destinos externos y para proxy,
 además de consentimiento por análisis ligado a la revisión del proveedor.
-Cambiar el modelo o guardar la configuración invalida la selección anterior.
+La revisión incluye el esquema, host y puerto efectivo del proxy, sin credenciales,
+tanto para el proveedor de entorno como para los guardados. Cambiar el proxy,
+el modelo o guardar la configuración invalida la selección anterior.
 La cola conserva identificador, revisión y consentimiento, nunca la clave.
 Se comprueba el destino al admitir y al ejecutar. Una petición ya enviada
 no se puede retirar. Elegir otro predeterminado solo afecta a nuevas selecciones.

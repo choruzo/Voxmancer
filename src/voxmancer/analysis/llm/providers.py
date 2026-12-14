@@ -109,15 +109,27 @@ class Providers:
 
     def resolve(self, provider: str) -> tuple[LlmClient, str]:
         if provider == "environment" and self.environment:
-            config = self.environment.config
+            client = self.environment
+            config = client.config
+            # Preserve the existing revision for direct connections.
             revision = hashlib.sha256(
-                json.dumps([config.base_url, config.model, bool(config.proxy_url)]).encode()
+                json.dumps([config.base_url, config.model, False]).encode()
             ).hexdigest()
-            return self.environment, revision
-        if provider not in self.entries:
-            raise LlmDisabled("the selected provider is unavailable")
-        entry = self.entries[provider]
-        return self._client(provider, entry), entry["revision"]
+        else:
+            if provider not in self.entries:
+                raise LlmDisabled("the selected provider is unavailable")
+            entry = self.entries[provider]
+            client = self._client(provider, entry)
+            revision = entry["revision"]
+
+        if client.config.proxy_url:
+            # Bind consent to the same destination HTTPX uses, without hashing
+            # proxy credentials into a revision exposed to API clients.
+            proxy = httpx.URL(client.config.proxy_url)
+            revision = hashlib.sha256(
+                json.dumps([revision, proxy.scheme, proxy.host, proxy.port]).encode()
+            ).hexdigest()
+        return client, revision
 
     def info(self) -> dict[str, Any]:
         choices = []

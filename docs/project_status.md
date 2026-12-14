@@ -3,6 +3,12 @@
 **Última actualización:** 2026-12-14
 **Hito actual:** M8 — Inteligencia y proveedores de IA, autorizado el 2026-12-14.
 
+**PR #11, revisión de FR-93 (2026-12-14).** La prueba
+`test_proxy_change_invalidates_queued_consent` reprodujo el reenvío tras cambiar
+de proxy para el proveedor de entorno y el guardado. La revisión ahora vincula
+el consentimiento al destino del proxy. Se comprueba el rechazo sin tráfico
+al recuperar la cola y la admisión tras renovar el consentimiento.
+
 **Ampliación de M8 en revisión** · FR-96, FR-97 y FR-92. El propietario autorizó
 las mejoras y su guardado en una rama nueva, `feat/m8-chat-and-tasks`.
 Chat por turnos con contexto limitado, citas al inicio del segmento, tarjetas
