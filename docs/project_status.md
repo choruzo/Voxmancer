@@ -15,27 +15,25 @@ D-09/D-10/D-13 y diarización de una hora siguen abiertas
 **M7:** autorizado el 2026-12-12; plan en `docs/m7_plan.md`; objetivo
 `0.1.0-alpha`, sin publicar
 
-**Arranque por curl (2026-12-14, NFR-01 y NFR-15).** El lanzador Linux
-acepta entrada estándar y verifica el contenido de la revisión `00dd532`.
-El [archivo único](installers.md#instalación-por-url) generado en
-`dist/installers/install.sh` también funciona antes de publicar ese commit.
-Se verificó el lanzador del repositorio con un archivo local de la revisión
-fijada y el autónomo con `curl` por HTTP en loopback desde una carpeta vacía.
-El asistente abrió y cerró. Con `sh -s -- --cli`, dos hilos y Q4_K,
-Docker llegó a `/ready`, la clave permitió acceder a `/api/v1/jobs` y no
-quedaron temporales en la carpeta de ejecución. Las 29 pruebas de
-`tests/unit/test_install_script.py` y `tests/unit/test_installer.py`
-cubren también fallos de descarga, contenido alterado, truncamiento y
-propagación de argumentos. Pendiente comprobar la URL pública tras el push
-y la integración en `main`.
+**Arranque por curl (2026-12-14, NFR-01 y NFR-15).** El [README](../README.md#quickstart)
+incluye el asistente y la instalación directa para ambos sistemas. El lanzador
+Linux fija la revisión `7f69838`, que incorpora los cambios de `main` del PR #9.
+Se comprobó que el contenido descargado de GitHub coincide con el archivo
+generado por Git y su SHA-256. El lanzador público de `945700a` abrió y cerró
+el asistente. Desde una carpeta vacía completó las siete etapas con
+`sh -s -- --cli`, cuatro hilos y Q4_K. Se verificaron `/ready` (200),
+`/api/v1/jobs` sin clave (401) y con clave (200), y la limpieza de temporales.
+El [archivo autónomo](installers.md#instalación-por-url) se probó también por
+HTTP en loopback. Las 29 pruebas de `tests/unit/test_install_script.py` y
+`tests/unit/test_installer.py` pasaron con Python 3.11 y 3.12. Cubren fallos
+de descarga, contenido alterado, truncamiento y propagación de argumentos.
 
 **Instaladores Docker tras M7 (2026-12-14, NFR-01, NFR-06 y NFR-15).**
-En `feat/docker-installers`, pendiente de revisión y publicación. Paquetes
-locales para Linux y Windows con [asistente y CLI](installers.md). El
+El propietario autorizó el PR de `feat/docker-installers` y la integración
+en `main`. Los paquetes de Linux y Windows con [asistente y CLI](installers.md)
+se generan localmente y en CI. Su publicación en una release queda pendiente. El
 [ADR 0029](adr/0029-docker-installers.md) describe la separación entre el
-asistente temporal y la aplicación. La primera generación usa la aplicación
-de `e484a14` y los ficheros nuevos del instalador, sin incorporar las
-modificaciones locales del motor residente.
+asistente temporal y la aplicación.
 
 - Regeneración con `uv run python tools/build_installers.py` y comprobación
   con `sha256sum -c SHA256SUMS` en `dist/installers`. Dos empaquetados
@@ -53,9 +51,9 @@ modificaciones locales del motor residente.
   [pantalla estrecha](screenshots/installer/mobile.png).
 - Windows x64. Verificados el ZIP, el hash de Python portátil y el servidor
   de la [interfaz en Windows bajo Wine](screenshots/installer/windows.png)
-  con Python 3.12.16 para Windows. Pendientes el lanzador CMD en Windows
-  real y el recorrido completo en Docker Desktop. Se ha preparado un trabajo
-  de CI para el arranque y cierre del asistente. Todavía no se ha ejecutado.
+  con Python 3.12.16 para Windows. El trabajo de CI en Windows comprueba
+  el lanzador CMD y el arranque y cierre del asistente. Sigue pendiente
+  el recorrido completo en Docker Desktop.
 - Python 3.12, suite local completa con 696 pruebas superadas, 18 omitidas
   y dos avisos de obsolescencia. Tras los últimos ajustes al cierre y a la
   ayuda, 24 pruebas del instalador en verde tanto en 3.11 como en 3.12

@@ -36,23 +36,54 @@ the machine.
 
 ## Quickstart
 
-**Docker setup on Linux x86_64 or Windows x64.** Start a local Docker
-engine with Linux containers and Compose 2.24 or newer. From a checkout
-or the extracted package, run [install.sh](install.sh) on Linux or
-double-click [install.cmd](install.cmd) on Windows.
+For a fresh installation you need an x64 CPU with AVX2, an internet
+connection and a running local Docker engine with Compose 2.24 or newer.
+On Windows, start Docker Desktop in Linux container mode.
 
-Once the installer and its pinned source commit are published, Linux users
-can open the local setup wizard without cloning the repository.
+### Linux
+
+Open the temporary setup wizard without cloning the repository. This runs
+[install.sh](install.sh) as your user. Review the script before running it.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/choruzo/Voxmancer/main/install.sh | sh
 ```
 
-For terminal-only setup use `| sh -s -- --cli`. The wizard asks before
-downloading CrispASR and the selected Nano model. Both modes verify the
-downloads, build the image and show the initial key once. See the
-[installation guide](docs/installers.md) for the standalone script,
-requirements, recovery and pending Windows validation.
+For a terminal-only installation with progress updates, use `--cli`.
+This starts the downloads immediately.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/choruzo/Voxmancer/main/install.sh | sh -s -- --cli --port 8080 --threads 4 --model q4_k
+```
+
+From a checkout or an extracted Linux package, run `./install.sh` for the
+wizard or `./install.sh --cli` for the terminal.
+
+### Windows
+
+[Download the source ZIP](https://github.com/choruzo/Voxmancer/archive/refs/heads/main.zip),
+extract it and double-click `install.cmd` inside `Voxmancer-main`. Keep the
+console open while you use the wizard. For terminal-only setup, open
+PowerShell in the same folder and run the following command.
+
+```powershell
+.\install.cmd --cli --port 8080 --threads 4 --model q4_k
+```
+
+Full installation with Docker Desktop on Windows still needs validation.
+
+### First sign-in
+
+The [wizard](docs/screenshots/installer/config.png) asks you to confirm the
+model and engine downloads. Both modes verify the files, build the image
+and start Voxmancer. **Save the admin key when it appears.** It is shown
+once. Open <http://127.0.0.1:8080/> or the port you chose and enter the key.
+You can then close the wizard. Voxmancer keeps running in Docker.
+
+See the [installation guide](docs/installers.md) for the standalone Linux
+script, packaged installers, `--no-browser`, data locations and recovery.
+
+### Manual installation
 
 The complete, self-contained guide is [`docs/quickstart.md`](docs/quickstart.md).
 It covers Docker and native installs, CrispASR/model verification, configuration,
@@ -60,7 +91,7 @@ migrations, keys, first transcription, Live, diarization, LiteLLM, minutes, the
 OpenAI-compatible API, Prometheus/Grafana, backup/restore, upgrades and
 troubleshooting.
 
-**Docker (recommended for a first run):**
+**Docker Compose**
 
 ```bash
 cp deploy/docker/voxmancer.env.example deploy/docker/voxmancer.env
@@ -284,6 +315,7 @@ see [Q-01](docs/open_questions.md).
 | [docs/m7_plan.md](docs/m7_plan.md) | M7 distribution, packaging, deployment and release criteria |
 | [docs/m7_packaging.md](docs/m7_packaging.md) | M7.1 reproducible wheel/sdist, bundled SPA and migrations, clean-install verification |
 | [docs/m7_docker.md](docs/m7_docker.md) | M7.2 CPU-first image, Compose stack and Docker validation |
+| [docs/installers.md](docs/installers.md) | Docker setup wizard and CLI for Linux and Windows |
 | [docs/m7_install.md](docs/m7_install.md) | M7.3 native install, systemd templates, reverse proxy and validation |
 | [docs/m7_security.md](docs/m7_security.md) | M7.4 dependency/licence audit, SBOM, model provenance and residual risk |
 | [docs/m7_recovery.md](docs/m7_recovery.md) | M7.5 backup, restore, upgrade/rollback and process recovery |

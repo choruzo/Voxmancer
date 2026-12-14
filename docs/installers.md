@@ -29,9 +29,8 @@ Elige una fuente de confianza. Al usar `curl | sh` ejecutas el código de la
 URL con los permisos de tu usuario. La verificación del contenido posterior
 no sustituye la comprobación del propio lanzador.
 
-Cuando el lanzador esté integrado en `main` y la revisión fijada esté
-disponible en GitHub, desde cualquier directorio de Linux x86_64 con glibc
-podrás abrir el asistente con un solo comando.
+En Linux x86_64 con glibc puedes abrir el asistente desde cualquier
+directorio con un solo comando.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/choruzo/Voxmancer/main/install.sh | sh
@@ -60,9 +59,11 @@ comprueba el SHA-256 del paquete antes de abrirlo. Esta variante evita
 la descarga del código desde GitHub. Las descargas de Python si falta,
 el motor, el modelo y las dependencias de Docker se mantienen.
 
-Para probar el archivo generado desde la raíz del proyecto:
+Para generar y probar el archivo desde la raíz de una copia del repositorio
+con Git y `uv`, ejecuta estos comandos.
 
 ```sh
+uv run python tools/build_installers.py
 curl -fsSL "file://$PWD/dist/installers/install.sh" | sh
 ```
 
@@ -85,7 +86,11 @@ necesita `curl`, `tar`, `gzip` y `sha256sum` para preparar Python temporalmente.
 
 ## Windows
 
-En PowerShell puedes comprobar la suma antes de extraer el ZIP.
+Puedes [descargar el código de GitHub en ZIP](https://github.com/choruzo/Voxmancer/archive/refs/heads/main.zip),
+extraerlo y abrir `install.cmd` en la carpeta `Voxmancer-main`.
+
+Si tienes el paquete `Voxmancer-Windows-x64.zip` generado por el proceso de
+empaquetado, comprueba su suma en PowerShell y extrae el contenido.
 
 ```powershell
 Get-FileHash .\Voxmancer-Windows-x64.zip -Algorithm SHA256
