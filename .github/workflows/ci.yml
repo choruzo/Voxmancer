@@ -43,11 +43,11 @@ jobs:
       - name: Lockfile is current
         run: uv lock --check
       - name: Ruff
-        run: uv run ruff check src tests tools migrations
+        run: uv run ruff check src tests tools migrations installer
       - name: Ruff format
-        run: uv run ruff format --check src tests tools migrations
+        run: uv run ruff format --check src tests tools migrations installer
       - name: Mypy
-        run: uv run mypy
+        run: uv run mypy src/voxmancer installer
       - name: Pytest
         run: uv run pytest -o addopts="" -q
       - name: Alembic upgrade and schema check
@@ -89,6 +89,9 @@ jobs:
       - name: Typecheck
         working-directory: web
         run: npm run typecheck
+      - name: Typecheck installer
+        working-directory: web
+        run: ./node_modules/.bin/tsc --allowJs --checkJs --noEmit --strict --skipLibCheck --target es2022 --module esnext ../installer/ui/installer.js
       - name: Unit tests
         working-directory: web
         run: npm test
@@ -151,6 +154,12 @@ jobs:
           PY
       - name: Install from a directory outside the repository
         run: uv run python tools/verify_wheel.py --python 3.12 dist/*.whl
+      - name: Build installers and smoke-test the Linux package
+        run: |
+          uv run python tools/build_installers.py
+          tar -xzf dist/installers/Voxmancer-Linux-x64.tar.gz -C "$RUNNER_TEMP"
+          uv run python tools/verify_installer.py "$RUNNER_TEMP/Voxmancer"
+          curl -fsSL "file://$PWD/dist/installers/install.sh" | sh -s -- --help
       - name: Checksums
         run: |
           cd dist
@@ -161,6 +170,23 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 7
+
+  windows-installer:
+    name: Windows installer (launcher and local UI)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.14"
+          python-version: "3.12"
+      - name: Open and close the extracted installer without downloading models
+        shell: pwsh
+        run: |
+          uv run --no-project --python 3.12 python tools/build_installers.py
+          Expand-Archive dist/installers/Voxmancer-Windows-x64.zip "$env:RUNNER_TEMP/installer smoke"
+          uv run --no-project --python 3.12 python tools/verify_installer.py "$env:RUNNER_TEMP/installer smoke/Voxmancer"
 
   docker:
     name: Docker smoke (fake engine)

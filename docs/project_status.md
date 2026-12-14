@@ -15,6 +15,57 @@ D-09/D-10/D-13 y diarización de una hora siguen abiertas
 **M7:** autorizado el 2026-12-12; plan en `docs/m7_plan.md`; objetivo
 `0.1.0-alpha`, sin publicar
 
+**Arranque por curl (2026-12-14, NFR-01 y NFR-15).** El [README](../README.md#quickstart)
+incluye el asistente y la instalación directa para ambos sistemas. El lanzador
+Linux fija la revisión `f117e8e`, que incorpora los cambios del PR #9 y la
+corrección del reintento del [PR #10](https://github.com/choruzo/Voxmancer/pull/10).
+En la primera prueba por URL, el lanzador de `945700a` verificó el contenido
+de `7f69838` y abrió y cerró el asistente. Desde una carpeta vacía completó las siete etapas con
+`sh -s -- --cli`, cuatro hilos y Q4_K. Se verificaron `/ready` (200),
+`/api/v1/jobs` sin clave (401) y con clave (200), y la limpieza de temporales.
+El [archivo autónomo](installers.md#instalación-por-url) se probó también por
+HTTP en loopback. Las 30 pruebas de `tests/unit/test_install_script.py` y
+`tests/unit/test_installer.py` pasaron con Python 3.11 y 3.12. Cubren fallos
+de descarga, contenido alterado, truncamiento y propagación de argumentos.
+
+La prueba `test_retry_after_start_checks_who_publishes_the_port` reprodujo
+el error `port_busy` antes de la corrección. En Linux con Docker Compose y
+Q4_K se forzó el fallo de la primera comprobación de `/ready`. El reintento
+conservó el contenedor y la clave, ejecutó solo las etapas de comprobación y
+arranque y obtuvo un 200 en `/api/v1/jobs`. Un puerto ajeno sigue bloqueado.
+
+**Instaladores Docker tras M7 (2026-12-14, NFR-01, NFR-06 y NFR-15).**
+El propietario autorizó el PR de `feat/docker-installers` y la integración
+en `main`. Los paquetes de Linux y Windows con [asistente y CLI](installers.md)
+se generan localmente y en CI. Su publicación en una release queda pendiente. El
+[ADR 0029](adr/0029-docker-installers.md) describe la separación entre el
+asistente temporal y la aplicación.
+
+- Regeneración con `uv run python tools/build_installers.py` y comprobación
+  con `sha256sum -c SHA256SUMS` en `dist/installers`. Dos empaquetados
+  sucesivos producen las mismas sumas en el host de validación.
+- Linux x86_64 con Docker Compose 5.6.1. Instalación desde cero por CLI con
+  Q4_K y desde el asistente con Q4_K y Q8_0. Se comprobó un puerto ocupado,
+  cambio al 8181, entrega única de la clave, `/ready`, API sin/con clave (401/200)
+  y transcripción no vacía de voz sintética por `/v1/audio/transcriptions`
+  con ambos modelos. Cierre del asistente con la aplicación en marcha.
+  La ruta sin Python del sistema se probó con `./install.sh --help`.
+- Capturas de [configuración](screenshots/installer/config.png),
+  [confirmación](screenshots/installer/confirm-light.png),
+  [descarga](screenshots/installer/progress.png),
+  [acceso](screenshots/installer/done.png) y
+  [pantalla estrecha](screenshots/installer/mobile.png).
+- Windows x64. Verificados el ZIP, el hash de Python portátil y el servidor
+  de la [interfaz en Windows bajo Wine](screenshots/installer/windows.png)
+  con Python 3.12.16 para Windows. En `055bc9a`, el trabajo de CI en Windows
+  verificó el lanzador CMD y el arranque y cierre del asistente. Sigue pendiente
+  el recorrido completo en Docker Desktop.
+- Python 3.12, suite local completa con 696 pruebas superadas, 18 omitidas
+  y dos avisos de obsolescencia. Tras los últimos ajustes al cierre y a la
+  ayuda, 24 pruebas del instalador en verde tanto en 3.11 como en 3.12
+  (`pytest tests/unit/test_installer.py`). Ruff, formato, mypy, TypeScript
+  estricto y `npm run e2e -- e2e/installer.spec.ts` en verde.
+
 **Corrección Docker posterior a M7 (2026-12-13, FR-02).** La candidata de prueba usó
 `voxmancer:0.1.0-alpha-media` (`d85296e7`). Se conserva la imagen anterior para
 comparación. [Seguridad](m7_security.md) y [mediciones](benchmarks/m7_media.md)

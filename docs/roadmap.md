@@ -265,3 +265,11 @@ evidencia; revisión del propietario antes de cualquier merge.
 - Instalación nativa documentada (sin tocar el sistema del usuario).
 - CI/CD, releases versionadas, pruebas de integración.
 - Guía de hardware y presupuesto de VRAM.
+
+### Ampliación de distribución posterior a M7
+
+El 2026-12-14 el propietario solicitó los [instaladores Docker](installers.md)
+para Linux x86_64 y Windows x64, con una interfaz web temporal y estados de
+instalación (NFR-01, NFR-06 y NFR-15). El contenedor sigue ejecutando Linux
+amd64. La validación en Docker Desktop para Windows queda separada de la
+validación del motor en Linux. Véase [ADR 0029](adr/0029-docker-installers.md).

@@ -1,0 +1,4 @@
+/install.sh text eol=lf
+/install.cmd text eol=crlf
+/deploy/docker/entrypoint.sh text eol=lf
+/deploy/docker/Dockerfile text eol=lf

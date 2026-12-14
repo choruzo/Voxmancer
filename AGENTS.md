@@ -18,6 +18,10 @@ registrada y este documento debe actualizarse.
    benchmark.
 4. **Alcance cerrado.** No se implementan funcionalidades fuera del hito actual
    (ver `docs/roadmap.md`). M0 debe aprobarse antes de empezar M1.
+   El 2026-12-14 el propietario autorizó la ampliación de distribución tras M7
+   para los instaladores Docker de Linux y Windows, el asistente web temporal
+   y las pruebas correspondientes. También autorizó los commits, el PR y su
+   integración en `main`. La publicación de una nueva versión queda pendiente.
 5. **Sin cambios destructivos silenciosos.** No se borran ficheros, ramas ni datos
    que no hayan sido creados por el propio agente sin investigarlos antes.
 

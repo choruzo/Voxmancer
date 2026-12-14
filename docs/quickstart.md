@@ -1,4 +1,10 @@
-# Voxmancer 0.1.0-alpha — Quickstart
+# Voxmancer 0.1.0-alpha.1 — Quickstart
+
+For a new Docker installation, see the [Linux and Windows installers](installers.md).
+Run `./install.sh` or `.\install.cmd` from the extracted package or checkout.
+They automate the engine and model downloads, database migration, first key
+and startup. Windows needs Docker Desktop in Linux container mode. Full
+validation on Windows is pending. The rest of this guide covers manual setup.
 
 This guide takes a new operator from a clean Linux x86_64 machine to a first
 transcription, the web UI, Live, optional diarization and optional LLM minutes.
@@ -11,10 +17,9 @@ for a shell; paths in `<>` are placeholders.
 > transcription, not native streaming. The figures in the reports come from an
 > AMD Ryzen 7 7730U and are not representative of a Ryzen 9 9900X or any GPU.
 
-The candidate release is not published. The wheel, sdist, checksums, SBOM and
-Docker image are built and validated locally; the owner decides whether to
-publish them. The commands below work with the candidate files in `dist/` and
-with the same files from a future release page.
+The [application prerelease](releases/0.1.0-alpha.1.md) has Python packages
+on GitHub. Build the Docker image locally. The installers are separate
+artifacts and are pending release.
 
 ## 1. What you need
 
@@ -29,7 +34,7 @@ with the same files from a future release page.
 | Engine | CrispASR 0.8.57 CPU binary (MIT), external to the package |
 | Model | Cohere Transcribe 2.0 Nano GGUF (Apache-2.0), external to the package |
 
-Voxmancer never downloads models or engine binaries for you. Keep them outside
+The app and the manual installation never download models or engines. Keep them outside
 the repository, in a directory readable by the service user, and verify their
 SHA-256 before use.
 
@@ -189,7 +194,7 @@ rollback do not overwrite a live environment:
 
 ```bash
 export VOXMANCER_HOME="$HOME/.local/share/voxmancer"
-export VOXMANCER_VERSION="0.1.0a0"
+export VOXMANCER_VERSION="0.1.0a1"
 mkdir -p "$VOXMANCER_HOME"/{data,models,crispasr}
 
 uv venv --python 3.12 "$VOXMANCER_HOME/venv-$VOXMANCER_VERSION"
@@ -198,7 +203,7 @@ uv pip install \
   --require-hashes -r deploy/requirements/release.lock
 uv pip install \
   --python "$VOXMANCER_HOME/venv-$VOXMANCER_VERSION/bin/python" \
-  --no-deps dist/voxmancer-0.1.0a0-py3-none-any.whl
+  --no-deps dist/voxmancer-0.1.0a1-py3-none-any.whl
 
 ln -sfn "venv-$VOXMANCER_VERSION" "$VOXMANCER_HOME/venv"
 "$VOXMANCER_HOME/venv/bin/voxmancer" --version
@@ -613,7 +618,7 @@ destroy transcripts, audio and keys.
 # Native: stop and remove the venv; keep data/models unless you mean to delete.
 systemctl --user disable --now voxmancer
 rm -f ~/.local/share/voxmancer/venv
-rm -rf ~/.local/share/voxmancer/venv-0.1.0a0
+rm -rf ~/.local/share/voxmancer/venv-0.1.0a1
 # Data and models are intentionally kept:
 #   ~/.local/share/voxmancer/data
 #   ~/.local/share/voxmancer/models
