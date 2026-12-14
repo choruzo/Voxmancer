@@ -197,3 +197,30 @@ def test_chat_rejects_answer_without_citations(tmp_path, monkeypatch):
         result = _wait_analysis(c, created.json()["id"])["result"]["result"]
         assert not result["topics"]
         assert "Unsupported answer" not in result["overview"]
+
+
+def test_nan_uses_environment_only_for_fixed_destination(tmp_path, requests, monkeypatch):
+    monkeypatch.setenv("NAN_API_KEY", "synthetic-env-key")
+    opts = settings(tmp_path, llm_allow_remote=True)
+    with TestClient(create_app(opts)) as c:
+        info = c.get(SYSTEM).json()["llm"]
+        assert info["nan_key_available"] and not info["available"] and not requests
+        draft = {
+            "provider": "nan",
+            "model": "deepseek-v4-flash",
+            "base_url": "https://example.org/v1",
+        }
+        assert c.post(TEST, json=draft).status_code == 200
+        assert requests[-1].url.host == "api.nan.builders"
+        assert requests[-1].headers["Authorization"] == "Bearer synthetic-env-key"
+        saved = c.put(SAVE, json=draft)
+        assert saved.json()["providers"][0]["has_key"]
+        assert "synthetic-env-key" not in saved.text
+        assert "synthetic-env-key" not in (opts.data_dir / "secrets" / "llm.json").read_text()
+        assert c.post(TEST, json={**draft, "provider": "custom"}).status_code == 200
+        assert "Authorization" not in requests[-1].headers
+    monkeypatch.delenv("NAN_API_KEY")
+    with TestClient(create_app(opts)) as c:
+        assert not c.get(SYSTEM).json()["llm"]["providers"][0]["enabled"]
+        assert c.post(TEST, json=draft).status_code == 422
+        assert len(requests) == 2

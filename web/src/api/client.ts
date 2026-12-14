@@ -70,6 +70,7 @@ export type ProviderInfo = {
   enabled: boolean;
   remote: boolean;
   has_key: boolean;
+  uses_environment_key?: boolean;
   base_url: string | null;
 };
 export type LlmInfo = {
@@ -81,6 +82,7 @@ export type LlmInfo = {
   default?: string;
   editable?: boolean;
   allow_remote?: boolean;
+  nan_key_available?: boolean;
 };
 
 export type SystemInfo = {

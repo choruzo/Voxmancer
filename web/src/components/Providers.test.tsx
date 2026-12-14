@@ -82,3 +82,13 @@ it("FR-94/95 shows cited answers and sends context only with the selected chat",
     profile: "chat", instructions: "¿Cuándo?", previous_id: "previous", remote_consent: false,
   }));
 });
+
+it("offers the system key without requesting it from the browser", async () => {
+  const user = userEvent.setup();
+  render(<ProviderCard info={{ available: false, nan_key_available: true, allow_remote: true }} />);
+  expect(screen.getByPlaceholderText("Detectada en el servidor")).toHaveValue("");
+  await user.click(screen.getByText("Guardar proveedor"));
+  expect(api.saveProvider).toHaveBeenCalledWith(expect.objectContaining({ provider: "nan", api_key: null }));
+  await user.selectOptions(screen.getByLabelText("Proveedor"), "openai");
+  expect(screen.getByLabelText("Clave del proveedor")).toBeRequired();
+});

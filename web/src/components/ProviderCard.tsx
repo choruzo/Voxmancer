@@ -64,7 +64,8 @@ function ProviderForm({ id, info, select, notify }: {
   const [busy, setBusy] = useState(false);
   const [remove, setRemove] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const needsKey = (id === "nan" || id === "openai") && !saved?.has_key;
+  const fromEnv = id === "nan" && info.nan_key_available && (!saved?.has_key || saved.uses_environment_key);
+  const needsKey = !fromEnv && (id === "nan" || id === "openai") && !saved?.has_key;
   const remoteBlocked = !info.allow_remote && (id === "nan" || id === "openai");
 
   async function run(action: "save" | "test" | "remove") {
@@ -101,10 +102,10 @@ function ProviderForm({ id, info, select, notify }: {
           <TextInput id="ai-url" type="url" required value={url} readOnly={id !== "custom"} disabled={busy}
             placeholder="https://…/v1" onChange={(e) => { setUrl(e.target.value); setKey(""); setModels(null); }} />
         </Field>
-        <Field label="Clave del proveedor" htmlFor="ai-secret" hint="Se guarda en el servidor en un fichero privado.">
+        <Field label="Clave del proveedor" htmlFor="ai-secret" hint={fromEnv && !key ? "Se usará la clave de entorno sin copiarla al disco." : "Se guarda en el servidor en un fichero privado."}>
           <TextInput id="ai-secret" type="password" autoComplete="new-password" value={key}
             disabled={busy} required={needsKey} maxLength={4096}
-            placeholder={saved?.has_key && (!saved.base_url || saved.base_url === url) ? "Guardada · escribe para reemplazar" : needsKey ? "Obligatoria" : "Opcional"}
+            placeholder={fromEnv ? "Detectada en el servidor" : saved?.has_key && (!saved.base_url || saved.base_url === url) ? "Guardada · escribe para reemplazar" : needsKey ? "Obligatoria" : "Opcional"}
             onChange={(e) => { setKey(e.target.value); setModels(null); }} />
         </Field>
         <Field label="Modelo" htmlFor="ai-model" hint="Escribe el identificador o elige uno tras probar la conexión.">

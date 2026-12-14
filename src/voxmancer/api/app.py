@@ -761,6 +761,8 @@ def _register_routes(app: FastAPI) -> None:
             "llm": {
                 **request.app.state.analysis_manager.llm_info(),
                 "editable": "admin" in principal.scopes,
+                "nan_key_available": "admin" in principal.scopes
+                and request.app.state.analysis_manager.providers.nan_key_available,
             },
             "diarization": request.app.state.analysis_manager.diarization_info(),
             "search": {"mode": getattr(request.app.state, "search_mode", "like")},

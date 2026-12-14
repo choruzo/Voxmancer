@@ -44,6 +44,13 @@ class Providers:
     def __init__(self, settings: Settings, environment: LlmClient | None):
         self.settings = settings
         self.environment = environment
+        self._nan_key = os.getenv(settings.llm_nan_api_key_env, "").strip()
+        if (
+            not self._nan_key.isascii()
+            or not self._nan_key.isprintable()
+            or len(self._nan_key) > 4096
+        ):
+            self._nan_key = ""
         self.path = settings.data_dir / "secrets" / "llm.json"
         self.entries: dict[str, dict[str, str]] = {}
         self.default = "environment"
@@ -55,6 +62,10 @@ class Providers:
         self.default = stored["default"]
         if not environment and self.default == "environment" and self.entries:
             self.default = next(iter(self.entries))
+
+    @property
+    def nan_key_available(self) -> bool:
+        return bool(self._nan_key)
 
     def _entry(self, draft: ProviderDraft) -> dict[str, str]:
         url = PRESETS.get(draft.provider, draft.base_url.strip().rstrip("/"))
@@ -82,14 +93,19 @@ class Providers:
         key = draft.api_key.get_secret_value().strip() if draft.api_key else ""
         if not key and prior.get("url") == url:
             key = prior["key"]
-        if draft.provider in {"openai", "nan"} and not key:
+        if not key and (
+            draft.provider == "openai" or (draft.provider == "nan" and not self._nan_key)
+        ):
             raise LlmError("an API key is required")
         if len(key) > 4096 or not key.isascii() or not key.isprintable():
             raise LlmError("invalid API key")
         return {"url": url, "model": draft.model.strip(), "key": key, "revision": uuid4().hex}
 
-    def _client(self, entry: dict[str, str]) -> LlmClient:
-        return configured_client(self.settings, entry["url"], entry["model"], entry["key"] or None)
+    def _client(self, provider: str, entry: dict[str, str]) -> LlmClient:
+        key = entry["key"]
+        if not key and provider == "nan" and entry["url"] == PRESETS["nan"]:
+            key = self._nan_key
+        return configured_client(self.settings, entry["url"], entry["model"], key or None)
 
     def resolve(self, provider: str) -> tuple[LlmClient, str]:
         if provider == "environment" and self.environment:
@@ -101,7 +117,7 @@ class Providers:
         if provider not in self.entries:
             raise LlmDisabled("the selected provider is unavailable")
         entry = self.entries[provider]
-        return self._client(entry), entry["revision"]
+        return self._client(provider, entry), entry["revision"]
 
     def info(self) -> dict[str, Any]:
         choices = []
@@ -116,7 +132,11 @@ class Providers:
                     "model": config.model,
                     "remote": remote,
                     "revision": revision,
-                    "enabled": not remote or config.allow_remote,
+                    "enabled": (not remote or config.allow_remote)
+                    and (name != "nan" or bool(config.api_key)),
+                    "uses_environment_key": name == "nan"
+                    and not self.entries[name]["key"]
+                    and bool(config.api_key),
                     "base_url": config.base_url if name == "custom" else None,
                     "has_key": bool(config.api_key),
                 }
@@ -130,6 +150,8 @@ class Providers:
     def select(self, provider: str, revision: str | None, consent: bool) -> tuple[LlmClient, str]:
         client, current = self.resolve(provider)
         config = client.config
+        if provider == "nan" and not config.api_key:
+            raise LlmDisabled("the NaN key is unavailable")
         if revision is not None and revision != current:
             raise LlmDisabled("the provider changed; refresh and select it again")
         if not is_loopback(config.host) or config.proxy_url:
@@ -176,7 +198,7 @@ class Providers:
         self._write(entries, default)
 
     async def discover(self, draft: ProviderDraft) -> list[str]:
-        client = self._client(self._entry(draft))
+        client = self._client(draft.provider, self._entry(draft))
         if client.config.proxy_url and not client.config.allow_remote:
             raise LlmRemoteNotAllowed("proxy connections require remote authorization")
         try:
