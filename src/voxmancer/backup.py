@@ -36,7 +36,7 @@ from voxmancer.instance_lock import AlreadyRunning, InstanceLock
 SCHEMA = 1
 MANIFEST = "manifest.json"
 DB_NAME = "voxmancer.db"
-DATA_DIRS = ("audio", "artifacts", "work")
+DATA_DIRS = ("audio", "artifacts", "work", "preferences")
 EXCLUDED = ("tmp", ".scheduler.lock", "voxmancer.db-wal", "voxmancer.db-shm")
 MAX_MANIFEST_BYTES = 8 * 1024 * 1024
 
@@ -94,6 +94,8 @@ def _reject_symlinks(root: Path) -> None:
 
 
 def _copy_tree(source: Path, destination: Path) -> None:
+    if source.is_symlink():
+        raise BackupError(f"refusing to follow a symlink inside the data directory: {source}")
     if not source.is_dir():
         return
     _reject_symlinks(source)

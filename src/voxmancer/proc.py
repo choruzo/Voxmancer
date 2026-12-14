@@ -9,10 +9,12 @@ returning.
 from __future__ import annotations
 
 import os
+import select
 import signal
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from threading import Event
 
 _registry_lock = threading.Lock()
@@ -68,6 +70,40 @@ def terminate_group(proc: subprocess.Popen[bytes], grace_s: float = 2.0) -> None
     proc.wait()
 
 
+def _wait_controlled(
+    proc: subprocess.Popen[bytes], cancel_event: Event | None, timeout_s: float
+) -> int:
+    """Wake on child exit on Linux, checking cancellation at least every 50 ms."""
+    deadline = time.monotonic() + timeout_s
+    try:
+        fd = os.pidfd_open(proc.pid)
+    except (AttributeError, OSError):
+        # Older kernels and some container profiles do not allow pidfd_open.
+        fd = None
+    try:
+        if fd is not None:
+            poller = select.poll()
+            poller.register(fd, select.POLLIN)
+        while proc.poll() is None:
+            if cancel_event is not None and cancel_event.is_set():
+                raise ProcessCancelled("process cancelled")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ProcessTimeout(f"process exceeded the {timeout_s:.0f} s timeout")
+            interval = min(remaining, 0.05)
+            if fd is not None:
+                poller.poll(max(1, int(interval * 1000)))
+            elif cancel_event is not None:
+                cancel_event.wait(interval)
+            else:
+                time.sleep(interval)
+        assert proc.returncode is not None
+        return proc.returncode
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
 def run_controlled(
     command: list[str],
     *,
@@ -77,6 +113,8 @@ def run_controlled(
     stderr: int | None = subprocess.DEVNULL,
     register: bool = False,
     terminate_grace_s: float = 2.0,
+    env: dict[str, str] | None = None,
+    on_child_start: Callable[[int], None] | None = None,
 ) -> int:
     """Run ``command`` in its own session, honouring cancellation and a deadline.
 
@@ -86,31 +124,30 @@ def run_controlled(
     ``register`` exposes the child PID through :func:`active_pids` while the
     process is alive (observability); it is always unregistered before return.
     """
+    if cancel_event is not None and cancel_event.is_set():
+        raise ProcessCancelled("process cancelled")
     proc = subprocess.Popen(
         command,
         stdin=subprocess.DEVNULL,
         stdout=stdout,
         stderr=stderr,
         start_new_session=True,
+        env=env,
     )
     if register:
         register_process(proc.pid)
-    deadline = time.monotonic() + timeout_s
     try:
-        while proc.poll() is None:
-            if cancel_event is not None and cancel_event.is_set():
-                terminate_group(proc, terminate_grace_s)
-                raise ProcessCancelled("process cancelled")
-            if time.monotonic() >= deadline:
-                terminate_group(proc, terminate_grace_s)
-                raise ProcessTimeout(f"process exceeded the {timeout_s:.0f} s timeout")
-            time.sleep(0.05)
-        assert proc.returncode is not None
-        return proc.returncode
+        if on_child_start is not None:
+            try:
+                on_child_start(proc.pid)
+            except Exception:  # noqa: BLE001 - an observer must never abort inference
+                pass
+        return _wait_controlled(proc, cancel_event, timeout_s)
     finally:
         try:
             if proc.poll() is None:
                 terminate_group(proc, terminate_grace_s)
+                proc.wait()
         finally:
             if register:
                 unregister_process(proc.pid)

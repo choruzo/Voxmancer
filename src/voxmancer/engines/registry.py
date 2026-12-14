@@ -11,6 +11,7 @@ from typing import Protocol
 from voxmancer.engines.base import Transcriber
 from voxmancer.engines.crispasr import CrispAsrEngine
 from voxmancer.engines.fake import FakeEngine
+from voxmancer.engines.resident import CrispAsrServer
 from voxmancer.models import Capabilities
 from voxmancer.settings import Settings
 
@@ -33,6 +34,17 @@ class EngineRegistry:
         except KeyError as exc:
             raise EngineNotFound(f"unknown engine '{key}'") from exc
 
+    def close(self) -> None:
+        for engine in self._engines.values():
+            close = getattr(engine, "close", None)
+            if close is not None:
+                close()
+
+    @property
+    def resident(self) -> CrispAsrServer | None:
+        engine = self.get()
+        return engine if isinstance(engine, CrispAsrServer) else None
+
     def capabilities(self) -> list[Capabilities]:
         return [engine.capabilities for engine in self._engines.values()]
 
@@ -49,6 +61,8 @@ def build_registry(settings: Settings) -> EngineRegistry:
                 "it must never be selected implicitly in production"
             )
         engines["fake"] = FakeEngine(delay_s=settings.fake_delay_s, fail=settings.fake_fail)
+    elif settings.engine == "crispasr-server":
+        engines["crispasr-server"] = CrispAsrServer(settings)
     elif settings.engine == "crispasr-cli":
         if settings.crispasr_bin is None or settings.crispasr_model is None:
             raise ValueError(
@@ -59,6 +73,7 @@ def build_registry(settings: Settings) -> EngineRegistry:
             model_path=settings.crispasr_model,
             binary_sha256=settings.crispasr_sha256,
             threads=settings.crispasr_threads,
+            fast_partials=settings.crispasr_fast_partials,
             timeout_s=settings.inference_timeout_s,
             max_concurrency=settings.crispasr_max_concurrency,
         )

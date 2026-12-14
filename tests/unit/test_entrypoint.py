@@ -4,8 +4,11 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
 
-def test_entrypoint_does_not_execute_an_unverified_binary(tmp_path: Path) -> None:
+
+@pytest.mark.parametrize("engine", ["crispasr-cli", "crispasr-server"])
+def test_entrypoint_does_not_execute_an_unverified_binary(tmp_path: Path, engine: str) -> None:
     script = Path(__file__).resolve().parents[2] / "deploy" / "docker" / "entrypoint.sh"
     marker = tmp_path / "executed"
     fake = tmp_path / "crispasr"
@@ -19,7 +22,7 @@ def test_entrypoint_does_not_execute_an_unverified_binary(tmp_path: Path) -> Non
     env = {
         **os.environ,
         "MARKER": str(marker),
-        "VOXMANCER_ENGINE": "crispasr-cli",
+        "VOXMANCER_ENGINE": engine,
         "VOXMANCER_CRISPASR_BIN": str(fake),
         "VOXMANCER_CRISPASR_MODEL": str(model),
         "VOXMANCER_CRISPASR_SHA256": "0" * 64,

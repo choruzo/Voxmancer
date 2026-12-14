@@ -1,0 +1,94 @@
+{
+  "bootstrap": {
+    "ci": 0.95,
+    "paired_by": "clip",
+    "resamples": 1000
+  },
+  "clips": [
+    {
+      "duration_s": 1,
+      "license": "M7 TTS",
+      "sha256": "25ffb4af7706c53d77394da015165d09ae9a6d364a19af401836328965a7ae84"
+    },
+    {
+      "duration_s": 3,
+      "license": "M7 TTS",
+      "sha256": "da0e5a940d29b79089ea3ac1eb7aa8abe1ed4e0d7740406e453ac19028e97afd"
+    },
+    {
+      "duration_s": 5,
+      "license": "M7 TTS",
+      "sha256": "16cc0c405a72123b5d1b2ee08ac0deb81e78ca226f335ab644583f251716139b"
+    }
+  ],
+  "cold_probe": true,
+  "command": [
+    "short_latency.py"
+  ],
+  "controls": {
+    "concurrency": 1,
+    "frame_ms": 100,
+    "mem_floor_mib": 1024,
+    "partials_interval_ms": 1200,
+    "realtime_factor": 1
+  },
+  "created_at": "2026-12-13T22:03:57.381172+00:00",
+  "dataset": {
+    "audio_seconds": 9.0,
+    "clips": 3,
+    "license": "M7 TTS",
+    "manifest_name": "manifest.json",
+    "sha256": "a76a410f93061d23f741736c711dbfe40734e37bc2587e917e1698dae1c326a0"
+  },
+  "experiment_id": "short-latency",
+  "host_id": "current-7730u",
+  "hypothesis": "Lower file, first partial and final latency with identical finals",
+  "non_inferiority": {
+    "term_miss_margin_pp": 2.0,
+    "wer_margin_pp": 0.5
+  },
+  "notes": "",
+  "order": "A/B interleaved",
+  "outputs": {
+    "fingerprint": "fingerprint.json",
+    "results": "results.jsonl",
+    "summary": "summary.json"
+  },
+  "reps": 5,
+  "run_id": "20261213-v1",
+  "run_kind": [
+    "cold_uncontrolled"
+  ],
+  "scenario": {
+    "file": [
+      1,
+      3,
+      5
+    ],
+    "live": [
+      3,
+      5
+    ],
+    "partials": [
+      3,
+      5
+    ]
+  },
+  "seed": 20261210,
+  "systems": [
+    "A",
+    "B"
+  ],
+  "variables": {
+    "concurrency": 1,
+    "dtype": "float32",
+    "engine": "crispasr",
+    "language": "es",
+    "model": "nano",
+    "profile": "benchmark",
+    "quant": "q4_k",
+    "threads": 4,
+    "transcript_mode": "verbatim"
+  },
+  "warmup": "3 per scenario and build using the longest case"
+}

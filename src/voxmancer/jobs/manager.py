@@ -444,6 +444,7 @@ class JobManager:
             engine = self.registry.get(engine_id)
             request = TranscriptionRequest(
                 audio_path=work_path,
+                normalized_pcm=True,
                 model=job.model_id,
                 language=job.language,
                 transcript_mode=job.transcript_mode,

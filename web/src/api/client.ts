@@ -12,6 +12,7 @@ export type Capabilities = components["schemas"]["CapabilitiesOut"];
 export type Stats = components["schemas"]["StatsOut"];
 export type KeyCreated = components["schemas"]["KeyCreated"];
 export type KeyInfo = components["schemas"]["KeyOut"];
+export type ResidentSettings = components["schemas"]["ResidentSettingsOut"];
 
 export type DataDirBytes = {
   audio: number;
@@ -64,6 +65,7 @@ export type SystemInfo = {
   host: string;
   auth_required: boolean;
   engines: string[];
+  resident?: ResidentSettings | null;
   queue_depth: number;
   resources?: Resources;
   metrics?: MetricsInfo;
@@ -350,6 +352,9 @@ export function createApi(client: ApiClient, baseUrl: string, apiKey: string | n
 
     getSystem: () =>
       unwrap(client.GET("/api/v1/system")) as Promise<unknown> as Promise<SystemInfo>,
+
+    setResidentTimeout: (seconds: number | null) =>
+      unwrap(client.PUT("/api/v1/settings/resident", { body: { idle_timeout_s: seconds } })),
 
     getStats: () => unwrap(client.GET("/api/v1/stats")),
 

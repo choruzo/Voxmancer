@@ -119,3 +119,24 @@ def test_registry_ignores_invalid_pids() -> None:
     register_process(0)
     assert -1 not in active_pids()
     assert 0 not in active_pids()
+
+
+def test_pidfd_denied_falls_back_and_reaps(monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-32: hardened containers can deny pidfd_open."""
+
+    def denied(pid: int) -> int:
+        raise PermissionError
+
+    monkeypatch.setattr(os, "pidfd_open", denied, raising=False)
+    before = active_pids()
+    assert run_controlled(["true"], cancel_event=None, timeout_s=5, register=True) == 0
+    with pytest.raises(ProcessTimeout):
+        run_controlled(["sleep", "30"], cancel_event=None, timeout_s=0.02, register=True)
+    assert active_pids() == before
+
+
+def test_cancel_before_start_never_spawns(tmp_path: Path) -> None:
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(ProcessCancelled):
+        run_controlled([str(tmp_path / "not-installed")], cancel_event=cancel, timeout_s=5)

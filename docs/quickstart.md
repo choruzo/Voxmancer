@@ -356,11 +356,40 @@ Long files should use the jobs API, not the synchronous OpenAI-compatible
 endpoint. Jobs survive a restart; an interrupted `running` job is reconciled to
 `failed/worker_restart`, not silently reported as complete.
 
+### Optional resident model for the API on Linux
+
+Drain pending jobs before changing engines. Keep the existing binary, model
+and checksum settings, then add these values to the server environment and
+restart the API using your usual deployment method.
+
+```dotenv
+VOXMANCER_ENGINE=crispasr-server
+VOXMANCER_CRISPASR_IDLE_TIMEOUT_S=300
+VOXMANCER_CRISPASR_MAX_CONCURRENCY=1
+```
+
+The first request loads the model. Each idle copy is released after five
+minutes by default. In **Ajustes → Modelo en memoria**, an administrator
+can save a different interval (1–86400 seconds) for the installation.
+It takes effect without a restart and persists across restarts. Choose
+**Restaurar valor del servidor** to use the environment again. A shorter
+interval never interrupts an active transcription.
+
+For two independent CPU workers, set both `VOXMANCER_MAX_CONCURRENT_JOBS`
+and `VOXMANCER_CRISPASR_MAX_CONCURRENCY` to 2 with the default global budget.
+Allow RAM for both copies and see the [memory limits](architecture.md#131-topología-a--solo-cpu-servicio-permanente).
+Clean mode uses the CLI. To return to per-request loading, drain the queue
+and set `VOXMANCER_ENGINE=crispasr-cli` before restarting the API.
+
 ## 10. Live transcription
 
 Open `/live` in the UI, grant microphone permission and start a session. Live
 is **incremental segmented transcription**: the model has no native streaming.
 Final segments are the default; partial results are optional and labelled.
+With the CLI adapter and partials enabled, Voxmancer skips GGUF repacking on previews up to 5 seconds
+long. Preview wording and timestamps can change. File jobs and final results
+keep the usual decoding settings. To disable the shortcut, set
+`VOXMANCER_CRISPASR_FAST_PARTIALS=false` before starting the API.
 The microphone API requires a secure context: use `https://` or `localhost`.
 Without TLS the browser blocks `getUserMedia` even if the API is healthy.
 
@@ -546,7 +575,7 @@ docker compose up -d voxmancer
 ```
 
 The archive contains `voxmancer.db` (SQLite backup API, WAL included),
-`audio/`, `artifacts/`, `work/`, an optional `config/`, and a manifest with
+`audio/`, `artifacts/`, `work/`, `preferences/` if present, an optional `config/`, and a manifest with
 per-file SHA-256. `tmp/` and the scheduler lock are excluded; models are not
 included. The archive is mode `0600` and contains transcripts, audio and API
 key hashes: keep it private. Restore validates the TAR structure, rejects

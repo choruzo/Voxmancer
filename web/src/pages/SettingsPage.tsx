@@ -11,8 +11,99 @@ import {
 } from "../components/ui";
 import { CopyIcon } from "../components/icons";
 import { useApi, useAuth, useBackend, useConnection, useTheme } from "../app/context";
-import type { KeyCreated, KeyInfo } from "../api/client";
+import type { KeyCreated, KeyInfo, ResidentSettings } from "../api/client";
 import { formatBytes, formatDuration, formatRelative } from "../lib/format";
+
+function ResidentCard({ settings: snapshot }: { settings: ResidentSettings }) {
+  const api = useApi();
+  const { refresh } = useBackend();
+  const [settings, setSettings] = useState(snapshot);
+  useEffect(() => setSettings(snapshot), [snapshot]);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const value = draft ?? String(settings.idle_timeout_s);
+  const seconds = Number(value);
+  const valid = Number.isInteger(seconds) && seconds >= 1 && seconds <= 86400;
+
+  const save = async (timeout: number | null) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setSaved(null);
+    try {
+      const updated = await api.setResidentTimeout(timeout);
+      setSettings(updated);
+      setDraft(null);
+      setSaved(`Tiempo de inactividad guardado en el servidor (${updated.idle_timeout_s} s).`);
+      await refresh();
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card
+      title="Modelo en memoria"
+      hint="Cada copia se descarga de la RAM tras el tiempo indicado sin transcribir. La siguiente petición la vuelve a cargar."
+      actions={
+        <span className="badge badge-active">
+          Copias en memoria · {settings.loaded_workers} de {settings.max_workers}
+        </span>
+      }
+    >
+      <form className="stack" onSubmit={(event) => {
+        event.preventDefault();
+        if (settings.editable && valid && seconds !== settings.idle_timeout_s) void save(seconds);
+      }}>
+        <div className="grid-2">
+          <Field
+            label="Tiempo de inactividad en segundos"
+            htmlFor="resident-idle"
+            hint="Entre 1 segundo y 24 horas. Se aplica a todos los usuarios sin reiniciar."
+            error={valid ? null : "Introduce un número entero entre 1 y 86400."}
+          >
+            <TextInput id="resident-idle" type="number" min={1} max={86400} step={1} required
+              value={value} disabled={busy || !settings.editable} aria-invalid={!valid}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setSaved(null);
+                setError(null);
+              }}
+            />
+          </Field>
+          <dl className="kv">
+            <dt>Tiempo aplicado</dt>
+            <dd>{formatDuration(settings.idle_timeout_s)}
+              {settings.idle_timeout_s >= 3600 && settings.idle_timeout_s % 60 !== 0
+                ? ` ${settings.idle_timeout_s % 60} s` : ""}
+            </dd>
+            <dt>Origen</dt>
+            <dd>{settings.overridden ? "Ajustes web" : "Configuración del servidor"}</dd>
+          </dl>
+        </div>
+        {settings.editable ? (
+          <div className="row">
+            <Button type="submit" variant="primary" loading={busy}
+              disabled={!valid || seconds === settings.idle_timeout_s}>
+              Guardar tiempo
+            </Button>
+            {settings.overridden ? (
+              <Button variant="ghost" disabled={busy} onClick={() => void save(null)}>
+                Restaurar valor del servidor ({settings.default_idle_timeout_s} s)
+              </Button>
+            ) : null}
+          </div>
+        ) : <p className="small muted">Solo un administrador puede cambiar este ajuste.</p>}
+        {saved ? <p className="small" role="status">{saved}</p> : null}
+        {error ? <ErrorBanner error={error} title="No se pudo guardar el tiempo de inactividad" /> : null}
+      </form>
+    </Card>
+  );
+}
 
 export function SettingsPage() {
   const api = useApi();
@@ -122,6 +213,12 @@ export function SettingsPage() {
         title="Ajustes"
         subtitle="Conexión, autenticación, tema y límites reales del backend. Nada de esta página sale de tu instalación."
       />
+
+      {system?.resident ? (
+        <div style={{ marginBottom: "1rem" }}>
+          <ResidentCard key={`${baseUrl}:${String(system.resident.editable)}`} settings={system.resident} />
+        </div>
+      ) : null}
 
       <div className="grid-2">
         <Card

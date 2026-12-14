@@ -686,15 +686,15 @@ class LiveSession:
         await self._handle_events(events)
 
     def _maybe_partial(self) -> None:
-        if not self.config.partials:
-            return
-        snapshot = self._segmenter.current_audio()
-        if snapshot is None or snapshot.duration_s < 1.0:
+        if not self.config.partials or self._partial_queue.full():
             return
         now = time.monotonic()
         if now - self._last_partial_at < self.settings.live_partial_interval_ms / 1000:
             return
-        if self._partial_queue.full():
+        if self._segmenter.pending_frames * self._segmenter.config.frame_samples < SAMPLE_RATE:
+            return
+        snapshot = self._segmenter.current_audio()
+        if snapshot is None:
             return
         self._last_partial_at = now
         self._partial_queue.put_nowait(snapshot)
@@ -723,8 +723,6 @@ class LiveSession:
             while True:
                 audio = await self._partial_queue.get()
                 try:
-                    if audio.segment_id in self._final_ids:
-                        continue
                     await self._run_inference(audio, final=False)
                 finally:
                     self._partial_queue.task_done()
@@ -739,8 +737,14 @@ class LiveSession:
             if final:
                 self._pending_ids.discard(audio.segment_id)
             return
+        # A closed segment already has a final queued, even if it hasn't run.
+        if not final and audio.segment_id in self._expected_ids:
+            return
         wait_started = time.monotonic()
         async with self.engine_slot():
+            # It may have closed while waiting for the shared inference slot.
+            if not final and audio.segment_id in self._expected_ids:
+                return
             queue_wait = time.monotonic() - wait_started
             self._last_queue_latency = queue_wait
             self._max_queue_latency = max(self._max_queue_latency, queue_wait)
@@ -768,6 +772,8 @@ class LiveSession:
                     return
                 request = TranscriptionRequest(
                     audio_path=path,
+                    normalized_pcm=True,
+                    is_partial=not final,
                     model=self.config.model,
                     language=self.config.language,
                     transcript_mode="verbatim",
@@ -844,7 +850,11 @@ class LiveSession:
         self._emit(event)
 
     def _partial_result(self, audio: SegmentAudio, result: TranscriptionResult) -> None:
-        if audio.segment_id in self._final_ids:
+        if (
+            audio.segment_id in self._final_ids
+            or audio.segment_id in self._empty_ids
+            or audio.segment_id in self._failed_segments
+        ):
             return
         text = result.text.strip()
         if not text:

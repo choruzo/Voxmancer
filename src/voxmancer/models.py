@@ -131,6 +131,9 @@ class TranscriptionRequest:
     transcript_mode: str = "verbatim"
     word_timestamps: bool = True
     beam_size: int | None = None
+    # Internal hints only. Raw user inputs must always go through ffprobe.
+    normalized_pcm: bool = False
+    is_partial: bool = False
 
 
 class VoxmancerError(Exception):

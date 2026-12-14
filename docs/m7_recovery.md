@@ -26,6 +26,8 @@ El archivo contiene:
   copia el `.db` a mano).
 - `audio/`, `artifacts/` y `work/` (audio, transcripciones derivadas y WAV
   normalizados). `tmp/` y `.scheduler.lock` se excluyen.
+- `preferences/` cuando existe. Incluye el plazo de inactividad guardado
+  desde Ajustes, que al restaurar vuelve a tener prioridad sobre el entorno.
 - `config/` solo si se pasa `--config`; ese fichero puede contener secretos.
 - `manifest.json` con versión del paquete, revisión de esquema, fecha, ruta de
   origen, lista de ficheros, tamaño y SHA-256 de cada uno.

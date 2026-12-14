@@ -4,6 +4,8 @@ import array
 import asyncio
 import math
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, cast
 
@@ -12,6 +14,7 @@ import pytest
 from voxmancer.engines.fake import FakeEngine
 from voxmancer.engines.registry import EngineRegistry
 from voxmancer.jobs.manager import JobManager
+from voxmancer.live.segmenter import SegmentAudio, SegmentClosed
 from voxmancer.live.session import LiveSession, LiveSessionConfig, LiveState
 from voxmancer.models import TranscriptionResult
 from voxmancer.settings import Settings
@@ -84,6 +87,68 @@ def live_settings(tmp_path: Path, **overrides: Any) -> Settings:
         live_partial_interval_ms=100,
         **overrides,
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("close_while_waiting", [False, True])
+async def test_closed_segment_skips_queued_partial(
+    tmp_path: Path, close_while_waiting: bool
+) -> None:
+    """FR-72: a queued preview must never delay the final of a closed segment."""
+    engine = FakeEngine()
+    session, _ = make_session(live_settings(tmp_path), engine, partials=True)
+    audio = SegmentAudio(1, 0, tone(1.0), time.monotonic())
+    waiting = asyncio.Event()
+    release = asyncio.Event()
+
+    @asynccontextmanager
+    async def slot() -> AsyncIterator[None]:
+        waiting.set()
+        await release.wait()
+        yield
+
+    session.engine_slot = slot
+    if not close_while_waiting:
+        await session._handle_events([SegmentClosed(audio)])
+    task = asyncio.create_task(session._run_inference(audio, final=False))
+    if close_while_waiting:
+        await asyncio.wait_for(waiting.wait(), 2)
+        await session._handle_events([SegmentClosed(audio)])
+    release.set()
+    await task
+    assert engine.max_active == 0
+    assert waiting.is_set() is close_while_waiting
+    assert session._pending_ids == {1}
+    closed = await session._segment_queue.get()
+    assert closed is not None
+    await session._run_inference(closed, final=True)
+    assert engine.max_active == 1
+    assert session._integrity()["complete"]
+    assert session._final_ids == {1}
+
+
+@pytest.mark.parametrize("reason", ["empty", "timeout"])
+def test_late_partial_does_not_restore_dropped_segment(tmp_path: Path, reason: str) -> None:
+    """FR-72: a second engine slot may finish a preview after segment_dropped."""
+    from unittest.mock import Mock
+
+    session, _ = make_session(live_settings(tmp_path), FakeEngine(), partials=True)
+    audio = SegmentAudio(1, 0, tone(1.0), time.monotonic())
+    session._segment_failed(1, reason, final=True)
+    session._partial_result(audio, Mock(text="preview", segments=[]))
+    assert session._first_partial_at is None
+    assert not session._partial_revisions
+
+
+def test_partial_is_copied_only_when_due(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    session, _ = make_session(live_settings(tmp_path), FakeEngine(), partials=True)
+    session._segmenter.feed(tone(1.2))
+    start = time.monotonic()
+    session._maybe_partial()
+    assert session._partial_queue.get_nowait().closed_at >= start
+    monkeypatch.setattr(session._segmenter, "current_audio", lambda: pytest.fail("extra copy"))
+    session._last_partial_at = time.monotonic()
+    session._maybe_partial()
 
 
 @pytest.mark.asyncio

@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import signal
 import subprocess
 import tempfile
 import time
@@ -24,7 +23,7 @@ from pathlib import Path
 from threading import Event
 from typing import Any
 
-from voxmancer.audio.probe import probe, sha256_file
+from voxmancer.audio.probe import sha256_file, transcription_duration_s
 from voxmancer.config import LANGUAGES
 from voxmancer.engines.base import Transcriber
 from voxmancer.models import (
@@ -41,7 +40,7 @@ from voxmancer.models import (
     Word,
     WordTimestampsInfo,
 )
-from voxmancer.proc import register_process, unregister_process
+from voxmancer.proc import ProcessCancelled, ProcessTimeout, run_controlled
 
 LANGUAGE_CHOICES = (*LANGUAGES, "auto")
 _VERSION_RE = re.compile(r"version\s*:\s*(\S+)")
@@ -61,6 +60,7 @@ class CrispAsrEngine(Transcriber):
         threads: int = 4,
         timeout_s: float = 3600.0,
         max_concurrency: int = 1,
+        fast_partials: bool = True,
         on_child_start: Callable[[int], None] | None = None,
     ) -> None:
         if max_concurrency < 1:
@@ -71,6 +71,7 @@ class CrispAsrEngine(Transcriber):
         self.binary_sha256 = binary_sha256.lower() if binary_sha256 else None
         self.model_id = model_id
         self.threads = threads
+        self.fast_partials = fast_partials
         self.timeout_s = timeout_s
         self.capabilities = Capabilities(
             id=self.id,
@@ -130,7 +131,9 @@ class CrispAsrEngine(Transcriber):
     ) -> TranscriptionResult:
         started = time.perf_counter()
         self._validate_request(request)
-        info = probe(request.audio_path)
+        duration_s = transcription_duration_s(
+            request.audio_path, normalized_pcm=request.normalized_pcm
+        )
         self.last_engine_seconds = None
         self.last_audio_seconds = None
 
@@ -156,10 +159,24 @@ class CrispAsrEngine(Transcriber):
             if request.beam_size:
                 cmd += ["-bs", str(request.beam_size)]
 
-            self._run(cmd, stderr_path, cancel_event, timeout_s or self.timeout_s)
+            # Repacking trades extra startup time for faster matrix operations.
+            # It can affect decoding, so only change it for short, replaceable
+            # previews. Never change a final, a file job or an operator override.
+            env = None
+            if self.fast_partials and request.is_partial and duration_s <= 5.0:
+                env = os.environ.copy()
+                env.setdefault("CRISPASR_GGUF_REPACK", "0")
+            self._run(cmd, stderr_path, cancel_event, timeout_s or self.timeout_s, env=env)
             data = self._read_json(prefix.with_suffix(".json"))
 
         segments = self._parse_segments(data)
+        result = self._build_result(request, duration_s, segments)
+        self.last_wall_seconds = time.perf_counter() - started
+        return result
+
+    def _build_result(
+        self, request: TranscriptionRequest, duration_s: float, segments: list[Segment]
+    ) -> TranscriptionResult:
         text = " ".join(s.text for s in segments if s.text).strip()
         if request.word_timestamps is False:
             for segment in segments:
@@ -181,12 +198,11 @@ class CrispAsrEngine(Transcriber):
                 }
             )
 
-        self.last_wall_seconds = time.perf_counter() - started
         return TranscriptionResult(
             text=text,
             language_requested=request.language or "auto",
             language_detected=None,
-            duration_s=info.duration_s,
+            duration_s=duration_s,
             segments=segments,
             engine=EngineInfo(
                 id=self.id,
@@ -238,83 +254,48 @@ class CrispAsrEngine(Transcriber):
         if not self.model_path.exists():
             raise EngineUnavailableError(f"GGUF model not found: {self.model_path}")
 
+    def _child_started(self, pid: int) -> None:
+        self.last_pid = pid
+        if self.on_child_start is not None:
+            self.on_child_start(pid)
+
     def _run(
         self,
         cmd: list[str],
         stderr_path: Path,
         cancel_event: Event,
         timeout_s: float,
+        *,
+        env: dict[str, str] | None,
     ) -> None:
         self._verify_binary()
         try:
             with stderr_path.open("wb") as stderr:
-                proc = subprocess.Popen(
+                returncode = run_controlled(
                     cmd,
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=stderr,
-                    start_new_session=True,
+                    cancel_event=cancel_event,
+                    timeout_s=timeout_s,
+                    stderr=stderr.fileno(),
+                    register=True,
+                    on_child_start=self._child_started,
+                    env=env,
                 )
+        except ProcessCancelled as exc:
+            raise EngineCancelledError("crispasr cancelled") from exc
+        except ProcessTimeout as exc:
+            raise EngineTimeoutError(f"crispasr exceeded the {timeout_s:.0f} s timeout") from exc
         except OSError as exc:
             raise EngineUnavailableError(f"cannot execute {self.binary}") from exc
 
-        register_process(proc.pid)
-        self.last_pid = proc.pid
-        if self.on_child_start is not None:
-            try:
-                self.on_child_start(proc.pid)
-            except Exception:  # noqa: BLE001 - an observer must never abort inference
-                pass
-        deadline = time.monotonic() + timeout_s
-        try:
-            while proc.poll() is None:
-                if cancel_event.is_set():
-                    self._terminate(proc)
-                    raise EngineCancelledError("crispasr cancelled")
-                if time.monotonic() >= deadline:
-                    self._terminate(proc)
-                    raise EngineTimeoutError(f"crispasr exceeded the {timeout_s:.0f} s timeout")
-                time.sleep(0.05)
-            proc.wait()
-        finally:
-            try:
-                if proc.poll() is None:
-                    self._terminate(proc)
-                if proc.returncode is None:
-                    proc.wait()
-            finally:
-                unregister_process(proc.pid)
-
         stderr_text = stderr_path.read_text(encoding="utf-8", errors="replace")
-        if proc.returncode != 0:
+        if returncode != 0:
             tail = " | ".join(stderr_text.strip().splitlines()[-3:])
-            raise EngineError(f"crispasr failed with exit code {proc.returncode}: {tail}")
+            raise EngineError(f"crispasr failed with exit code {returncode}: {tail}")
 
         timing = _TIMING_RE.search(stderr_text)
         if timing:
             self.last_audio_seconds = float(timing.group(1))
             self.last_engine_seconds = float(timing.group(2))
-
-    @staticmethod
-    def _terminate(proc: subprocess.Popen[bytes]) -> None:
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            return
-        except OSError:
-            proc.terminate()
-        try:
-            proc.wait(timeout=2)
-            return
-        except subprocess.TimeoutExpired:
-            pass
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            return
-        except OSError:
-            proc.kill()
-        proc.wait()
 
     def _read_version(self) -> str:
         if not self.binary.exists():
