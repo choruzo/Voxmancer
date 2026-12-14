@@ -77,3 +77,17 @@ def test_empty_llm_output_is_valid() -> None:
     report = validate_output(LlmOutput(), segment_texts={})
     assert report.output.decisions == []
     assert not report.dropped
+
+
+def test_relative_deadlines_need_literal_evidence():
+    payload = _payload()
+    task = payload["action_items"][0]
+    task.update(due_date=None, due_text="el miércoles")
+    texts = {0: "Marta preparará la guía el miércoles", 1: "Otro asunto"}
+    task["segment_ids"] = [0]
+    assert (
+        validate_output(payload, segment_texts=texts).output.action_items[0].due_text
+        == "el miércoles"
+    )
+    task["due_text"] = "el jueves"
+    assert validate_output(payload, segment_texts=texts).output.action_items[0].due_text is None

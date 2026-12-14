@@ -8,6 +8,8 @@ import { TranscriptPage } from "./TranscriptPage";
 
 const { api } = vi.hoisted(() => ({
   api: {
+    listAnalysis: vi.fn(),
+    getSystem: vi.fn(),
     getJob: vi.fn(),
     getResult: vi.fn(),
     editResult: vi.fn(),
@@ -92,6 +94,8 @@ function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   api.getJob.mockResolvedValue(JOB);
+  api.listAnalysis.mockResolvedValue([]);
+  api.getSystem.mockResolvedValue({});
   api.getResult.mockResolvedValue(RESULT);
   api.getAudioStream.mockResolvedValue({
     url: `/api/v1/jobs/${JOB_ID}/audio?token=test-token`,
@@ -232,4 +236,24 @@ describe("TranscriptPage", () => {
     expect(api.getResult).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Hola" })).not.toBeInTheDocument();
   });
+});
+
+it("FR-96 loads the player at the cited segment and seeks again without a new URL", async () => {
+  const user = userEvent.setup();
+  api.listAnalysis.mockResolvedValue([{
+    kind: "llm", profile: "minutes", status: "succeeded", id: "minutes",
+    result: { result: { decisions: [{ text: "Publicar", segment_ids: [1, 0] }] } },
+  }]);
+  const { container } = renderPage();
+  await user.click(await screen.findByRole("button", { name: "Ir a la cita 00:02.500" }));
+  const audio = await waitFor(() => {
+    const node = container.querySelector("audio");
+    expect(node).toBeInTheDocument();
+    return node!;
+  });
+  fireEvent.loadedMetadata(audio);
+  expect(audio.currentTime).toBe(2.5);
+  await user.click(screen.getByRole("button", { name: "Ir a la cita 00:00.000" }));
+  expect(audio.currentTime).toBe(0);
+  expect(api.getAudioStream).toHaveBeenCalledTimes(1);
 });

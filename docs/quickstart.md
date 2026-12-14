@@ -445,7 +445,11 @@ bound.
 
 ## 12. LiteLLM, summaries and minutes (experimental)
 
-LLM analysis is disabled while `VOXMANCER_LLM_BASE_URL` is empty. It sends the
+LLM analysis is disabled until a provider is configured. Administrators can use
+**Ajustes → Proveedores de IA** or configure the environment provider below.
+See the [M8 guide](m8.md) for NaN, Ollama, LM Studio, OpenAI and custom endpoints.
+Web credentials live in the private file `secrets/llm.json` under the data directory.
+The built-in backup excludes this file. Analysis sends the
 effective transcript to an OpenAI-compatible endpoint; that is an explicit
 outbound call. Local endpoints do not need `VOXMANCER_LLM_ALLOW_REMOTE=true`;
 non-loopback endpoints do, and should be on a trusted network.
@@ -476,6 +480,11 @@ It is not required to transcribe.
 
 ### Request a summary or minutes
 
+The example uses a local default provider. For remote calls, check the selected
+host in `GET /api/v1/system` under `llm.providers`. With explicit consent include
+`provider` (its id), `provider_revision` (its revision) and `remote_consent: true`
+in the JSON body. Existing remote API clients must also supply these fields.
+
 ```bash
 curl -fsS -X POST -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' \
@@ -483,7 +492,7 @@ curl -fsS -X POST -H "Authorization: Bearer $KEY" \
   "http://127.0.0.1:8080/api/v1/jobs/$JOB/analysis"
 ```
 
-Profiles: `summary`, `minutes`, `actions`, `custom` (with `instructions`, max
+Profiles include `summary`, `minutes`, `actions`, `study`, plus `chat` and `custom` (with `instructions`, max
 4 000 characters). The result is a derived artifact with segment groundings.
 **Factual quality is not validated** (D-10); review minutes before using them.
 Prompt injection detection is limited (D-13). The endpoint is not an
@@ -638,7 +647,7 @@ docker compose down
 | `engine_unavailable`, `/ready` not ready | Check the binary path, execute bit, shared libraries and `VOXMANCER_CRISPASR_SHA256`. A hash mismatch is intentional: the binary is not run. |
 | `engine_unavailable` with a correct hash | The binary may be for another architecture or lack a library; run it manually from the same user and check `ldd`. |
 | `diarization_unavailable` | Install the `diarization` extra or use the `diarization`/`all` image variant, and set both model paths. |
-| LLM features do nothing / `llm_not_configured` | Set `VOXMANCER_LLM_BASE_URL` and `VOXMANCER_LLM_MODEL`. A non-loopback URL also needs `VOXMANCER_LLM_ALLOW_REMOTE=true`. |
+| LLM features do nothing / `llm_disabled` | Configure a provider in Settings or set `VOXMANCER_LLM_BASE_URL` and `VOXMANCER_LLM_MODEL`. A non-loopback URL also needs `VOXMANCER_LLM_ALLOW_REMOTE=true`. |
 | Docker cannot reach a host LiteLLM | `127.0.0.1` is the container. Use `host.docker.internal`, set `ALLOW_REMOTE=true`, and keep the gateway on a trusted network. |
 | `401` from the API | Send `Authorization: Bearer <key>`. Loopback native mode may not require a key, but Docker always does. |
 | `413` on upload | Raise `VOXMANCER_MAX_UPLOAD_BYTES` / `_MULTIPART_OVERHEAD_BYTES`, or split the file. |

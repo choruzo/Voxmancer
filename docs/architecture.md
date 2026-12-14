@@ -454,7 +454,10 @@ Limitaciones conocidas y documentadas:
 - La diarización es post-proceso opcional, CPU-capable, con etiquetas `S1..Sn`; no
   representa identidades (ADR 0020).
 - El LLM habla `POST {base_url}/chat/completions`, está desactivado por defecto y
-  pasa por loopback salvo autorización explícita (ADR 0021).
+  pasa por loopback salvo autorización explícita. M8 añade selección por grabación,
+  catálogo mediante `GET {base_url}/models`, consentimiento por petición remota
+  y credenciales de administración en un fichero de secretos separado. Véanse
+  el [contrato M8](m8.md) y el [ADR 0030](adr/0030-ai-providers.md).
 - La búsqueda usa FTS5 con degradación `LIKE` declarada (ADR 0025); las plantillas
   son JSON cerrado sin ejecución.
 - La persistencia Live es opt-in y materializa un job `source=live` con integridad

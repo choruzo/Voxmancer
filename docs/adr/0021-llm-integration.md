@@ -6,6 +6,8 @@
 - **Relacionado:** `docs/m6_plan.md` §4, ADR 0003 (stack), ADR 0005
   (compatibilidad OpenAI), ADR 0022 (ciclo de vida), R-34/R-35/R-36
 
+> M8 amplía los puntos 2, 4 y 5 mediante el [ADR 0030](0030-ai-providers.md).
+
 ## Contexto
 
 M6 debe producir resúmenes, actas, decisiones y tareas sin depender de un proveedor

@@ -982,3 +982,56 @@ button.word {
 .live-partial .badge {
   justify-self: start;
 }
+
+.analysis-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 0.85rem;
+}
+.analysis-cards:empty { display: none; }
+.analysis-card, .analysis-chat {
+  border-radius: var(--radius);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 1rem;
+}
+.analysis-content, .analysis-chat { overflow-wrap: anywhere; line-height: 1.55; }
+.analysis-content summary { color: var(--accent); cursor: pointer; }
+.analysis-card h4 { display: flex; justify-content: space-between; margin: 0; }
+.analysis-card h4 span { font-weight: 500; color: var(--muted); font-size: 0.85rem; }
+.analysis-card > div { padding-top: 0.8rem; }
+.analysis-card > div + div { border-top: 1px solid var(--border); margin-top: 0.8rem; }
+.analysis-task { display: flex; align-items: baseline; gap: 0.5rem; cursor: pointer; }
+.analysis-task input { margin: 0; accent-color: var(--success); }
+.analysis-task input:checked + span { text-decoration: line-through; color: var(--muted); }
+.analysis-task + div { margin-left: 1.4rem; }
+.analysis-citations { color: var(--accent); font-size: 0.78rem; }
+.analysis-cite {
+  display: inline-block;
+  margin: 0.15rem 0 0 0.4rem;
+  padding: 0.18rem 0.45rem;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  border-radius: 2rem;
+  color: var(--accent);
+  cursor: pointer;
+}
+.analysis-cite:hover { border-color: var(--accent); }
+.analysis-chat { max-height: 28rem; overflow: auto; }
+.chat-turn + .chat-turn, .chat-turn + .chat-question { margin-top: 1.25rem; }
+.chat-question, .chat-answer {
+  padding: 0.75rem 1rem;
+  max-width: 90%;
+  width: fit-content;
+  white-space: pre-wrap;
+  border-radius: 1rem 1rem 1rem 0.2rem;
+  background: var(--surface-2);
+}
+.chat-question {
+  background: var(--accent);
+  color: var(--accent-ink);
+  margin-left: auto;
+  border-radius: 1rem 1rem 0.2rem 1rem;
+}
+.chat-answer { margin-top: 0.65rem; }
+.chat-answer strong { color: var(--accent); }

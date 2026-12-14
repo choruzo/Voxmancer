@@ -351,6 +351,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/llm/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discover Models */
+        post: operations["discover_models_api_v1_llm_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/llm/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Provider */
+        put: operations["save_provider_api_v1_llm_providers_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/llm/default/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Default Provider */
+        put: operations["default_provider_api_v1_llm_default__provider__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/llm/providers/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Provider */
+        delete: operations["delete_provider_api_v1_llm_providers__provider__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}/analysis": {
         parameters: {
             query?: never;
@@ -384,6 +452,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analysis/{analysis_id}/tasks/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set Task */
+        patch: operations["set_task_api_v1_analysis__analysis_id__tasks__index__patch"];
         trace?: never;
     };
     "/api/v1/analysis/{analysis_id}/cancel": {
@@ -536,7 +621,18 @@ export interface components {
              */
             kind: "diarization" | "llm";
             /** Profile */
-            profile?: ("summary" | "minutes" | "actions" | "custom") | null;
+            profile?: ("summary" | "minutes" | "actions" | "custom" | "chat" | "study") | null;
+            /** Provider */
+            provider?: string | null;
+            /** Provider Revision */
+            provider_revision?: string | null;
+            /**
+             * Remote Consent
+             * @default false
+             */
+            remote_consent: boolean;
+            /** Previous Id */
+            previous_id?: string | null;
             /** Instructions */
             instructions?: string | null;
             /** Max Speakers */
@@ -551,6 +647,8 @@ export interface components {
         };
         /** AnalysisOut */
         AnalysisOut: {
+            /** Completed Tasks */
+            completed_tasks?: number[];
             /** Id */
             id: string;
             /** Job Id */
@@ -954,6 +1052,31 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** ProviderDraft */
+        ProviderDraft: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "nan" | "openai" | "ollama" | "lmstudio" | "custom";
+            /**
+             * Base Url
+             * @default
+             */
+            base_url: string;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /** Api Key */
+            api_key?: string | null;
+            /**
+             * Make Default
+             * @default false
+             */
+            make_default: boolean;
+        };
         /**
          * ResidentPreference
          * @description Null clears the override and restores the operator's configured value.
@@ -1089,6 +1212,11 @@ export interface components {
             failed_last_24h: number;
             retained: components["schemas"]["RetainedStats"];
             historical: components["schemas"]["HistoricalStats"];
+        };
+        /** TaskChange */
+        TaskChange: {
+            /** Completed */
+            completed: boolean;
         };
         /** TemplateCreate */
         TemplateCreate: {
@@ -1813,6 +1941,140 @@ export interface operations {
             };
         };
     };
+    discover_models_api_v1_llm_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_provider_api_v1_llm_providers_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    default_provider_api_v1_llm_default__provider__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: ("nan" | "openai" | "ollama" | "lmstudio" | "custom") | "environment";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_provider_api_v1_llm_providers__provider__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "nan" | "openai" | "ollama" | "lmstudio" | "custom";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_analysis_api_v1_jobs__job_id__analysis_get: {
         parameters: {
             query?: {
@@ -1892,6 +2154,42 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_task_api_v1_analysis__analysis_id__tasks__index__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analysis_id: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskChange"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

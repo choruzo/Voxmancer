@@ -130,6 +130,17 @@ será segmentado (VAD + re-decodificación) y así debe presentarse en la UI y e
 | FR-90 | M | Los datos derivados (diarización, resúmenes, actas, índices) tienen la misma retención, autenticación, borrado y limpieza que el resto. | Borrar el job elimina derivados y artefactos; el TTL de artefactos los borra; los endpoints exigen scope. |
 | FR-91 | S | La evaluación de resúmenes usa criterios verificables (fidelidad, cobertura, responsables, fechas, omisiones, sustento, trazabilidad) y separa automático de humano. | Informe con referencias humanas; ninguna conclusión se basa solo en la opinión de otro LLM. |
 
+### M8 — Inteligencia y proveedores de IA
+
+| ID | Prioridad | Requisito | Aceptación |
+|---|---|---|---|
+| FR-92 | M | Administración de proveedores compatibles con OpenAI desde Ajustes. | Solo admin puede guardar, probar, cambiar el predeterminado y eliminar. El catálogo no recibe transcripciones. |
+| FR-93 | M | Selección por grabación y consentimiento por envío remoto. | Sin permiso del operador, aceptación explícita y revisión vigente no se envía texto. |
+| FR-94 | M | Resumen ejecutivo, acta, tareas, apuntes, instrucciones y chat con citas. | El chat descarta respuestas sin citas válidas y solo acepta contexto de la misma grabación y revisión de proveedor. |
+| FR-95 | M | Historial de análisis y consumo. | La web muestra el modelo y los tokens declarados por el proveedor cuando están disponibles. |
+| FR-96 | M | Conversación continua y citas navegables. | Un seguimiento conserva el contexto elegido y una cita posiciona el audio al inicio del segmento. |
+| FR-97 | M | Tareas verificables y estado compartido por análisis. | Los plazos relativos requieren evidencia y las marcas persisten sin cambiar el resultado del modelo. |
+
 ## 3. Requisitos no funcionales
 
 | ID | Prioridad | Requisito | Aceptación |
@@ -151,7 +162,7 @@ será segmentado (VAD + re-decodificación) y así debe presentarse en la UI y e
 | NFR-15 | C | Empaquetado reproducible (lockfile, imagen fijada por digest) para M7. | Build desde cero con los mismos digests produce el mismo comportamiento. |
 | NFR-16 | C | Accesibilidad de la API: errores con código estable y mensaje accionable. | Cada error documentado tiene test y aparece en OpenAPI. |
 | NFR-17 | M | Privacidad de datos derivados: resúmenes, actas, índices y diarización heredan retención, auth, borrado y limpieza. | Tests de cascada, TTL y scopes; ningún derivado sobrevive al borrado del job. |
-| NFR-18 | M | Sin salida de red para el LLM salvo autorización explícita; loopback por defecto y clave solo por entorno. | Sin `LLM_ALLOW_REMOTE`, una URL remota se rechaza antes de enviar texto; la clave no aparece en BD, logs ni artefactos. |
+| NFR-18 | M | Sin salida de red para el LLM salvo autorización explícita; loopback por defecto y clave por entorno o fichero de secretos privado (ADR 0030). | Sin `LLM_ALLOW_REMOTE`, una URL remota se rechaza antes de enviar texto; la clave no aparece en BD, logs ni artefactos. |
 | NFR-19 | M | Diarización CPU-capable sin GPU ni PyTorch en el runtime base. | La suite y un job de diarización de contrato pasan en CPU sin CUDA; el backend pesado es opcional. |
 | NFR-20 | S | Los resultados derivados no se presentan como verdad ni como medición; toda cifra tiene fuente y método. | Revisión de docs y UI: los derivados se etiquetan, las cifras sin medir son `null` o no se publican. |
 
@@ -194,3 +205,4 @@ Regla: **no** se usa tokens/s como métrica principal de transcripción.
 | M5 | FR-70..FR-73 |
 | M6 | FR-80..FR-91, NFR-17..NFR-20 |
 | M7 | NFR-15, distribución |
+| M8 | FR-92..FR-97, NFR-01, NFR-02, NFR-18, NFR-20 |

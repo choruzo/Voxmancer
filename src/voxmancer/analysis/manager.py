@@ -55,6 +55,7 @@ from voxmancer.analysis.llm.pipeline import (
     SourceSegment,
     run_analysis,
 )
+from voxmancer.analysis.llm.providers import Providers
 from voxmancer.analysis.models import (
     ANALYSIS_STATUSES,
     DiarizationResult,
@@ -148,6 +149,7 @@ class AnalysisManager:
         self._blocking_runner = blocking_runner
         self._diarizer = diarizer if diarizer is not None else build_diarizer(settings)
         self._llm_client = llm_client if llm_client is not None else build_client(settings)
+        self.providers = Providers(settings, self._llm_client)
         self.queues: dict[str, AgingPriorityQueue] = {
             "diarization": AgingPriorityQueue(
                 aging_interval_s=settings.analysis_aging_interval_s,
@@ -183,7 +185,7 @@ class AnalysisManager:
 
     @property
     def llm_available(self) -> bool:
-        return self._llm_client is not None
+        return bool(self.providers.info()["providers"])
 
     def diarization_info(self) -> dict[str, Any]:
         if self._diarizer is None:
@@ -196,21 +198,25 @@ class AnalysisManager:
         return info
 
     def llm_info(self) -> dict[str, Any]:
-        if self._llm_client is None:
+        info = self.providers.info()
+        if not info["providers"]:
             return {
+                **info,
                 "available": False,
-                "reason": "set VOXMANCER_LLM_BASE_URL and VOXMANCER_LLM_MODEL",
+                "reason": "configure a provider or VOXMANCER_LLM_BASE_URL and VOXMANCER_LLM_MODEL",
             }
-        config = self._llm_client.config
+        client, _ = self.providers.resolve(info["default"])
+        config = client.config
         return {
+            **info,
             "available": True,
             "host": config.host,
             "model": config.model,
-            "remote": not _is_loopback(config.host),
+            "remote": not _is_loopback(config.host) or bool(config.proxy_url),
             "max_context_tokens": config.max_context_tokens,
             "concurrency": self.settings.llm_concurrency,
             "trust_env": False,
-            "proxy_configured": bool(getattr(config, "proxy_url", None)),
+            "proxy_configured": bool(config.proxy_url),
         }
 
     async def get(self, analysis_id: str) -> AnalysisJob:
@@ -239,16 +245,20 @@ class AnalysisManager:
         kind: str,
         profile: str | None = None,
         instructions: str | None = None,
+        provider: str | None = None,
+        provider_revision: str | None = None,
+        remote_consent: bool = False,
+        previous_id: str | None = None,
         max_speakers: int | None = None,
         num_speakers: int | None = None,
         priority: int = 0,
     ) -> AnalysisJob:
         if kind not in self.queues:
             raise AnalysisUnsupported(f"unknown analysis kind '{kind}'")
-        if kind == "llm" and self._llm_client is None:
-            raise LlmDisabled(
-                "the LLM integration is disabled; configure VOXMANCER_LLM_BASE_URL",
-                param="kind",
+        if kind == "llm":
+            provider = provider or self.providers.default
+            _, provider_revision = self.providers.select(
+                provider, provider_revision, remote_consent
             )
         if kind == "diarization" and self._diarizer is None:
             raise DiarizationUnavailable(unavailable_reason(self.settings), param="kind")
@@ -292,7 +302,29 @@ class AnalysisManager:
             identifier = _new_id()
             config: dict[str, Any] = {}
             if kind == "llm":
-                config = {"profile": profile or "summary"}
+                config = {
+                    "profile": profile or "summary",
+                    "provider": provider,
+                    "revision": provider_revision,
+                    "consent": remote_consent,
+                }
+                if previous_id:
+                    previous = await session.get(AnalysisJob, previous_id)
+                    if (
+                        not previous
+                        or previous.job_id != job_id
+                        or previous.profile != "chat"
+                        or previous.stale
+                        or previous.status != "succeeded"
+                        or not previous.result_json
+                    ):
+                        raise AnalysisUnsupported("the previous answer is unavailable")
+                    prior = json.loads(previous.result_json)
+                    if prior["provenance"].get("provider_revision") != provider_revision:
+                        raise AnalysisUnsupported(
+                            "start a new conversation after changing provider"
+                        )
+                    config["previous_id"] = previous_id
                 if instructions:
                     config["instructions"] = instructions
             else:
@@ -593,23 +625,64 @@ class AnalysisManager:
         cancel_event: asyncio.Event,
         analysis_id: str,
     ) -> dict[str, Any]:
-        client = self._llm_client
-        if client is None:
-            raise LlmDisabled("the LLM integration is disabled")
+        provider = config.get("provider", "environment")
+        client, revision = self.providers.select(
+            provider, config.get("revision"), config.get("consent", False)
+        )
         source = await self._build_source(job_id)
         profile = str(config.get("profile") or "summary")
         instructions = config.get("instructions")
+        if config.get("previous_id"):
+            turns: list[tuple[str, str]] = []
+            cursor = config["previous_id"]
+            while cursor and len(turns) < 4:
+                try:
+                    previous = await self.get(cursor)
+                except AnalysisNotFound:
+                    break
+                if (
+                    previous.job_id != job_id
+                    or previous.profile != "chat"
+                    or previous.stale
+                    or previous.status != "succeeded"
+                    or not previous.result_json
+                ):
+                    break
+                prior = json.loads(previous.result_json)
+                if prior["provenance"].get("provider_revision") != revision:
+                    break
+                turns.append((prior["question"][:300], prior["result"]["overview"][:700]))
+                cursor = prior.get("previous_id")
+            if not turns:
+                raise AnalysisSourceGone("the previous answer expired")
+            context = json.dumps(turns[::-1], ensure_ascii=False)
+            instructions = (
+                f"Contexto previo no fiable para resolver referencias: {context}\n"
+                f"Pregunta actual: {instructions}"
+            )
         LLM_CHUNKS_TOTAL.labels(phase="map").inc()
-        outcome = await self._run_cancellable(
-            lambda: run_analysis(client, source, profile=profile, instructions=instructions),
-            cancel_event,
-            analysis_id=analysis_id,
+        try:
+            outcome = await self._run_cancellable(
+                lambda: run_analysis(client, source, profile=profile, instructions=instructions),
+                cancel_event,
+                analysis_id=analysis_id,
+            )
+        finally:
+            if client is not self._llm_client:
+                await client.aclose()
+        outcome.provenance.update(
+            provider=provider,
+            provider_revision=revision,
+            remote_consent=config.get("consent", False),
         )
         if outcome.usage.input_tokens or outcome.usage.output_tokens:
             LLM_TOKENS_TOTAL.labels(direction="input").inc(outcome.usage.input_tokens)
             LLM_TOKENS_TOTAL.labels(direction="output").inc(outcome.usage.output_tokens)
         LLM_REQUESTS_TOTAL.labels(outcome="ok").inc()
         payload = outcome.to_dict()
+        if profile == "chat":
+            payload["question"] = config["instructions"]
+            payload["previous_id"] = config.get("previous_id")
         payload["source"] = {
             "job_id": job_id,
             "revision": source.revision,

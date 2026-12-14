@@ -213,6 +213,7 @@ class Settings(BaseSettings):
     # it is never enabled implicitly. Remote endpoints need an explicit opt-in.
     llm_base_url: str = ""
     llm_model: str = ""
+    llm_nan_api_key_env: str = "NAN_API_KEY"
     llm_api_key_env: str = "VOXMANCER_LLM_API_KEY"
     llm_timeout_s: float = 120.0
     llm_max_context_tokens: int = 8192

@@ -33,6 +33,7 @@ class Decision(Citation):
 class ActionItem(Citation):
     task: str = Field(default="", max_length=1000)
     owner: str | None = Field(default=None, max_length=200)
+    due_text: str | None = Field(default=None, max_length=100)
     due_date: str | None = Field(default=None, max_length=32)
 
 
@@ -182,8 +183,15 @@ def validate_output(
                 due = None
         else:
             due = None
+        relative = (action.due_text or "").strip() or None
+        if relative and not any(_cites(segment_texts[i], relative) for i in ids):
+            warnings.append("relative_date_unverified_removed")
+            date_unverified += 1
+            relative = None
         actions.append(
-            action.model_copy(update={"segment_ids": ids, "owner": owner, "due_date": due})
+            action.model_copy(
+                update={"segment_ids": ids, "owner": owner, "due_date": due, "due_text": relative}
+            )
         )
 
     questions: list[OpenQuestion] = []

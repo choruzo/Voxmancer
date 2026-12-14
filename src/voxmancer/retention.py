@@ -312,6 +312,7 @@ def _without_instructions(config_json: str) -> str:
     if not isinstance(config, dict):
         return "{}"
     config.pop("instructions", None)
+    config.pop("completed_tasks", None)
     return json.dumps(config, ensure_ascii=False)
 
 

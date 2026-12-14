@@ -165,6 +165,8 @@ async def test_redirects_are_refused_instead_of_followed() -> None:
     try:
         with pytest.raises(LlmError):
             await client.chat_json([{"role": "user", "content": "hola"}])
+        with pytest.raises(LlmError, match="302"):
+            await client.models()
     finally:
         await client.aclose()
 

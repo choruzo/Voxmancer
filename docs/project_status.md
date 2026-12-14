@@ -1,7 +1,70 @@
 # Estado del proyecto
 
 **Última actualización:** 2026-12-14
-**Hito actual:** M7 — Distribución **cerrado y aprobado** (2026-12-13); M7.0–M7.9 completados. Candidata `v0.1.0-alpha` aprobada para PR, merge, tag y GitHub Release; PyPI/GHCR no autorizados. M4-B queda como fase independiente. M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
+**Hito actual:** M8 — Inteligencia y proveedores de IA, autorizado el 2026-12-14.
+
+**PR #11, revisión de FR-93 (2026-12-14).** La prueba
+`test_proxy_change_invalidates_queued_consent` reprodujo el reenvío tras cambiar
+de proxy para el proveedor de entorno y el guardado. La revisión ahora vincula
+el consentimiento al destino del proxy. Se comprueba el rechazo sin tráfico
+al recuperar la cola y la admisión tras renovar el consentimiento.
+
+**Ampliación de M8 en revisión** · FR-96, FR-97 y FR-92. El propietario autorizó
+las mejoras y su guardado en una rama nueva, `feat/m8-chat-and-tasks`.
+Chat por turnos con contexto limitado, citas al inicio del segmento, tarjetas
+de resultados, plazos literales y tareas compartidas. Detección de `NAN_API_KEY`
+limitada al endpoint de NaN. El permiso remoto y el consentimiento siguen vigentes.
+
+- Python 3.12.16, `pytest` con 711 aprobadas y 18 omitidas, `ruff check`,
+  `ruff format --check` y `mypy src/voxmancer installer` correctos.
+- Node 22.23.2, `npm run build` y 73 pruebas de `npm test` aprobadas.
+  `npm run e2e -- m8.spec.ts` en Chrome con un servidor HTTP local simulado
+  verificó la configuración, la persistencia tras recargar, el acceso al audio
+  y el seguimiento de dos preguntas. Reprodujo una demora visual al marcar
+  tareas y pasó tras actualizar la casilla de inmediato. Se probó también la
+  reversión al fallar el guardado. No se gastaron créditos en esta ampliación.
+
+**Base de M8 en revisión** · FR-92..FR-95 y NFR-18. En `feat/m8-ai-providers` se
+implementaron el panel administrativo, el catálogo bajo demanda, la elección
+de proveedor, la autorización por envío, los perfiles de análisis, el chat con
+citas y el consumo de tokens. [Guía y API](m8.md) · [ADR 0030](adr/0030-ai-providers.md).
+
+- Python 3.12.16 con `uv sync --frozen --extra dev --extra silero`. Pasaron
+  `ruff check`, `ruff format --check`, `mypy src/voxmancer installer` (76 archivos)
+  y `pytest` (708 aprobadas, 18 omitidas, dos advertencias de deprecación).
+  El esquema generado coincide con `docs/openapi.json`. En `web`, Node 22.23.2,
+  `npm run build` y `npm test` (68 aprobadas).
+- `tests/api/test_providers.py` cubre el contrato de NaN con HTTP simulado,
+  consentimiento, permisos, persistencia, aislamiento y respuestas sin citas.
+  Se reprodujeron y corrigieron dos fallos durante M8. Una petición incompleta
+  devolvía la clave en el error de validación y retirar el proveedor de entorno
+  podía dejar una selección inexistente. `web/src/components/Providers.test.tsx`
+  comprueba catálogo, limpieza de clave, consentimiento, contexto y consumo.
+- Comprobación funcional en loopback con Ollama 0.15.4 y `qwen3:1.7b`, sin
+  descargas. Catálogo y guardado por API (200), creación del chat (202) y
+  finalización correcta. Para reproducir, usar un job del motor falso y editar
+  el segmento 0 con una propuesta de publicar el lunes, el descarte de ese día
+  y el acuerdo de hacerlo el viernes. Preguntar por el día definitivo. La
+  respuesta incluyó el viernes y un tema con cita. Con el saludo inicial del
+  motor falso y una pregunta general se devolvieron cero temas con cita.
+  Es una comprobación funcional, sin conclusión sobre calidad de actas.
+- Prueba real de NaN autorizada el 2026-12-14 en una instancia temporal.
+  Voz sintética en español con eSpeak NG, unos 28 segundos, CrispASR 0.8.57
+  y Nano Q4_K verificados por SHA-256. Se usó el texto sin editar. El ASR
+  confundió el nombre del proyecto. Se configuró el proveedor temporalmente
+  con la variable `NAN_API_KEY` y se consultó el catálogo desde Ajustes en Chrome
+  con Playwright (28 modelos). Con `deepseek-v4-flash` se generaron acta
+  (497 tokens de entrada y 856 de salida), chat (519 y 254) y resumen ejecutivo
+  (481 y 609), según el proveedor. En este caso se distinguió la fecha descartada
+  de la definitiva y se identificaron ambas tareas y responsables. Los días
+  relativos se conservaron en la narración pero las fechas ISO quedaron vacías.
+  Todas las citas apuntan al único segmento. El audio permaneció local.
+  Instancia y credenciales temporales retiradas al terminar.
+- Continúan pendientes la evaluación humana D-10, los demás servicios remotos
+  y la revisión del propietario. El acceso remoto sigue desactivado por defecto.
+  Sin publicación ni despliegue.
+
+**Hito anterior:** M7 — Distribución **cerrado y aprobado** (2026-12-13); M7.0–M7.9 completados. Candidata `v0.1.0-alpha` aprobada para PR, merge, tag y GitHub Release; PyPI/GHCR no autorizados. M4-B queda como fase independiente. M6 cerrado en ingeniería el 2026-12-12 con M6-AC13 parcial; M5 cerrado con la excepción de M5-AC11; M4-B bloqueado por hardware.
 **M0:** cerrado y aprobado (2026-12-08)
 **M1:** cerrado (2026-12-09); ver `docs/m1_closure.md`
 **M2:** cerrado el 2026-12-10; push autorizado tras resolver R17–R22

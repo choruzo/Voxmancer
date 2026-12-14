@@ -19,7 +19,7 @@ from typing import Any
 from voxmancer.analysis.llm.client import LlmClient, LlmTruncated, LlmUsage
 from voxmancer.analysis.llm.schemas import LlmOutput, validate_output
 
-PROMPT_VERSION = "m6.7"
+PROMPT_VERSION = "m8.2"
 CHARS_PER_TOKEN = 4
 CONTEXT_FILL = 0.55
 MIN_CHUNK_CHARS = 256
@@ -185,9 +185,11 @@ def _system_prompt() -> str:
         '"topics": [{"title": string, "summary": string, "segment_ids": [int]}], '
         '"decisions": [{"text": string, "segment_ids": [int]}], '
         '"action_items": [{"task": string, "owner": string|null, '
-        '"due_date": "YYYY-MM-DD"|null, "segment_ids": [int]}], '
+        '"due_date": "YYYY-MM-DD"|null, "due_text": string|null, "segment_ids": [int]}], '
         '"open_questions": [{"text": string, "segment_ids": [int]}], '
         '"warnings": [string]}. '
+        "En due_text copia literalmente el plazo relativo de la tarea, por ejemplo "
+        "«el miércoles» o «mañana». Sin plazo usa null. No conviertas plazos a fechas. "
         "Cada tema, decisión, tarea y pregunta debe citar los índices [n] del texto "
         "que lo sustentan. No inventes asistentes, responsables, fechas, decisiones ni "
         "tareas: si no aparecen explícitamente, usa null o una lista vacía. No cites "
@@ -196,7 +198,8 @@ def _system_prompt() -> str:
 
 
 _PROFILE_INSTRUCTIONS = {
-    "summary": "Resume la transcripción: temas, decisiones, tareas y preguntas abiertas.",
+    "summary": "Escribe un resumen ejecutivo de lo esencial en overview. "
+    "Resume la transcripción: temas, decisiones, tareas y preguntas abiertas.",
     "minutes": (
         "Redacta un acta: contexto, temas tratados, decisiones, tareas con responsable "
         "y fecha SOLO si se dicen, y preguntas abiertas. No añadas asistentes que no "
@@ -206,6 +209,11 @@ _PROFILE_INSTRUCTIONS = {
         "Extrae únicamente decisiones y tareas. Mantén overview breve. No rellenes "
         "responsables ni fechas que no se digan."
     ),
+    "study": "Crea apuntes de estudio con conceptos, definiciones y ejemplos "
+    "explicados en temas con citas.",
+    "chat": "Responde solo a la pregunta. Usa topics para cada parte "
+    "de la respuesta con citas. Si no consta en el texto, deja topics vacío. "
+    "Deja las otras listas vacías.",
     "custom": "Sigue la instrucción del usuario usando solo el contenido disponible.",
 }
 
@@ -393,6 +401,7 @@ async def _reduce(
     segment_texts: dict[int, str],
     budget_chars: int,
     suspicious_ids: set[int],
+    task: str,
 ) -> tuple[LlmOutput, LlmUsage, list[str], int, Any]:
     usage = LlmUsage()
     warnings: list[str] = []
@@ -409,7 +418,7 @@ async def _reduce(
                     {"role": "system", "content": _system_prompt()},
                     {
                         "role": "user",
-                        "content": _consolidation_prompt(group, language),
+                        "content": task + "\n" + _consolidation_prompt(group, language),
                     },
                 ]
             )
@@ -512,6 +521,7 @@ async def run_analysis(
             language=source.language,
             segment_texts=all_texts,
             budget_chars=budget,
+            task=_PROFILE_INSTRUCTIONS[profile] + "\n" + (instructions or ""),
             suspicious_ids=suspicious,
         )
         usage = LlmUsage(
@@ -527,6 +537,12 @@ async def run_analysis(
             elif isinstance(value, int):
                 grounding[key] += value
 
+    if profile == "chat":
+        output = LlmOutput(
+            overview=" ".join(topic.summary for topic in output.topics)[:8000]
+            or "No encuentro una respuesta con citas en la grabación.",
+            topics=output.topics,
+        )
     provenance = {
         "prompt_version": PROMPT_VERSION,
         "prompt_sha256": _prompt_hash(profile),
@@ -534,7 +550,8 @@ async def run_analysis(
         "model_requested": client.config.model,
         "model_returned": getattr(usage, "model", None),
         "endpoint_host": client.config.host,
-        "remote": not _is_loopback_host(client.config.host),
+        "remote": not _is_loopback_host(client.config.host)
+        or bool(getattr(client.config, "proxy_url", None)),
         "generated_at": datetime.now(UTC).isoformat(),
         "chunks": len(chunks),
         "tree_depth": depth,

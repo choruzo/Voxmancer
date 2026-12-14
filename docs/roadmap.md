@@ -273,3 +273,11 @@ para Linux x86_64 y Windows x64, con una interfaz web temporal y estados de
 instalación (NFR-01, NFR-06 y NFR-15). El contenedor sigue ejecutando Linux
 amd64. La validación en Docker Desktop para Windows queda separada de la
 validación del motor en Linux. Véase [ADR 0029](adr/0029-docker-installers.md).
+
+## M8 — Inteligencia y proveedores de IA
+
+Autorizado el 2026-12-14. FR-92..FR-97. Configuración de proveedores compatibles
+con OpenAI, descubrimiento de modelos, elección por grabación, consentimiento,
+consumo, apuntes, instrucciones, conversación con citas navegables y seguimiento
+de tareas con plazos relativos. Se conserva la
+transcripción local. La validación factual D-10 requiere revisión humana.
