@@ -142,7 +142,8 @@ export function TranscriptPage() {
     setExportError(null);
     setExporting(null);
     setActiveSegment(null);
-    setActiveWord(null);    pendingSeek.current = null;
+    setActiveWord(null);
+    pendingSeek.current = null;
     replaceAudioUrl(null);
     return () => {
       if (jobRef.current === jobId) jobRef.current = undefined;
@@ -244,16 +245,16 @@ export function TranscriptPage() {
     [api, replaceAudioUrl],
   );
 
-  const loadAudio = async () => {
+  const loadAudio = async (start = 0) => {
     if (!jobId) return;
     const target = jobId;
+    pendingSeek.current = start;
     setAudioLoading(true);
     setAudioError(null);
     renewAttempts.current = 0;
     try {
       const { url, expiresAt } = await api.getAudioStream(target);
       if (jobRef.current !== target) return;
-      pendingSeek.current = 0;
       replaceAudioUrl(url);
       setAudioExpiresAt(expiresAt);
       setAudioExpired(false);
@@ -543,6 +544,7 @@ export function TranscriptPage() {
             title="Audio"
             hint="Reproducción progresiva con Range y un token temporal de un solo trabajo; nunca se expone la clave API en la URL."
           >
+            <div id="audio-position" tabIndex={-1} />
             {audioExpired ? (
               <div className="banner banner-warning" role="status">
                 <div className="grow">
@@ -667,6 +669,19 @@ export function TranscriptPage() {
             key={job.id}
             jobId={job.id}
             onSpeakers={setSpeakerMap}
+            segments={result?.segments}
+            onSeek={(segment) => {
+              setTab("segments");
+              seekTo(segment.start, segment.index);
+              if (!audioExpired && !audioUrl && !audioLoading) void loadAudio(segment.start);
+              window.requestAnimationFrame(() => {
+                const target = audioExpired
+                  ? document.getElementById(`segment-${segment.index}`)
+                  : document.getElementById("audio-position");
+                target?.scrollIntoView?.({ block: "center" });
+                target?.focus({ preventScroll: true });
+              });
+            }}
           />
         ) : null}
 
@@ -774,6 +789,7 @@ export function TranscriptPage() {
                   return (
                     <div
                       key={segment.index}
+                      id={`segment-${segment.index}`} tabIndex={-1}
                       className={`segment${isActive ? " is-active" : ""}`}
                     >
                       <button

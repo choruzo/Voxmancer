@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useApi } from "../app/context";
+import { AnalysisContent, ChatThread, conversation } from "./AnalysisContent";
 import { providerNames } from "./ProviderCard";
-import type { AnalysisItem, DiarizationResponse, SystemInfo } from "../api/client";
-import { Button, Card, ErrorBanner, Spinner, StatusBadge } from "./ui";
+import type { AnalysisItem, DiarizationResponse, Segment, SystemInfo } from "../api/client";
+import { Button, Card, ErrorBanner, Spinner, StatusBadge, statusLabel } from "./ui";
 import { errorMessage } from "../lib/errors";
 
 const ACTIVE = new Set(["queued", "running"]);
@@ -22,8 +23,12 @@ const PROFILE_LABELS: Record<Profile, string> = {
 export function AnalysisPanel({
   jobId,
   onSpeakers,
+  segments,
+  onSeek,
 }: {
   jobId: string;
+  segments?: Segment[];
+  onSeek?: (segment: Segment) => void;
   onSpeakers?: (map: Record<number, string>) => void;
 }) {
   const api = useApi();
@@ -34,6 +39,8 @@ export function AnalysisPanel({
   const [question, setQuestion] = useState("");
   const [custom, setCustom] = useState("");
   const [followUp, setFollowUp] = useState(false);
+  const [pending, setPending] = useState<{ id: string; text: string; parent?: string }>();
+  const [savingTask, setSavingTask] = useState(false);
   const [selected, setSelected] = useState("");
   const [profile, setProfile] = useState<Profile>("summary");
   const [busy, setBusy] = useState<"diarization" | "llm" | null>(null);
@@ -74,8 +81,12 @@ export function AnalysisPanel({
   const previous = profile === "chat" && llmItem?.profile === "chat" && !llmItem.stale
     && llmItem.status === "succeeded" && llmItem.result?.provenance?.provider_revision === destination?.revision
     ? llmItem.id : undefined;
+  const waiting = llmItem && ACTIVE.has(llmItem.status) && pending?.id === llmItem.id ? pending : undefined;
+  const chat = conversation(analyses, waiting ? analyses.find((a) => a.id === waiting.parent) : llmItem);
+  const source = { segments, onSeek };
+  const chatActive = profile === "chat" && analyses.some((a) => a.profile === "chat" && ACTIVE.has(a.status));
   const usage = llmItem?.result?.provenance?.usage;
-  const allowed = destination?.enabled && (!destination.remote || consent === destination.revision)
+  const allowed = !chatActive && destination?.enabled && (!destination.remote || consent === destination.revision)
     && (instructions === undefined || instructions.trim().length > 0);
 
 
@@ -123,7 +134,11 @@ export function AnalysisPanel({
       if (kind === "llm") {
         setSelected(created.id);
         setConsent("");
-        if (profile === "chat") { setQuestion(""); setFollowUp(true); }
+        if (profile === "chat") {
+          setPending({ id: created.id, text: question, parent: followUp ? previous : undefined });
+          setQuestion("");
+          setFollowUp(true);
+        }
       }
       await load();
     } catch (err) {
@@ -140,6 +155,28 @@ export function AnalysisPanel({
       await load();
     } catch (err) {
       setError(err);
+    }
+  };
+
+  const toggleTask = async (index: number, done: boolean) => {
+    if (!llmItem || savingTask) return;
+    const show = (completed: number[]) => {
+      setItems((rows) => rows.map((row) => row.id === llmItem.id
+        ? { ...row, completed_tasks: completed } : row));
+    };
+    const before = llmItem.completed_tasks ?? [];
+    setSavingTask(true);
+    setError(null);
+    show(done ? [...before, index] : before.filter((id) => id !== index));
+    try {
+      const updated = await api.setTask(llmItem.id, index, done);
+      show(updated.completed_tasks ?? []);
+    } catch (reason) {
+      show(before);
+      await load();
+      setError(reason);
+    } finally {
+      setSavingTask(false);
     }
   };
 
@@ -209,6 +246,18 @@ export function AnalysisPanel({
         hint="Revisa las citas antes de usar el resultado. El audio permanece en Voxmancer."
       >
         <div className="stack">
+          {analyses.length > 1 && <label className="small">Historial de análisis
+            <select className="select" aria-label="Historial de análisis" value={llmItem?.id}
+              onChange={(e) => { setSelected(e.target.value);
+                setConsent("");
+                setFollowUp(false);
+                const chosen = analyses.find((a) => a.id === e.target.value);
+                if (chosen?.profile) setProfile(chosen.profile as Profile); }}>
+              {analyses.map((item, index) => <option key={item.id} value={item.id}>
+                {analyses.length - index} · {item.result?.question ?? PROFILE_LABELS[item.profile as Profile]} · {statusLabel(item.status)}
+              </option>)}
+            </select>
+          </label>}
           {providers.length ? (
             <form className="stack-sm" onSubmit={(event) => {
               event.preventDefault();
@@ -235,6 +284,9 @@ export function AnalysisPanel({
                   </select>
                 </label>
               </div>
+              {profile === "chat" && (chat.length > 0 || waiting) && (
+                <ChatThread turns={chat} source={source} pending={waiting?.text} />
+              )}
               {instructions !== undefined && (
                 <textarea className="textarea" required maxLength={4000} disabled={busy !== null}
                   aria-label={profile === "chat" ? "Pregunta" : "Instrucciones"}
@@ -243,10 +295,12 @@ export function AnalysisPanel({
               )}
               {previous && <label className="small">
                 <input type="checkbox" checked={followUp} onChange={(e) => { setFollowUp(e.target.checked); setConsent(""); }} />
-                Incluir la pregunta y la respuesta seleccionadas como contexto
+                Continuar esta conversación con hasta cuatro turnos previos
               </label>}
               {destination && !destination.enabled ? (
-                <p className="small muted no-margin">El servidor tiene desactivadas las conexiones remotas.</p>
+                <p className="small muted no-margin">{destination.id === "nan" && !destination.has_key
+                  ? "Falta la clave de NaN en el servidor."
+                  : "El servidor tiene desactivadas las conexiones remotas."}</p>
               ) : destination?.remote ? (
                 <label className="small">
                   <input type="checkbox" checked={consent === destination.revision}
@@ -261,14 +315,6 @@ export function AnalysisPanel({
               </div>
             </form>
           ) : <p className="small muted no-margin">Configura un proveedor de IA en Ajustes para analizar la transcripción.</p>}
-          {analyses.length > 1 && <label className="small">Historial de análisis
-            <select className="select" aria-label="Historial de análisis" value={llmItem?.id}
-              onChange={(e) => { setSelected(e.target.value); setConsent(""); }}>
-              {analyses.map((item, index) => <option key={item.id} value={item.id}>
-                {analyses.length - index} · {item.result?.question ?? PROFILE_LABELS[item.profile as Profile]} · {item.status}
-              </option>)}
-            </select>
-          </label>}
           {llmItem ? (
             <div className="stack-sm">
               <div className="row">
@@ -294,44 +340,12 @@ export function AnalysisPanel({
               </div>
               {llmItem.status === "succeeded" && llmResult ? (
                 <div className="stack-sm">
-                  {llmItem.result?.question && <strong>{llmItem.result.question}</strong>}
-                  {llmResult.title ? <strong>{llmResult.title}</strong> : null}
-                  {llmResult.overview && (llmItem.profile !== "chat" || !llmResult.topics?.length) ? <p className="no-margin">{llmResult.overview}</p> : null}
-                  {llmResult.topics?.map((topic, index) => (
-                    <div key={index}><strong>{topic.title}</strong>
-                      <p className="no-margin">{topic.summary} <span className="mono small">[{topic.segment_ids.join(", ")}]</span></p>
-                    </div>
-                  ))}
-                  {llmResult.open_questions?.map((q, index) => (
-                    <p key={index} className="no-margin">{q.text} <span className="mono small">[{q.segment_ids.join(", ")}]</span></p>
-                  ))}
-                  {llmResult.decisions && llmResult.decisions.length > 0 ? (
-                    <div>
-                      <div className="small muted">Decisiones</div>
-                      <ul className="stack-sm small" style={{ paddingLeft: "1.1rem" }}>
-                        {llmResult.decisions.map((decision, index) => (
-                          <li key={index}>
-                            {decision.text}{" "}
-                            <span className="mono small">[{decision.segment_ids.join(", ")}]</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                  {llmResult.action_items && llmResult.action_items.length > 0 ? (
-                    <div>
-                      <div className="small muted">Tareas</div>
-                      <ul className="stack-sm small" style={{ paddingLeft: "1.1rem" }}>
-                        {llmResult.action_items.map((action, index) => (
-                          <li key={index}>
-                            {action.task} — {action.owner ?? "sin responsable declarado"};{" "}
-                            {action.due_date ?? "sin fecha declarada"}{" "}
-                            <span className="mono small">[{action.segment_ids.join(", ")}]</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
+                  {llmItem.profile === "chat" ? (
+                    (profile !== "chat" || !providers.length) && <ChatThread turns={chat} source={source} />
+                  ) : (
+                    <AnalysisContent item={llmItem} source={source} saving={savingTask}
+                      toggle={(index, done) => void toggleTask(index, done)} />
+                  )}
                   {llmWarnings.length > 0 ? (
                     <p className="small muted no-margin">{llmWarnings.join(", ")}</p>
                   ) : null}

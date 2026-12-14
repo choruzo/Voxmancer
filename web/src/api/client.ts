@@ -130,6 +130,7 @@ export type Ready = {
 export type ExportFormat = "txt" | "json" | "srt" | "vtt" | "md" | "html";
 
 export type AnalysisItem = {
+  completed_tasks?: number[];
   id: string;
   job_id: string;
   kind: "diarization" | "llm";
@@ -151,6 +152,7 @@ export type AnalysisItem = {
         task: string;
         owner: string | null;
         due_date: string | null;
+        due_text?: string | null;
         segment_ids: number[];
       }>;
       open_questions?: Array<{ text: string; segment_ids: number[] }>;
@@ -563,6 +565,11 @@ export function createApi(client: ApiClient, baseUrl: string, apiKey: string | n
       });
       return (await response.json()) as AnalysisItem;
     },
+
+    setTask: (analysisId: string, index: number, completed: boolean) =>
+      unwrap(client.PATCH("/api/v1/analysis/{analysis_id}/tasks/{index}", {
+        params: { path: { analysis_id: analysisId, index } }, body: { completed },
+      })),
 
     cancelAnalysis: async (analysisId: string): Promise<AnalysisItem> => {
       const response = await raw(baseUrl, apiKey, `/api/v1/analysis/${analysisId}/cancel`, {

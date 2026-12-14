@@ -3,7 +3,22 @@
 **Última actualización:** 2026-12-14
 **Hito actual:** M8 — Inteligencia y proveedores de IA, autorizado el 2026-12-14.
 
-**M8 en revisión** · FR-92..FR-95 y NFR-18. En `feat/m8-ai-providers` se
+**Ampliación de M8 en revisión** · FR-96, FR-97 y FR-92. El propietario autorizó
+las mejoras y su guardado en una rama nueva, `feat/m8-chat-and-tasks`.
+Chat por turnos con contexto limitado, citas al inicio del segmento, tarjetas
+de resultados, plazos literales y tareas compartidas. Detección de `NAN_API_KEY`
+limitada al endpoint de NaN. El permiso remoto y el consentimiento siguen vigentes.
+
+- Python 3.12.16, `pytest` con 711 aprobadas y 18 omitidas, `ruff check`,
+  `ruff format --check` y `mypy src/voxmancer installer` correctos.
+- Node 22.23.2, `npm run build` y 73 pruebas de `npm test` aprobadas.
+  `npm run e2e -- m8.spec.ts` en Chrome con un servidor HTTP local simulado
+  verificó la configuración, la persistencia tras recargar, el acceso al audio
+  y el seguimiento de dos preguntas. Reprodujo una demora visual al marcar
+  tareas y pasó tras actualizar la casilla de inmediato. Se probó también la
+  reversión al fallar el guardado. No se gastaron créditos en esta ampliación.
+
+**Base de M8 en revisión** · FR-92..FR-95 y NFR-18. En `feat/m8-ai-providers` se
 implementaron el panel administrativo, el catálogo bajo demanda, la elección
 de proveedor, la autorización por envío, los perfiles de análisis, el chat con
 citas y el consumo de tokens. [Guía y API](m8.md) · [ADR 0030](adr/0030-ai-providers.md).

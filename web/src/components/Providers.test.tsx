@@ -7,7 +7,7 @@ import { ProviderCard } from "./ProviderCard";
 
 const api = vi.hoisted(() => ({
   discoverModels: vi.fn(), saveProvider: vi.fn(), getSystem: vi.fn(),
-  listAnalysis: vi.fn(), createAnalysis: vi.fn(), refresh: vi.fn(),
+  setTask: vi.fn(), listAnalysis: vi.fn(), createAnalysis: vi.fn(), refresh: vi.fn(),
 }));
 vi.mock("../app/context", () => ({
   useApi: () => api, useBackend: () => ({ refresh: api.refresh }),
@@ -91,4 +91,57 @@ it("offers the system key without requesting it from the browser", async () => {
   expect(api.saveProvider).toHaveBeenCalledWith(expect.objectContaining({ provider: "nan", api_key: null }));
   await user.selectOptions(screen.getByLabelText("Proveedor"), "openai");
   expect(screen.getByLabelText("Clave del proveedor")).toBeRequired();
+});
+
+it("FR-97 shows cited deadlines, saves task completion and leaves stale results read-only", async () => {
+  const user = userEvent.setup();
+  const item = {
+    id: "act", kind: "llm", profile: "minutes", status: "succeeded",
+    result: { result: {
+      decisions: [{ text: "Publicar", segment_ids: [0] }],
+      action_items: [{ task: "Preparar guía", owner: "Ana", due_text: "el jueves", segment_ids: [0] }],
+      open_questions: [{ text: "¿Cuándo?", segment_ids: [0] }],
+    } },
+  };
+  api.listAnalysis.mockResolvedValue([item]);
+  api.setTask.mockResolvedValue({ completed_tasks: [0] });
+  const first = render(<AnalysisPanel jobId="job" />);
+  expect(await screen.findByText("Ana · el jueves")).toBeInTheDocument();
+  expect(screen.getByText("Decisiones")).toBeInTheDocument();
+  expect(screen.getByText("Preguntas abiertas")).toBeInTheDocument();
+  const box = screen.getByRole("checkbox", { name: "Preparar guía" });
+  await user.click(box);
+  expect(api.setTask).toHaveBeenCalledWith("act", 0, true);
+  await waitFor(() => expect(box).toBeChecked());
+  first.unmount();
+  api.listAnalysis.mockResolvedValue([{ ...item, stale: true, completed_tasks: [0] }]);
+  render(<AnalysisPanel jobId="job" />);
+  expect(await screen.findByRole("checkbox", { name: "Preparar guía" })).toBeDisabled();
+});
+
+it("FR-96 displays linked chat turns chronologically without mixing conversations", async () => {
+  const turn = (id: string, previous_id?: string) => ({
+    id, kind: "llm", profile: "chat", status: "succeeded",
+    result: { previous_id, question: "Pregunta " + id, result: { overview: "Respuesta " + id } },
+  });
+  api.listAnalysis.mockResolvedValue([turn("C", "A"), turn("B"), turn("A")]);
+  render(<AnalysisPanel jobId="job" />);
+  const log = await screen.findByRole("log");
+  expect(log.textContent).toMatch(/Pregunta A.*Respuesta A.*Pregunta C.*Respuesta C/);
+  expect(log.textContent).not.toContain("Respuesta B");
+});
+
+it("restores the checkbox if the server rejects an update", async () => {
+  const user = userEvent.setup();
+  api.listAnalysis.mockResolvedValue([{
+    id: "a1", kind: "llm", profile: "minutes", status: "succeeded",
+    result: { result: { action_items: [{ task: "Preparar acta", segment_ids: [1] }] } },
+  }]);
+  api.setTask.mockRejectedValueOnce(new Error("No se pudo guardar"));
+  render(<AnalysisPanel jobId="job" />);
+  const task = await screen.findByRole("checkbox", { name: "Preparar acta" });
+  await user.click(task);
+  await waitFor(() => expect(task).toBeEnabled());
+  expect(task).not.toBeChecked();
+  expect(api.listAnalysis).toHaveBeenCalledTimes(2);
 });
